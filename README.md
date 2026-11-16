@@ -28,13 +28,21 @@ LLM 은 사내 서버 모델을 쓴다(문서가 회사 밖으로 나가지 않�
 ## 쓰는 법
 
 ```bash
+uv run qmo viewer                              # 빈 뷰어 → out/문서지도뷰어.html (HWPX 를 끌어다 놓아 본다)
 uv run qmo sample                              # 가짜 견본 한 쌍 → documents/샘플/
-uv run qmo map documents/샘플/*.hwpx           # 문서 지도 → out/지도/문서지도뷰어.html
+uv run qmo map documents/샘플/*.hwpx           # 문서 지도 → out/지도/문서지도뷰어.html (결과가 미리 들어 있음)
 uv run pytest                                  # 시험
 ```
 
 `문서지도뷰어.html` 을 브라우저로 열면 원문 구조 위에 문서 지도가 붙인 이름표(보라·주황)가 보인다.
 왼쪽 '문서 지도' 칸에서 찾은 표·못 찾은 표·항목을 보고, 누르면 그 자리로 간다.
+
+**HTML 하나만 내려받아 써도 된다.** 뷰어 안에 HWPX 읽기·문서 지도 코드(`src/qmo/viewer/js/`)가 들어 있어서,
+아무 PC 의 브라우저(최신 Chrome·Edge·Firefox)로 열고 HWPX 를 끌어다 놓으면 그 자리에서 처리한다.
+인터넷이 필요 없고, 파일은 브라우저 밖으로 나가지 않는다. 규칙을 고치면 `qmo viewer` 로 다시 만들어 받는다.
+
+규칙이 파이썬(`src/qmo/hwpx`, `src/qmo/docmap`)과 JavaScript(`src/qmo/viewer/js`) 두 벌이다.
+`tests/test_js_parity.py` 가 같은 문서에서 두 쪽 결과가 한 글자도 다르지 않은지 확인한다. 한쪽을 고치면 다른 쪽도 고친다.
 
 ## 일하는 규칙
 

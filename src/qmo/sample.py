@@ -89,7 +89,7 @@ def _table(rows):
 
 
 def build_hwpx(path, elements):
-    """elements: ('h', 단계, 글) / ('p', 글) / ('t', rows) 의 목록 → HWPX 파일"""
+    """elements: ('h', 단계, 글) / ('p', 글) / ('t', rows) / ('raw', 문단 XML) 의 목록 → HWPX 파일"""
     body = []
     for e in elements:
         if e[0] == "h":
@@ -98,6 +98,8 @@ def build_hwpx(path, elements):
             body.append(_p(e[1]))
         elif e[0] == "t":
             body.append(_table(e[1]))
+        elif e[0] == "raw":                       # 원문 XML 그대로(시험용 경계 사례)
+            body.append(e[1])
     section = f'<?xml version="1.0" encoding="UTF-8"?>\n<hs:sec xmlns:hs="{NS_HS}" xmlns:hp="{NS_HP}">' + "".join(body) + "</hs:sec>"
     with zipfile.ZipFile(path, "w", zipfile.ZIP_DEFLATED) as z:
         z.writestr("mimetype", "application/hwp+zip", compress_type=zipfile.ZIP_STORED)

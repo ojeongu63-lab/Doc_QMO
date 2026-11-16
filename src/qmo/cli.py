@@ -1,6 +1,7 @@
 """QMO 명령
 
   qmo map 기본.hwpx 상세.hwpx [-o 결과폴더]   문서 지도를 만들고 뷰어(HTML)로 본다
+  qmo viewer [-o 파일.html]                   빈 뷰어 — 브라우저에서 HWPX 를 끌어다 놓아 문서 지도를 본다
   qmo sample [-o 폴더]                        가짜 견본 HWPX 한 쌍을 만든다(내용은 지어낸 것)
 """
 import argparse
@@ -62,6 +63,14 @@ def cmd_map(a):
     return 0
 
 
+def cmd_viewer(a):
+    os.makedirs(os.path.dirname(os.path.abspath(a.out)), exist_ok=True)
+    with open(a.out, "w", encoding="utf-8") as fp:
+        fp.write(build_html([]))
+    print(f"[뷰어] {a.out} — 브라우저로 열고 HWPX 파일을 끌어다 놓으세요")
+    return 0
+
+
 def cmd_sample(a):
     for p in sample.make_pair(a.out):
         print(p)
@@ -75,6 +84,9 @@ def main(argv=None):
     p.add_argument("files", nargs="+", help="HWPX 파일 (기본설계서·상세설계서)")
     p.add_argument("-o", "--out", default=os.path.join("out", "지도"), help="결과 폴더 (기본: out/지도)")
     p.set_defaults(fn=cmd_map)
+    p = sub.add_parser("viewer", help="빈 뷰어(HWPX 를 끌어다 놓아 본다)를 만든다")
+    p.add_argument("-o", "--out", default=os.path.join("out", "문서지도뷰어.html"))
+    p.set_defaults(fn=cmd_viewer)
     p = sub.add_parser("sample", help="가짜 견본 HWPX 한 쌍을 만든다")
     p.add_argument("-o", "--out", default=os.path.join("documents", "샘플"))
     p.set_defaults(fn=cmd_sample)
