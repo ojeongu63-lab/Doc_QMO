@@ -1,0 +1,14 @@
+# 설계서 원본·검토 결과는 저장소에 올리지 않는다 (회사 문서)
+*.hwpx
+*.hwp
+documents/
+out/
+*_tree.json
+*_viewer.html
+문서구조뷰어.html
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
