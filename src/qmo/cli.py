@@ -1,0 +1,86 @@
+"""QMO 명령
+
+  qmo map 기본.hwpx 상세.hwpx [-o 결과폴더]   문서 지도를 만들고 뷰어(HTML)로 본다
+  qmo sample [-o 폴더]                        가짜 견본 HWPX 한 쌍을 만든다(내용은 지어낸 것)
+"""
+import argparse
+import json
+import os
+import sys
+import zipfile
+
+from . import sample
+from .docmap import build_map
+from .hwpx import convert
+from .viewer import build_html
+
+
+def unique_name(path, used):
+    name = os.path.splitext(os.path.basename(path))[0]
+    base, k = name, 2
+    while name in used:
+        name = f"{base}_{k}"
+        k += 1
+    used.add(name)
+    return name
+
+
+def cmd_map(a):
+    os.makedirs(a.out, exist_ok=True)
+    docs, used = [], set()
+    for f in a.files:
+        if f.lower().endswith(".hwp"):
+            print(f"[건너뜀] {f}: .hwp 는 읽지 못합니다. 한글에서 .hwpx 로 저장한 뒤 넣어 주세요.")
+            continue
+        try:
+            d = convert(f)
+        except zipfile.BadZipFile:
+            print(f"[실패] {f}: HWPX(ZIP) 형식이 아닙니다.")
+            continue
+        except KeyError as e:
+            print(f"[실패] {f}: 필요한 내부 파일이 없습니다 ({e}). 암호가 걸린 문서일 수 있습니다.")
+            continue
+        name = unique_name(f, used)
+        m = build_map(d, os.path.basename(f))
+        for suffix, obj in (("_tree.json", d), ("_map.json", m)):
+            with open(os.path.join(a.out, name + suffix), "w", encoding="utf-8") as fp:
+                json.dump(obj, fp, ensure_ascii=False, indent=1)
+        s = m["summary"]
+        kind = {"AN": "기본설계서", "DS": "상세설계서"}.get(m["kind"], "종류 모름")
+        print(f"[지도] {name} — {kind}: 찾은 표 {s['roles_found']}개 · 못 찾은 표 {s['roles_missing']}개 · "
+              f"항목 {s['items']}개(항목 표 있음 {s['items_with_table']}개)")
+        for x in m["missing"]:
+            print(f"       못 찾음: {x['label']}{' (없어도 되는 표)' if x['optional'] else ''}")
+        docs.append({"name": name, "blocks": d["blocks"], "map": m})
+    if not docs:
+        return 1
+    html = (docs[0]["name"] + "_지도뷰어.html") if len(docs) == 1 else "문서지도뷰어.html"
+    hp = os.path.join(a.out, html)
+    with open(hp, "w", encoding="utf-8") as fp:
+        fp.write(build_html(docs))
+    print(f"[뷰어] {hp}")
+    return 0
+
+
+def cmd_sample(a):
+    for p in sample.make_pair(a.out):
+        print(p)
+    return 0
+
+
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="qmo", description="설계서 검토 에이전트")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    p = sub.add_parser("map", help="문서 지도를 만들고 뷰어(HTML)로 본다")
+    p.add_argument("files", nargs="+", help="HWPX 파일 (기본설계서·상세설계서)")
+    p.add_argument("-o", "--out", default=os.path.join("out", "지도"), help="결과 폴더 (기본: out/지도)")
+    p.set_defaults(fn=cmd_map)
+    p = sub.add_parser("sample", help="가짜 견본 HWPX 한 쌍을 만든다")
+    p.add_argument("-o", "--out", default=os.path.join("documents", "샘플"))
+    p.set_defaults(fn=cmd_sample)
+    a = ap.parse_args(argv)
+    return a.fn(a)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

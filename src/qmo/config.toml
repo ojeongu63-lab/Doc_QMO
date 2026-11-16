@@ -1,0 +1,120 @@
+# QMO 설정값
+#
+# 표 역할 알아보기: 견본 문서 없이 설명서(reference/09_체크별_로직.md)를 보고 정한 첫 값이다.
+# 실제 문서로 돌려 보고 다듬는다. 낱말은 공백을 지우고 견주므로 띄어쓰기는 상관없다.
+#
+# 표 하나가 어떤 역할로 알아보이려면 두 가지가 모두 맞아야 한다.
+#   1. need 에 적은 칸이 머리글(첫 행)에 모두 있다 — cols 의 낱말로 찾는다
+#   2. 표 바로 앞 장절 제목(또는 표 바로 앞 문단)에 section_words 가운데 하나가 있다,
+#      또는 머리글에 header_words 가운데 하나가 있다
+
+[kind]
+# 문서 종류마다 그 문서가 부여하는 식별자의 앞글자
+own_prefix = { AN = "RQ", DS = "DS" }
+name = { AN = "기본설계서", DS = "상세설계서" }
+item_name = { AN = "요구사항", DS = "설계 항목" }
+
+[expected]
+# 문서 종류마다 있어야 하는 표 역할 (못 찾으면 '못 찾음'으로 보인다)
+AN = ["item_list", "an_trace"]
+DS = ["item_list", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"]
+# 없어도 되는 표
+optional = ["ds_tables"]
+
+# 역할을 따져 보는 차례 — 좁은 것부터, 넓은 '목록'은 마지막
+[roles]
+order = ["ds_appendix", "an_trace", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "item_list"]
+
+[tables.item_list]
+docs = ["AN", "DS"]
+label = { AN = "요구사항 목록", DS = "상세설계 목록" }
+section_words = ["요구사항 목록", "상세설계 목록"]
+header_words = []
+need = ["id", "name"]
+cols.id = ["요구사항 ID", "식별자", "ID"]
+cols.name = ["요구사항명", "명칭", "이름", "제목"]
+
+[tables.an_trace]
+docs = ["AN"]
+label = { AN = "요구사항 추적성 표" }
+section_words = ["추적성", "추적표"]
+header_words = []
+need = ["rq"]
+cols.rq = ["식별자", "요구사항 ID"]
+cols.rq_name = ["식별자명", "요구사항명"]
+cols.source = ["출처"]
+
+[tables.ds_components]
+docs = ["DS"]
+label = { DS = "컴포넌트 목록" }
+section_words = ["컴포넌트 목록"]
+header_words = []
+need = ["name", "func"]
+cols.name = ["컴포넌트명", "컴포넌트"]
+cols.func = ["함수", "함수명"]
+cols.rq = ["관련 요구사항", "요구사항"]
+
+[tables.ds_sequences]
+docs = ["DS"]
+label = { DS = "시퀀스 목록" }
+section_words = ["시퀀스 목록"]
+header_words = []
+need = ["id"]
+cols.id = ["식별자", "ID"]
+cols.name = ["시퀀스명", "명칭", "이름"]
+cols.rq = ["관련 요구사항"]
+
+[tables.ds_interfaces]
+docs = ["DS"]
+label = { DS = "인터페이스 목록" }
+section_words = ["인터페이스 목록"]
+header_words = []
+need = ["id"]
+cols.id = ["식별자", "ID"]
+cols.name = ["인터페이스명", "명칭", "이름"]
+cols.rq = ["관련 요구사항"]
+
+[tables.ds_tables]
+docs = ["DS"]
+label = { DS = "테이블 목록" }
+section_words = ["테이블 목록"]
+header_words = []
+need = ["id"]
+cols.id = ["식별자", "ID"]
+cols.name_en = ["테이블명(영문)", "영문"]
+cols.name_ko = ["테이블명(국문)", "국문"]
+cols.rq = ["관련 요구사항"]
+
+[tables.ds_appendix]
+docs = ["DS"]
+label = { DS = "부록 A" }
+section_words = ["부록 A", "요구사항 추적"]
+header_words = ["기본설계서 식별자"]
+need = ["ds", "rq"]
+cols.ds = ["상세설계 식별자", "설계 식별자", "상세설계 ID", "식별자"]
+cols.rq = ["기본설계서 식별자", "요구사항 식별자", "요구사항 ID"]
+cols.rq_name = ["기본설계서 식별자명", "식별자명", "요구사항명"]
+
+[column_names]
+# 화면에 보일 칸 이름
+id = "식별자"
+name = "이름"
+rq = "요구사항"
+rq_name = "요구사항 이름"
+source = "출처"
+func = "함수"
+ds = "상세설계 식별자"
+name_en = "영문 이름"
+name_ko = "국문 이름"
+
+[items]
+# 항목 표에서 '출처' 칸으로 볼 칸 이름
+source_labels = ["출처"]
+# 기본설계서 항목 표에서 이름으로 볼 칸 이름 (상세설계서는 '첫 행 둘째 칸'이 이름 — 기존 로직)
+an_name_labels = ["요구사항명", "명칭", "제목", "이름"]
+# 칸 이름으로 볼 글의 최대 길이
+label_max_len = 20
+
+[trace]
+# 그 밖의 표에서 '관련 요구사항' 칸으로 볼 머리글 낱말 (추적-01·02 가 인용으로 읽는다)
+cite_columns = ["관련 요구사항", "관련요구사항"]

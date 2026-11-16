@@ -1,0 +1,337 @@
+"""문서 지도 만들기.
+
+읽기(qmo.hwpx)가 낸 블록 목록은 '어디에 무슨 글자가 있나'만 안다.
+문서 지도는 거기에 뜻을 붙인다 — '이 표는 부록 A', '이 칸은 DS-…-001 의 출처'.
+검토 체크는 블록이 아니라 이 지도를 보고 판정한다.
+
+지도에 담기는 것
+- kind      : 문서 종류(AN 기본설계서 / DS 상세설계서)와 그렇게 본 까닭
+- file      : 파일 이름에서 읽은 문서번호·버전
+- sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
+- tables    : 역할별 표(어느 표를, 무엇을 보고 알아봤나, 칸 자리)
+- missing   : 있어야 하는데 못 찾은 표
+- lists     : 역할 표의 행들(목록·추적성 표·부록 A …)
+- items     : 항목 사전(요구사항·설계 항목마다 이름·장절·항목 표·칸 값·출처)
+- labels    : 자리(loc)마다 붙인 이름표 — 뷰어가 이것을 보여 준다
+- summary   : 숫자 요약
+"""
+from collections import OrderedDict
+
+from .. import ids as iu
+from ..config import CFG
+
+K = iu.k
+
+
+# ---------------------------------------------------------------- 표 다루기
+def cell_at(t, r, c):
+    if r >= t["rows"] or c >= t["cols"]:
+        return None
+    i = t["grid"][r][c]
+    return t["cells"][i] if i is not None else None
+
+
+def cell_text(t, r, c):
+    x = cell_at(t, r, c)
+    return x["text"] if x else ""
+
+
+def cell_loc(t, x):
+    return f"{t['loc']}/r{x['r']}c{x['c']}"
+
+
+def row_cells(t, r):
+    """r 행의 칸들(병합으로 같은 칸이 여러 자리를 덮으면 한 번만, 왼쪽부터)"""
+    seen, out = set(), []
+    for c in range(t["cols"]):
+        i = t["grid"][r][c]
+        if i is not None and i not in seen:
+            seen.add(i)
+            out.append(t["cells"][i])
+    return out
+
+
+def is_group_row(t, r):
+    """칸 하나가 행 전체를 덮는 행(구분행). 예: '기능 요구사항(FR)'"""
+    return t["cols"] > 1 and len(row_cells(t, r)) == 1
+
+
+def is_label_cell(x):
+    return bool(x and (x.get("bg") or x.get("bold")) and x["text"].strip()
+                and len(x["text"].strip()) <= CFG["items"]["label_max_len"])
+
+
+def match_cols(t, spec_cols):
+    """머리글(첫 행)에서 역할 칸을 찾는다. 낱말과 똑같은 칸을 먼저, 없으면 낱말이 든 칸.
+    한 칸은 한 역할에만 쓴다. → {칸 열쇠: 열 번호}, {칸 열쇠: 맞춘 머리글}"""
+    header = [(x["c"], K(x["text"])) for x in row_cells(t, 0)]
+    used, cols, why = set(), {}, {}
+    for key, words in spec_cols.items():
+        words = [K(w) for w in words]
+        hit = next(((c, h) for w in words for c, h in header if c not in used and h == w), None)
+        if hit is None:
+            hit = next(((c, h) for w in words for c, h in header if c not in used and w and w in h), None)
+        if hit:
+            used.add(hit[0])
+            cols[key], why[key] = hit
+    return cols, why
+
+
+# ---------------------------------------------------------------- 지도 만들기
+class MapBuilder:
+    def __init__(self, doc, filename):
+        self.blocks = doc["blocks"]
+        self.m = OrderedDict(
+            kind=None, kind_how="", file=iu.file_info(filename), sections=[], tables=OrderedDict(),
+            missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], labels=OrderedDict(),
+            summary=OrderedDict())
+
+    # 이름표 하나 붙이기. cat 은 뷰어에서 색을 고르는 데 쓴다.
+    def label(self, loc, text, cat):
+        self.m["labels"].setdefault(loc, []).append({"text": text, "cat": cat})
+
+    def build(self):
+        self.read_sections()
+        self.decide_kind()
+        self.find_roles()
+        self.read_items()
+        self.mark_other_tables()
+        self.summarize()
+        return self.m
+
+    # 장절 -------------------------------------------------------------
+    def read_sections(self):
+        for b in self.blocks:
+            if b["type"] == "heading":
+                name, id_ = iu.read_title(b["text"])
+                self.m["sections"].append(OrderedDict(
+                    loc=b["loc"], number=b["number"], level=b["level"], title=b["text"], name=name, id=id_))
+
+    # 문서 종류 ---------------------------------------------------------
+    def decide_kind(self):
+        n = {"RQ": 0, "DS": 0}
+        for s in self.m["sections"]:
+            if s["id"]:
+                n[s["id"][:2]] += 1
+        pre = CFG["kind"]["own_prefix"]
+        if n["RQ"] != n["DS"]:
+            kind = "AN" if n["RQ"] > n["DS"] else "DS"
+            self.m["kind"] = kind
+            self.m["kind_how"] = f"장절 제목의 식별자 — {pre['AN']} {n['RQ']}개, {pre['DS']} {n['DS']}개"
+            return
+        docno = self.m["file"]["docno"] or ""
+        for kind in ("AN", "DS"):
+            if f"-{kind}-" in docno:
+                self.m["kind"] = kind
+                self.m["kind_how"] = f"파일 이름의 문서번호 {docno}"
+                return
+        self.m["kind_how"] = "장절 제목의 식별자도, 파일 이름의 문서번호도 없어 알 수 없음"
+
+    # 표 역할 -----------------------------------------------------------
+    def tables_with_context(self):
+        """맨 바깥 표마다 (표, 바로 앞 장절, 바로 앞 문단 글, 블록 차례)"""
+        sec, prev = None, ""
+        for idx, b in enumerate(self.blocks):
+            if b["type"] == "heading":
+                sec, prev = b, ""
+            elif b["type"] == "paragraph":
+                prev = b["text"]
+            elif b["type"] == "table":
+                yield b, sec, prev, idx
+
+    def find_roles(self):
+        kind = self.m["kind"]
+        self.role_of = {}                      # 표 loc → 역할
+        for t, sec, prev, _ in self.tables_with_context():
+            ctx_title = sec["text"] if sec else ""
+            ctx = K(ctx_title) + " " + K(prev)
+            header = " ".join(K(x["text"]) for x in row_cells(t, 0))
+            for role in CFG["roles"]["order"]:
+                spec = CFG["tables"][role]
+                if kind and kind not in spec["docs"]:
+                    continue
+                cols, why = match_cols(t, spec["cols"])
+                if not all(n in cols for n in spec["need"]):
+                    continue
+                sw = next((w for w in spec["section_words"] if K(w) in ctx), None)
+                hw = next((w for w in spec["header_words"] if K(w) in header), None)
+                if not (sw or hw):
+                    continue
+                how = (f"앞 장절 '{ctx_title}'의 낱말 '{sw}'" if sw and K(sw) in K(ctx_title)
+                       else f"표 앞 문단의 낱말 '{sw}'" if sw else f"머리글의 낱말 '{hw}'")
+                how += " + 머리글 칸 " + ", ".join(f"'{cell_text(t, 0, c)}'" for c in cols.values())
+                self.assign(role, t, cols, how, sec)
+                break
+
+        for role in CFG["expected"].get(kind or "", []):
+            if role not in self.m["tables"]:
+                spec = CFG["tables"][role]
+                self.m["missing"].append(OrderedDict(
+                    role=role, label=self.role_label(role), optional=role in CFG["expected"]["optional"],
+                    why="앞 장절 제목에 " + " 또는 ".join(f"'{w}'" for w in spec["section_words"])
+                        + "이(가) 있고 머리글에 "
+                        + ", ".join(f"'{CFG['column_names'].get(n, n)}'" for n in spec["need"])
+                        + " 칸이 있는 표를 찾지 못함"))
+
+    def role_label(self, role):
+        lab = CFG["tables"][role]["label"]
+        return lab.get(self.m["kind"] or "", next(iter(lab.values())))
+
+    def assign(self, role, t, cols, how, sec):
+        name = self.role_label(role)
+        if role in self.m["tables"]:           # 같은 역할 표가 또 있음 — 첫 표만 쓴다
+            self.label(t["loc"], f"{name}로 보이는 표가 또 있음 — 첫 표만 씀", "warn")
+            return
+        self.role_of[t["loc"]] = role
+        self.m["tables"][role] = OrderedDict(
+            loc=t["loc"], label=name, how=how, section=sec["number"] if sec else "",
+            cols={key: c for key, c in cols.items()}, rows=t["rows"])
+        self.label(t["loc"], f"표 역할: {name}", "role")
+        self.label(t["loc"], f"알아본 까닭: {how}", "how")
+        for key, c in cols.items():
+            x = cell_at(t, 0, c)
+            self.label(cell_loc(t, x), f"{name}의 '{CFG['column_names'].get(key, key)}' 칸 머리글", "head")
+        self.m["lists"][role] = self.read_rows(role, t, cols, name)
+
+    def read_rows(self, role, t, cols, name):
+        rows = []
+        cn = CFG["column_names"]
+        for r in range(1, t["rows"]):
+            if is_group_row(t, r):
+                x = row_cells(t, r)[0]
+                rows.append(OrderedDict(row=r + 1, group=x["text"]))
+                self.label(cell_loc(t, x), f"{name} {r + 1}행 — 구분행", "list")
+                continue
+            row = OrderedDict(row=r + 1)
+            for key, c in cols.items():
+                x = cell_at(t, r, c)
+                text = x["text"] if x else ""
+                row[key] = text
+                if key in ("id", "ds"):
+                    row[key + "_ids"] = iu.ids_in(text)
+                if key == "rq":
+                    row["rq_ids"] = iu.rq_list(text)
+                    row["rq_tbd"] = iu.has_tbd(text) and not row["rq_ids"]
+                if x is None:
+                    continue
+                meaning = ""
+                if key == "rq":
+                    meaning = (" → 요구사항 " + ", ".join(row["rq_ids"]) if row["rq_ids"]
+                               else " → TBD" if row["rq_tbd"] else " → (요구사항 ID 없음)")
+                self.label(cell_loc(t, x), f"{name} {r + 1}행 · {cn.get(key, key)}{meaning}",
+                           "cite" if key == "rq" else "list")
+            rows.append(row)
+        return rows
+
+    # 항목 사전 ---------------------------------------------------------
+    def read_items(self):
+        kind = self.m["kind"]
+        item_word = CFG["kind"]["item_name"]
+        heads = [i for i, b in enumerate(self.blocks) if b["type"] == "heading"]
+        for n, hi in enumerate(heads):
+            h = self.blocks[hi]
+            name, id_ = iu.read_title(h["text"])
+            if not id_:
+                continue
+            what = item_word["AN"] if id_.startswith("RQ-") else item_word["DS"]
+            end = heads[n + 1] if n + 1 < len(heads) else len(self.blocks)
+            table = next((b for b in self.blocks[hi + 1:end]
+                          if b["type"] == "table" and b["loc"] not in self.role_of), None)
+            it = OrderedDict(id=id_, kind=iu.kind_of(id_), what=what, name=name, number=h["number"],
+                             section_loc=h["loc"], table=None, table_name=None, fields=OrderedDict(),
+                             source=None)
+            if id_ in self.m["items"]:
+                self.m["items"][id_]["dup"] = self.m["items"][id_].get("dup", 1) + 1
+                self.label(h["loc"], f"{what} {id_} 의 장절 제목이 또 나옴 — 첫 장절만 씀", "warn")
+                continue
+            self.label(h["loc"], f"{what} {id_} 의 장절 제목 · 이름 '{name}'", "item")
+            if table is not None:
+                self.read_item_table(it, table, kind)
+            self.m["items"][id_] = it
+
+    def read_item_table(self, it, t, kind):
+        id_ = it["id"]
+        it["table"] = t["loc"]
+        self.role_of[t["loc"]] = "item"
+        self.label(t["loc"], f"{it['what']} {id_} 의 항목 표", "item")
+        styled = any(is_label_cell(x) for x in t["cells"])
+        src_words = [K(w) for w in CFG["items"]["source_labels"]]
+        for r in range(t["rows"]):
+            cells = row_cells(t, r)
+            for j, x in enumerate(cells):
+                lab = is_label_cell(x) if styled else (x["c"] == 0 and t["cols"] >= 2)
+                if not lab or j + 1 >= len(cells):
+                    continue
+                v = cells[j + 1]
+                if styled and is_label_cell(v):
+                    continue
+                key = x["text"].strip()
+                if key in it["fields"]:
+                    continue
+                it["fields"][key] = OrderedDict(text=v["text"], loc=cell_loc(t, v), label_loc=cell_loc(t, x))
+                self.label(cell_loc(t, x), f"{id_} 항목 표의 칸 이름 '{key}'", "field")
+                if K(key) in src_words:
+                    rq = iu.rq_list(v["text"])
+                    if not v["text"].strip():
+                        state, meaning = "빈칸", " → (빈칸)"
+                    elif iu.has_tbd(v["text"]) and not rq:
+                        state, meaning = "TBD", " → TBD"
+                    else:
+                        state = "있음"
+                        meaning = " → 요구사항 " + ", ".join(rq) if rq else " → (요구사항 ID 없는 글)"
+                    it["source"] = OrderedDict(text=v["text"], loc=cell_loc(t, v), rq_ids=rq, state=state)
+                    self.label(cell_loc(t, v), f"{id_} 의 출처{meaning}", "source")
+                else:
+                    self.label(cell_loc(t, v), f"{id_} 의 '{key}'", "field")
+        # 이름: 상세설계서는 항목 표 '첫 행 둘째 칸'(기존 로직), 기본설계서는 이름 칸
+        if id_.startswith("DS-"):
+            x = cell_at(t, 0, 1)
+            if x is not None:
+                it["table_name"] = x["text"]
+                self.label(cell_loc(t, x), f"{id_} 의 이름(항목 표 첫 행 둘째 칸)", "item")
+        else:
+            names = [K(w) for w in CFG["items"]["an_name_labels"]]
+            hit = next((f for key, f in it["fields"].items() if K(key) in names), None)
+            if hit:
+                it["table_name"] = hit["text"]
+
+    # 그 밖의 표 --------------------------------------------------------
+    def mark_other_tables(self):
+        cite = [K(w) for w in CFG["trace"]["cite_columns"]]
+        for t, sec, _, _ in self.tables_with_context():
+            if t["loc"] in self.role_of:
+                continue
+            col = next((x for x in row_cells(t, 0) if any(w in K(x["text"]) for w in cite)), None)
+            if col is not None:
+                self.m["other_tables"].append(OrderedDict(loc=t["loc"], section=sec["number"] if sec else "",
+                                                          cite_col=col["c"]))
+                self.label(t["loc"], "'관련 요구사항' 칸이 있는 그 밖의 표 — 이 칸의 요구사항도 인용으로 읽는다",
+                           "role")
+                self.label(cell_loc(t, col), "인용으로 읽는 '관련 요구사항' 칸", "head")
+            else:
+                self.label(t["loc"], "알아본 역할 없음", "none")
+
+    # 요약 ---------------------------------------------------------------
+    def summarize(self):
+        items = self.m["items"].values()
+        own = CFG["kind"]["own_prefix"].get(self.m["kind"] or "", "")
+        mine = [x for x in items if own and x["id"].startswith(own + "-")]
+        states = OrderedDict()
+        for x in mine:
+            st = ("항목 표 없음" if x["table"] is None else "출처 칸 없음" if x["source"] is None
+                  else x["source"]["state"])
+            states[st] = states.get(st, 0) + 1
+        self.m["summary"] = OrderedDict(
+            sections=len(self.m["sections"]),
+            tables=sum(1 for b in self.blocks if b["type"] == "table"),
+            roles_found=len(self.m["tables"]),
+            roles_missing=sum(1 for x in self.m["missing"] if not x["optional"]),
+            items=len(mine),
+            items_with_table=sum(1 for x in mine if x["table"]),
+            source_states=states,
+        )
+
+
+def build_map(doc, filename):
+    """읽기 결과(convert 의 반환값)와 파일 이름 → 문서 지도"""
+    return MapBuilder(doc, filename).build()
