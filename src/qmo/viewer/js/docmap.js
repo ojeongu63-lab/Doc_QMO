@@ -8,7 +8,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var RE_ID = /(?<![A-Za-z0-9])((?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3})(?:\s*~\s*(\d{3}))?/g;
   var RE_TBD = /TBD|TODO|미정(?!의)|추후\s*작성/;
   var RE_TITLE_ID = /^(.*?)\s*\[\s*(?:ID\s*:\s*)?([^\]]*?)\s*\]\s*$/;
-  var RE_DOCNO = /(?<![A-Za-z0-9])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)/;
+  var RE_DOCNO = /(?<![A-Za-z0-9-])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)/;
   var RE_VERSION = /[_\s]v(\d+)[._](\d+)/i;
 
   var K = function (s) { return (s || '').replace(/\s+/g, ''); };

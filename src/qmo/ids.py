@@ -13,7 +13,7 @@ ID_BODY = r"(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3}"
 RE_ID = re.compile(r"(?<![A-Za-z0-9])(" + ID_BODY + r")(?:\s*~\s*(\d{3}))?")
 RE_TBD = re.compile(r"TBD|TODO|미정(?!의)|추후\s*작성")
 RE_TITLE_ID = re.compile(r"^(?P<name>.*?)\s*\[\s*(?:ID\s*:\s*)?(?P<ids>[^\]]*?)\s*\]\s*$")
-RE_DOCNO = re.compile(r"(?<![A-Za-z0-9])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)")
+RE_DOCNO = re.compile(r"(?<![A-Za-z0-9-])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)")  # 앞에 - 가 오면 식별자의 꼬리(RQ-FR-SV-RE-001 의 SV-RE-001)라 뺀다
 RE_VERSION = re.compile(r"[_\s]v(\d+)[._](\d+)", re.I)
 
 

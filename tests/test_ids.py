@@ -33,3 +33,7 @@ def test_file_info():
     f = iu.file_info("(수정본) XYZ-DS-001_가상 예약 기능_상세설계서_v0.3.hwpx")
     assert f["docno"] == "XYZ-DS-001" and f["version"] == "0.3"
     assert iu.file_info("이름없음.hwpx")["docno"] is None
+
+
+def test_docno_is_not_the_tail_of_an_id():
+    assert iu.RE_DOCNO.findall("RQ-FR-SV-RE-001, ABC-AN-015_ABC 부가 서비스_기본설계서 RQ-FR-SV-RC-002") == ["ABC-AN-015"]
