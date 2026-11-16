@@ -70,6 +70,15 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   function isLabelCell(x, CFG) {
     return !!(x && (x.bg || x.bold) && x.text.trim() && x.text.trim().length <= CFG.items.label_max_len);
   }
+  function wordsHit(word, textK) {
+    var toks = word.split(/\s+/).filter(function (x) { return x; }), pos = 0;
+    for (var i = 0; i < toks.length; i++) {
+      var at = textK.indexOf(K(toks[i]), pos);
+      if (at < 0) return false;
+      pos = at + K(toks[i]).length;
+    }
+    return true;
+  }
   function matchCols(t, specCols) {
     var header = rowCells(t, 0).map(function (x) { return [x.c, K(x.text)]; });
     var used = {}, cols = {}, why = {};
@@ -179,7 +188,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     tablesWithContext().forEach(function (e) {
       var t = e[0], sec = e[1], prev = e[2];
       var ctxTitle = sec ? sec.text : '';
-      var ctx = K(ctxTitle) + ' ' + K(prev);
+      var tk = K(ctxTitle), pk = K(prev);
       var header = rowCells(t, 0).map(function (x) { return K(x.text); }).join(' ');
       var order = CFG.roles.order;
       for (var oi = 0; oi < order.length; oi++) {
@@ -187,11 +196,12 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         if (kind && spec.docs.indexOf(kind) < 0) continue;
         var cols = matchCols(t, spec.cols)[0];
         if (!spec.need.every(function (n) { return Object.prototype.hasOwnProperty.call(cols, n); })) continue;
-        var sw = spec.section_words.find(function (w) { return ctx.indexOf(K(w)) >= 0; }) || null;
+        var swT = spec.section_words.find(function (w) { return wordsHit(w, tk); }) || null;
+        var swP = swT ? null : (spec.section_words.find(function (w) { return wordsHit(w, pk); }) || null);
         var hw = spec.header_words.find(function (w) { return header.indexOf(K(w)) >= 0; }) || null;
-        if (!(sw || hw)) continue;
-        var how = (sw && K(ctxTitle).indexOf(K(sw)) >= 0) ? "앞 장절 '" + ctxTitle + "'의 낱말 '" + sw + "'"
-          : sw ? "표 앞 문단의 낱말 '" + sw + "'" : "머리글의 낱말 '" + hw + "'";
+        if (!(swT || swP || hw)) continue;
+        var how = swT ? "앞 장절 '" + ctxTitle + "'의 낱말 '" + swT + "'"
+          : swP ? "표 앞 문단의 낱말 '" + swP + "'" : "머리글의 낱말 '" + hw + "'";
         how += ' + 머리글 칸 ' + Object.keys(cols).map(function (k) { return "'" + cellText(t, 0, cols[k]) + "'"; }).join(', ');
         assign(role, t, cols, how, sec);
         break;
@@ -202,7 +212,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       var spec = CFG.tables[role];
       m.missing.push({ role: role, label: roleLabel(role), optional: CFG.expected.optional.indexOf(role) >= 0,
         why: '앞 장절 제목에 ' + spec.section_words.map(function (w) { return "'" + w + "'"; }).join(' 또는 ')
-          + '이(가) 있고 머리글에 ' + spec.need.map(function (n) { return "'" + colName(CFG, n) + "'"; }).join(', ')
+          + '의 낱말이 차례대로 들어 있고 머리글에 ' + spec.need.map(function (n) { return "'" + colName(CFG, n) + "'"; }).join(', ')
           + ' 칸이 있는 표를 찾지 못함' });
     });
 

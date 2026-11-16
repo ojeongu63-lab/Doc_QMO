@@ -61,6 +61,18 @@ def is_label_cell(x):
                 and len(x["text"].strip()) <= CFG["items"]["label_max_len"])
 
 
+def words_hit(word, text_k):
+    """낱말의 띄어 쓴 조각이 차례대로 모두 들어 있나(공백 지운 글에서).
+    '시퀀스 목록' 은 '시퀀스 목록' 뿐 아니라 '시퀀스 설계 목록' 에도 맞는다."""
+    pos = 0
+    for tok in word.split():
+        i = text_k.find(K(tok), pos)
+        if i < 0:
+            return False
+        pos = i + len(K(tok))
+    return True
+
+
 def match_cols(t, spec_cols):
     """머리글(첫 행)에서 역할 칸을 찾는다. 낱말과 똑같은 칸을 먼저, 없으면 낱말이 든 칸.
     한 칸은 한 역할에만 쓴다. → {칸 열쇠: 열 번호}, {칸 열쇠: 맞춘 머리글}"""
@@ -144,7 +156,7 @@ class MapBuilder:
         self.role_of = {}                      # 표 loc → 역할
         for t, sec, prev, _ in self.tables_with_context():
             ctx_title = sec["text"] if sec else ""
-            ctx = K(ctx_title) + " " + K(prev)
+            tk, pk = K(ctx_title), K(prev)
             header = " ".join(K(x["text"]) for x in row_cells(t, 0))
             for role in CFG["roles"]["order"]:
                 spec = CFG["tables"][role]
@@ -153,12 +165,13 @@ class MapBuilder:
                 cols, why = match_cols(t, spec["cols"])
                 if not all(n in cols for n in spec["need"]):
                     continue
-                sw = next((w for w in spec["section_words"] if K(w) in ctx), None)
+                sw_t = next((w for w in spec["section_words"] if words_hit(w, tk)), None)
+                sw_p = None if sw_t else next((w for w in spec["section_words"] if words_hit(w, pk)), None)
                 hw = next((w for w in spec["header_words"] if K(w) in header), None)
-                if not (sw or hw):
+                if not (sw_t or sw_p or hw):
                     continue
-                how = (f"앞 장절 '{ctx_title}'의 낱말 '{sw}'" if sw and K(sw) in K(ctx_title)
-                       else f"표 앞 문단의 낱말 '{sw}'" if sw else f"머리글의 낱말 '{hw}'")
+                how = (f"앞 장절 '{ctx_title}'의 낱말 '{sw_t}'" if sw_t
+                       else f"표 앞 문단의 낱말 '{sw_p}'" if sw_p else f"머리글의 낱말 '{hw}'")
                 how += " + 머리글 칸 " + ", ".join(f"'{cell_text(t, 0, c)}'" for c in cols.values())
                 self.assign(role, t, cols, how, sec)
                 break
@@ -169,7 +182,7 @@ class MapBuilder:
                 self.m["missing"].append(OrderedDict(
                     role=role, label=self.role_label(role), optional=role in CFG["expected"]["optional"],
                     why="앞 장절 제목에 " + " 또는 ".join(f"'{w}'" for w in spec["section_words"])
-                        + "이(가) 있고 머리글에 "
+                        + "의 낱말이 차례대로 들어 있고 머리글에 "
                         + ", ".join(f"'{CFG['column_names'].get(n, n)}'" for n in spec["need"])
                         + " 칸이 있는 표를 찾지 못함"))
 

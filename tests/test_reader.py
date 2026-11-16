@@ -11,7 +11,7 @@ def test_reads_headings_with_outline_numbers(pair):
 def test_label_cells_have_background(pair):
     d = convert(pair[0])
     t = next(b for b in d["blocks"] if b["type"] == "table")
-    assert t["cells"][0]["text"] == "요구사항 ID" and t["cells"][0]["bg"] == "#D9D9D9"
+    assert t["cells"][0]["text"] == "식별자(ID)" and t["cells"][0]["bg"] == "#D9D9D9"
 
 
 def test_seq_is_unique_and_increasing(pair):
