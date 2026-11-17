@@ -34,11 +34,11 @@ def test_basic_trace_table(an):
 def test_detail_kind_roles_and_missing(ds):
     _, m = ds
     assert m["kind"] == "DS"
-    assert set(m["tables"]) == {"revision", "item_list", "ds_components", "ds_sequences", "ds_appendix"}
+    assert set(m["tables"]) == {"revision", "item_list", "ds_components", "ds_sequences", "ds_interfaces",
+                                "ds_tables", "ds_appendix"}
     assert m["tables"]["ds_sequences"]["how"].startswith("앞 장절 '시퀀스 설계 목록'의 낱말 '시퀀스 목록'")
     assert m["tables"]["ds_appendix"]["cols"] == {"ds": 0, "rq": 2, "rq_name": 3}
-    missing = {x["role"]: x["optional"] for x in m["missing"]}
-    assert missing == {"ds_interfaces": False, "ds_tables": True}
+    assert m["missing"] == []
 
 
 def test_detail_item_sources(ds):
@@ -47,7 +47,7 @@ def test_detail_item_sources(ds):
     assert a["table_name"] == "예약 요청 수신"
     assert a["source"]["rq_ids"] == ["RQ-FR-RS-BK-001"] and a["source"]["state"] == "있음"
     assert m["items"]["DS-SED-RS-BK-001"]["source"]["state"] == "TBD"
-    assert m["summary"]["source_states"] == {"있음": 2, "TBD": 1}
+    assert m["summary"]["source_states"] == {"있음": 5, "TBD": 1}
 
 
 def test_detail_lists(ds):
@@ -55,7 +55,7 @@ def test_detail_lists(ds):
     comp = m["lists"]["ds_components"][0]
     assert comp["rq_ids"] == ["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002"]
     ap = m["lists"]["ds_appendix"]
-    assert [r["rq_ids"] for r in ap] == [["RQ-FR-RS-BK-001"], ["RQ-FR-RS-BK-002"], []]
+    assert [r["rq_ids"] for r in ap][:3] == [["RQ-FR-RS-BK-001"], ["RQ-FR-RS-BK-002"], []]
     assert ap[2]["rq_tbd"] is True
     assert m["lists"]["ds_sequences"][0]["rq_tbd"] is True
 
@@ -207,3 +207,46 @@ def test_unknown_tables(an):
     u = [t for t in m["unknown_tables"]]
     assert [(t["section"], t["section_name"], t["header"], t["picture_only"]) for t in u] == [
         ("1.1", "구성", ["모듈명", "역할"], False)]
+
+
+# ---------------------------------------------------------------- 항목 사전
+def test_item_names_by_kind(an, ds):
+    items = ds[1]["items"]
+    got = {i: (x["table_name"], x["table_name_en"], x["name_how"]) for i, x in items.items()}
+    assert got["DS-SCD-RS-BK-001"] == ("예약 요청 수신", None, "'함수명' 칸")
+    assert got["DS-SED-RS-BK-001"] == ("예약 요청 흐름", None, "'제목' 칸")
+    assert got["DS-SID-RS-BK-001"] == ("예약 연계 인터페이스", None, "'제목' 칸")        # 첫 라벨이 합친 칸이어도
+    assert got["DS-SBD-RS-BK-001"] == ("예약", "TB_RESERVATION", "'테이블명 (국문)' 칸")
+    assert got["DS-SUD-RS-BK-001"] == ("예약 화면", None, "'화면 명' 칸")               # 첫 칸이 'ID' 여도
+    assert an[1]["items"]["RQ-FR-RS-BK-001"]["name_how"] == "'요구사항명' 칸"
+
+
+def test_item_name_fallback(tmp_path):
+    from qmo.sample import L
+    m = _doc(tmp_path, "XYZ-DS-009_새 기능_상세설계서_v0.1.hwpx", [
+        ("h", 1, "새 항목 [ID: DS-SXX-AA-BB-001]"),
+        ("t", [[{"text": "이름표", "label": True, "cs": 2}, "새 이름", L("ID"), "DS-SXX-AA-BB-001"], [L("출처"), "TBD"]])])
+    it = m["items"]["DS-SXX-AA-BB-001"]
+    assert (it["table_name"], it["name_how"]) == ("새 이름", "첫 라벨 옆 칸")
+
+
+def test_cell_tables_in_fields(an):
+    f = an[1]["items"]["RQ-FR-RS-BK-001"]["fields"]["입력"]
+    assert f["text"] == "1. 예약 요청 데이터" and f["tables"] == [[["구분", "내용", "자료형"], ["날짜", "date", "DATE"]]]
+    f = an[1]["items"]["RQ-FR-RS-BK-002"]["fields"]["출력"]
+    assert f["text"] == "" and f["tables"] == [[["구분", "내용", "자료형"], ["취소 결과", "result", "BOOLEAN"]]]
+    assert "tables" not in an[1]["items"]["RQ-FR-RS-BK-001"]["fields"]["출력"]
+    assert any("(+칸 안 표 1개)" in x["text"] for x in an[1]["labels"][f["loc"]])
+
+
+def test_extra_rows_kept(ds):
+    items = ds[1]["items"]
+    rows = lambda i: [(e["r"], e["cells"]) for e in items[i]["extra_rows"]]
+    assert rows("DS-SCD-RS-BK-001") == [(2, ["매개변수", "선언", "설명"]),
+                                        (3, ["매개변수", "request: ReservationRequest", "예약 요청 정보"])]
+    assert rows("DS-SED-RS-BK-001") == [(2, ["설명"]), (3, ["1. 사용자가 예약을 요청한다. 2. 예약 관리가 저장소에 저장한다."])]
+    assert [r for r, _ in rows("DS-SID-RS-BK-001")] == [2, 3, 4]
+    assert [r for r, _ in rows("DS-SBD-RS-BK-001")] == [2, 3, 4]
+    assert rows("DS-SUD-RS-BK-001")[0] == (2, ["번호", "기능명", "기능설명"])
+    assert items["DS-SCD-RS-BK-002"]["extra_rows"] == []                       # 단순한 표는 남는 줄이 없다
+    assert ds[1]["summary"]["items_extra_rows"] == 2 + 2 + 3 + 3 + 2

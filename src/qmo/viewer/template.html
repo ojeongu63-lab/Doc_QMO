@@ -272,7 +272,7 @@ function drawMap(){
   h+=items.map(it=>{
     const src=it.source;
     const stt=!it.table?'<span class="st no">항목 표 없음</span>':!src?'<span class="st no">출처 칸 없음</span>':src.state==='있음'?`<span class="st ok">출처 ${esc(src.rq_ids.join(', ')||'(ID 없는 글)')}</span>`:`<span class="st no">출처 ${esc(src.state)}</span>`;
-    return `<div class="mrow" data-go="${it.section_loc}"><b>${esc(it.id)}</b>${it.dup?' <span class="st no">장절 중복</span>':''}<div>${esc(it.name)}</div><div class="w">${esc(it.number)}장 · ${esc(it.what)}${it.parent?` · 위 '${esc(it.parent)} ${esc(it.parent_name||'')}'`:''} ${stt}</div></div>`}).join('')||'<p class="empty">없음 — 장절 제목에서 식별자를 찾지 못했어요.</p>';
+    return `<div class="mrow" data-go="${it.section_loc}"><b>${esc(it.id)}</b>${it.dup?' <span class="st no">장절 중복</span>':''}<div>${esc(it.name)}</div><div class="w">${esc(it.number)}장 · ${esc(it.what)}${it.parent?` · 위 '${esc(it.parent)} ${esc(it.parent_name||'')}'`:''} ${stt}${(it.extra_rows||[]).length?` <a href="#" class="st" data-go="${esc(it.extra_rows[0].loc)}" title="항목 표에서 '칸 이름 | 값'으로 읽지 못해 줄 그대로 보관한 줄 — 누르면 첫 줄로">칸으로 못 읽은 줄 ${it.extra_rows.length}</a>`:''}</div></div>`}).join('')||'<p class="empty">없음 — 장절 제목에서 식별자를 찾지 못했어요.</p>';
   const ut=m.unknown_tables||[];
   h+=`<h3 class="sub">이외 표 (${ut.length})</h3><div class="facts"><span>읽기는 했지만 역할을 붙이지 못한 표예요. 눌러서 무슨 표인지 직접 확인해 보세요.</span></div>`;
   h+=ut.map(t=>{

@@ -69,6 +69,8 @@ def _cell(spec, r, c):
     label = spec.get("label", False)
     rs, cs = spec.get("rs", 1), spec.get("cs", 1)
     paras = "".join(_p(line, bold=label) for line in (spec.get("text") or "").split("\n"))
+    if spec.get("table"):                         # 칸 안에 든 표
+        paras += _table(spec["table"])
     return (f'<hp:tc borderFillIDRef="{2 if label else 1}"><hp:subList>{paras}</hp:subList>'
             f'<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="{cs}" rowSpan="{rs}"/></hp:tc>')
 
@@ -163,10 +165,16 @@ def basic_body():
                   *[[i, n, ""] for i, n, _ in RQ]]),
            ("h", 2, "기능 요구사항 (FR)"),
            ("h", 3, "기능 요구사항 정의")]
+    io = {"RQ-FR-RS-BK-001": ({"text": "1. 예약 요청 데이터", "table": [[L("구분"), L("내용"), L("자료형")], ["날짜", "date", "DATE"]]},
+                              "접수 번호"),
+          "RQ-FR-RS-BK-002": ("예약 번호",
+                              {"text": "", "table": [[L("구분"), L("내용"), L("자료형")], ["취소 결과", "result", "BOOLEAN"]]})}
     for i, n, d in RQ:
-        els += [("h", 4, f"{n} [ID: {i}]"),
-                ("t", [[L("요구사항 ID"), i], [L("요구사항명"), n], [L("우선순위"), "상"],
-                       [L("출처"), "운영개념기술서 3장"], [L("설명"), d]])]
+        rows = [[L("요구사항 ID"), i], [L("요구사항명"), n], [L("우선순위"), "상"],
+                [L("출처"), "운영개념기술서 3장"], [L("설명"), d]]
+        if i in io:                               # 입력·출력 칸 — 칸 안에 표가 든 경우
+            rows += [[L("입력"), io[i][0]], [L("출력"), io[i][1]]]
+        els += [("h", 4, f"{n} [ID: {i}]"), ("t", rows)]
     els += [("h", 1, "요구사항 추적성"),
             ("t", [[L("출처"), L("기본설계서 식별자"), L("식별자 명")],
                    *[["운영개념기술서 3장", i, n] for i, n, _ in RQ]])]
@@ -191,16 +199,24 @@ def detail_body():
                ["DS-SCD-RS-BK-001", "예약 요청 수신", ""],
                ["DS-SCD-RS-BK-002", "예약 취소 처리", ""],
                [{"text": "시퀀스 설계(SED)", "cs": 3}],
-               ["DS-SED-RS-BK-001", "예약 요청 흐름", ""]]),
+               ["DS-SED-RS-BK-001", "예약 요청 흐름", ""],
+               [{"text": "인터페이스 설계(SID)", "cs": 3}],
+               ["DS-SID-RS-BK-001", "예약 연계 인터페이스", ""],
+               [{"text": "테이블 설계(SBD)", "cs": 3}],
+               ["DS-SBD-RS-BK-001", "예약", ""],
+               [{"text": "화면 설계(SUD)", "cs": 3}],
+               ["DS-SUD-RS-BK-001", "예약 화면", ""]]),
         ("h", 1, "컴포넌트 설계"),
         ("h", 2, "컴포넌트 목록"),
         ("t", [[L("컴포넌트 명"), L("설명"), L("함수 목록"), L("관련 요구사항")],
                ["ReservationController", "예약을 받고 취소한다", "예약 요청 수신\n예약 취소 처리", "RQ-FR-RS-BK-001~002"]]),
         ("h", 3, "ReservationController"),
         ("h", 4, "예약 요청 수신 [ID: DS-SCD-RS-BK-001]"),
-        ("t", [[L("함수명"), "예약 요청 수신"],
-               [L("설명"), "예약 요청을 받아 검증하고 접수 번호를 발급한다."],
-               [L("출처"), f"{an_doc} RQ-FR-RS-BK-001"]]),
+        ("t", [[L("함수명"), "예약 요청 수신", L("ID"), "DS-SCD-RS-BK-001"],
+               [L("설명"), {"text": "예약 요청을 받아 검증하고 접수 번호를 발급한다.", "cs": 3}],
+               [{"text": "매개변수", "label": True, "rs": 2}, L("선언"), {"text": "설명", "label": True, "cs": 2}],
+               [None, "request: ReservationRequest", {"text": "예약 요청 정보", "cs": 2}],
+               [L("출처"), {"text": f"{an_doc} RQ-FR-RS-BK-001", "cs": 3}]]),
         ("h", 4, "예약 취소 처리 [ID: DS-SCD-RS-BK-002]"),
         ("t", [[L("함수명"), "예약 취소 처리"],
                [L("설명"), "이용일 하루 전까지의 취소 요청을 처리한다."],
@@ -210,15 +226,50 @@ def detail_body():
         ("t", [[L("ID"), L("시퀀스 명"), L("설명"), L("관련요구사항")],
                ["DS-SED-RS-BK-001", "예약 요청 흐름", "요청이 접수되는 흐름", "TBD"]]),
         ("h", 2, "예약 요청 흐름 [ID: DS-SED-RS-BK-001]"),
-        ("t", [[L("시퀀스명"), "예약 요청 흐름"],
-               [L("설명"), "사용자 → 예약 관리 → 저장소 순서로 요청이 흐른다."],
-               [L("출처"), "TBD"]]),
-        ("h", 1, "데이터베이스 설계(TBD)"),
+        ("t", [[L("제목"), "예약 요청 흐름", L("ID"), "DS-SED-RS-BK-001"],
+               [L("설명"), {"text": "사용자 → 예약 관리 → 저장소 순서로 요청이 흐른다.", "cs": 3}],
+               [{"text": "설명", "label": True, "cs": 4}],
+               [{"text": "1. 사용자가 예약을 요청한다.\n2. 예약 관리가 저장소에 저장한다.", "cs": 4}],
+               [L("출처"), {"text": "TBD", "cs": 3}]]),
+        ("h", 1, "인터페이스 설계"),
+        ("h", 2, "인터페이스 목록"),
+        ("t", [[L("인터페이스 ID"), L("인터페이스 명"), L("관련요구사항")],
+               ["DS-SID-RS-BK-001", "예약 연계 인터페이스", "RQ-FR-RS-BK-001"]]),
+        ("h", 2, "예약 연계 인터페이스 [ID: DS-SID-RS-BK-001]"),
+        ("t", [[{"text": "제목", "label": True, "cs": 2}, "예약 연계 인터페이스", L("ID"), {"text": "DS-SID-RS-BK-001", "cs": 2}],
+               [{"text": "설명", "label": True, "cs": 2}, {"text": "예약 정보를 외부 시스템에 보낸다.", "cs": 4}],
+               [{"text": "인터페이스 상세정의", "label": True, "cs": 6}],
+               [L("출발 시스템"), L("데이터 명"), L("데이터 타입"), L("데이터 크기"), {"text": "도착 시스템", "label": True, "cs": 2}],
+               ["예약 관리", "예약 정보", "JSON", "1KB", {"text": "외부 시스템", "cs": 2}],
+               [{"text": "출처", "label": True, "cs": 2}, {"text": "RQ-FR-RS-BK-001", "cs": 4}]]),
+        ("h", 1, "데이터베이스 설계"),
+        ("h", 2, "데이터 모델링(TBD)"),
+        ("h", 2, "테이블 목록"),
+        ("t", [[L("ID"), L("테이블명 (영문)"), L("테이블명 (국문)"), L("관련 요구사항")],
+               ["DS-SBD-RS-BK-001", "TB_RESERVATION", "예약", "RQ-FR-RS-BK-001"]]),
+        ("h", 3, "예약 [ID: DS-SBD-RS-BK-001]"),
+        ("t", [[{"text": "테이블명 (영문)", "label": True, "cs": 2}, "TB_RESERVATION", L("ID"), {"text": "DS-SBD-RS-BK-001", "cs": 2}],
+               [{"text": "테이블명 (국문)", "label": True, "cs": 2}, {"text": "예약", "cs": 4}],
+               [L("No"), L("컬럼명"), L("한글이름"), L("타입"), L("길이"), L("KEY")],
+               ["1", "rsv_id", "예약 ID", "VARCHAR", "36", "PK"],
+               ["2", "user_id", "사용자 ID", "VARCHAR", "36", ""],
+               [{"text": "출처", "label": True, "cs": 2}, {"text": "RQ-FR-RS-BK-001", "cs": 4}]]),
+        ("h", 1, "사용자 화면 설계"),
+        ("h", 2, "화면 목록"),
+        ("h", 3, "예약 화면 [ID: DS-SUD-RS-BK-001]"),
+        ("t", [[{"text": "ID", "label": True, "cs": 2}, {"text": "DS-SUD-RS-BK-001", "cs": 2}, L("화면 명"), "예약 화면"],
+               [{"text": "설명", "label": True, "cs": 2}, {"text": "예약을 요청하는 화면", "cs": 4}],
+               [L("번호"), {"text": "기능명", "label": True, "cs": 2}, {"text": "기능설명", "label": True, "cs": 3}],
+               ["1", {"text": "예약 요청", "cs": 2}, {"text": "날짜와 시설을 골라 예약을 요청한다", "cs": 3}],
+               [{"text": "출처", "label": True, "cs": 3}, {"text": "RQ-FR-RS-BK-002", "cs": 3}]]),
         ("h", 1, "부록 A. 요구사항 추적성"),
         ("t", [[L("상세설계서 식별자"), L("상세설계서 식별자명"), L("기본설계서 식별자"), L("기본설계서 식별자명")],
                ["DS-SCD-RS-BK-001", "예약 요청 수신", "RQ-FR-RS-BK-001", "예약 요청 접수"],
                ["DS-SCD-RS-BK-002", "예약 취소 처리", "RQ-FR-RS-BK-002", "예약 취소"],
-               ["DS-SED-RS-BK-001", "예약 요청 흐름", "TBD", ""]]),
+               ["DS-SED-RS-BK-001", "예약 요청 흐름", "TBD", ""],
+               ["DS-SID-RS-BK-001", "예약 연계 인터페이스", "RQ-FR-RS-BK-001", "예약 요청 접수"],
+               ["DS-SBD-RS-BK-001", "예약", "RQ-FR-RS-BK-001", "예약 요청 접수"],
+               ["DS-SUD-RS-BK-001", "예약 화면", "RQ-FR-RS-BK-002", "예약 취소"]]),
     ]
 
 

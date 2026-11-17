@@ -96,6 +96,12 @@ def match_cols(t, spec_cols):
     return cols, why
 
 
+def cell_tables(x):
+    """칸 안에 든 표들 → [표마다 [줄마다 [칸 글]]] (칸 글의 공백은 한 칸으로)"""
+    return [[[" ".join(y["text"].split()) for y in row_cells(b, r)] for r in range(b["rows"])]
+            for b in x["children"] if b["type"] == "table"]
+
+
 def picture_only(t):
     """글은 하나도 없고 그림만 든 표(관계도·구조도를 담는 틀)"""
     def has_pic(blocks):
@@ -353,8 +359,8 @@ class MapBuilder:
             table = next((b for b in self.blocks[hi + 1:end]
                           if b["type"] == "table" and b["loc"] not in self.role_of), None)
             it = OrderedDict(id=id_, kind=iu.kind_of(id_), what=what, name=name, number=h["number"],
-                             section_loc=h["loc"], table=None, table_name=None, fields=OrderedDict(),
-                             source=None)
+                             section_loc=h["loc"], table=None, table_name=None, table_name_en=None, name_how=None,
+                             fields=OrderedDict(), source=None, extra_rows=[])
             if id_ in self.m["items"]:
                 self.m["items"][id_]["dup"] = self.m["items"][id_].get("dup", 1) + 1
                 self.label(h["loc"], f"{what} {id_} 의 장절 제목이 또 나옴 — 첫 장절만 씀", "warn")
@@ -370,17 +376,22 @@ class MapBuilder:
             self.m["items"][id_] = it
 
     def read_item_table(self, it, t, kind):
+        """항목 표를 '라벨 칸 → 같은 줄 바로 오른쪽 값 칸'으로 읽는다.
+        - 값 칸 안에 표가 있으면 그 표의 줄들도 칸 값(tables)에 담는다.
+        - 이렇게 읽지 못한 줄(하위 표, 아래로 적은 값 등)은 extra_rows 에 줄 그대로 보관한다.
+        - 이름은 종류마다 정한 이름 칸에서, 없으면 첫 줄 첫 라벨 옆 칸에서 읽는다."""
         id_ = it["id"]
         it["table"] = t["loc"]
         self.role_of[t["loc"]] = "item"
         self.label(t["loc"], f"{it['what']} {id_} 의 항목 표", "item")
         styled = any(is_label_cell(x) for x in t["cells"])
+        is_lab = (lambda x: is_label_cell(x)) if styled else (lambda x: x["c"] == 0 and t["cols"] >= 2)
         src_words = [K(w) for w in CFG["items"]["source_labels"]]
+        used = set()                              # 칸 이름·값으로 읽은 칸(시작 자리)
         for r in range(t["rows"]):
             cells = row_cells(t, r)
             for j, x in enumerate(cells):
-                lab = is_label_cell(x) if styled else (x["c"] == 0 and t["cols"] >= 2)
-                if not lab or j + 1 >= len(cells):
+                if not is_lab(x) or j + 1 >= len(cells):
                     continue
                 v = cells[j + 1]
                 if styled and is_label_cell(v):
@@ -388,8 +399,14 @@ class MapBuilder:
                 key = x["text"].strip()
                 if key in it["fields"]:
                     continue
-                it["fields"][key] = OrderedDict(text=v["text"], loc=cell_loc(t, v), label_loc=cell_loc(t, x))
+                f = OrderedDict(text=v["text"], loc=cell_loc(t, v), label_loc=cell_loc(t, x))
+                tb = cell_tables(v)
+                if tb:
+                    f["tables"] = tb
+                it["fields"][key] = f
+                used |= {(x["r"], x["c"]), (v["r"], v["c"])}
                 self.label(cell_loc(t, x), f"{id_} 항목 표의 칸 이름 '{key}'", "field")
+                more = f" (+칸 안 표 {len(tb)}개)" if tb else ""
                 if K(key) in src_words:
                     rq = iu.rq_list(v["text"])
                     if not v["text"].strip():
@@ -400,20 +417,47 @@ class MapBuilder:
                         state = "있음"
                         meaning = " → 요구사항 " + ", ".join(rq) if rq else " → (요구사항 ID 없는 글)"
                     it["source"] = OrderedDict(text=v["text"], loc=cell_loc(t, v), rq_ids=rq, state=state)
-                    self.label(cell_loc(t, v), f"{id_} 의 출처{meaning}", "source")
+                    self.label(cell_loc(t, v), f"{id_} 의 출처{meaning}{more}", "source")
                 else:
-                    self.label(cell_loc(t, v), f"{id_} 의 '{key}'", "field")
-        # 이름: 상세설계서는 항목 표 '첫 행 둘째 칸'(기존 로직), 기본설계서는 이름 칸
-        if id_.startswith("DS-"):
-            x = cell_at(t, 0, 1)
-            if x is not None:
-                it["table_name"] = x["text"]
-                self.label(cell_loc(t, x), f"{id_} 의 이름(항목 표 첫 행 둘째 칸)", "item")
+                    self.label(cell_loc(t, v), f"{id_} 의 '{key}'{more}", "field")
+        self.read_item_name(it, t, is_lab)
+        # 칸 이름·값으로 읽지 못한 칸이 남은 줄은 줄 그대로 보관한다
+        for r in range(t["rows"]):
+            cells = row_cells(t, r)
+            texts = [" ".join(x["text"].split()) for x in cells]
+            if not any(texts) or all((x["r"], x["c"]) in used or not x["text"].strip() for x in cells):
+                continue
+            first = next((x for x in cells if x["r"] == r), cells[0])
+            it["extra_rows"].append(OrderedDict(r=r, cells=texts, loc=cell_loc(t, first)))
+            for x in cells:
+                if x["r"] == r and x["text"].strip() and (x["r"], x["c"]) not in used:
+                    self.label(cell_loc(t, x), f"{id_} 항목 표 {r}행 — 칸 이름으로 못 읽어 줄 그대로 보관", "none")
+
+    def read_item_name(self, it, t, is_lab):
+        id_ = it["id"]
+        names = CFG["items"]["name_labels"]
+        key = it["kind"] if it["kind"] in names else ("AN" if id_.startswith("RQ-") else None)
+
+        def field_by(words):
+            ws = [K(w) for w in words]
+            return next(((k, f) for k, f in it["fields"].items() if K(k) in ws), None)
+        hit = field_by(names[key]) if key else None
+        if hit:
+            it["table_name"], it["name_how"] = hit[1]["text"], f"'{hit[0]}' 칸"
+            loc = hit[1]["loc"]
         else:
-            names = [K(w) for w in CFG["items"]["an_name_labels"]]
-            hit = next((f for key, f in it["fields"].items() if K(key) in names), None)
-            if hit:
-                it["table_name"] = hit["text"]
+            cells = row_cells(t, 0)
+            j = next((i for i, x in enumerate(cells) if is_lab(x)), None)
+            if j is None or j + 1 >= len(cells) or is_lab(cells[j + 1]):
+                return
+            it["table_name"], it["name_how"] = cells[j + 1]["text"], "첫 라벨 옆 칸"
+            loc = cell_loc(t, cells[j + 1])
+        self.label(loc, f"{id_} 의 이름({it['name_how']})", "item")
+        en = CFG["items"]["name_en_labels"].get(it["kind"])
+        hit = field_by(en) if en else None
+        if hit:
+            it["table_name_en"] = hit[1]["text"]
+            self.label(hit[1]["loc"], f"{id_} 의 영문 이름('{hit[0]}' 칸)", "item")
 
     # 그 밖의 표 --------------------------------------------------------
     # 목차 ---------------------------------------------------------------
@@ -507,6 +551,7 @@ class MapBuilder:
             roles_missing=sum(1 for x in self.m["missing"] if not x["optional"]),
             items=len(mine),
             items_with_table=sum(1 for x in mine if x["table"]),
+            items_extra_rows=sum(len(x["extra_rows"]) for x in mine),
             source_states=states,
         )
 

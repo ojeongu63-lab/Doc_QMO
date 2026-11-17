@@ -91,6 +91,14 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     }
     return out;
   }
+  function cellTables(x) {
+    var norm = function (s) { return s.split(/\s+/).filter(function (w) { return w; }).join(' '); };
+    return x.children.filter(function (b) { return b.type === 'table'; }).map(function (b) {
+      var rows = [];
+      for (var r = 0; r < b.rows; r++) rows.push(rowCells(b, r).map(function (y) { return norm(y.text); }));
+      return rows;
+    });
+  }
   function pictureOnly(t) {
     var hasPic = function (blocks) {
       return blocks.some(function (b) {
@@ -358,39 +366,74 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       roleOf[t.loc] = 'item';
       label(t.loc, it.what + ' ' + id + ' 의 항목 표', 'item');
       var styled = t.cells.some(function (x) { return isLabelCell(x, CFG); });
+      var isLab = styled ? function (x) { return isLabelCell(x, CFG); } : function (x) { return x.c === 0 && t.cols >= 2; };
       var srcWords = CFG.items.source_labels.map(K);
+      var used = {};
+      var mark = function (x) { used[x.r + ',' + x.c] = true; };
+      var isUsed = function (x) { return !!used[x.r + ',' + x.c]; };
       for (var r = 0; r < t.rows; r++) {
         var cells = rowCells(t, r);
         for (var j = 0; j < cells.length; j++) {
           var x = cells[j];
-          var lab = styled ? isLabelCell(x, CFG) : (x.c === 0 && t.cols >= 2);
-          if (!lab || j + 1 >= cells.length) continue;
+          if (!isLab(x) || j + 1 >= cells.length) continue;
           var v = cells[j + 1];
           if (styled && isLabelCell(v, CFG)) continue;
           var key = x.text.trim();
           if (Object.prototype.hasOwnProperty.call(it.fields, key)) continue;
-          it.fields[key] = { text: v.text, loc: cellLoc(t, v), label_loc: cellLoc(t, x) };
+          var f = { text: v.text, loc: cellLoc(t, v), label_loc: cellLoc(t, x) };
+          var tb = cellTables(v);
+          if (tb.length) f.tables = tb;
+          it.fields[key] = f;
+          mark(x); mark(v);
           label(cellLoc(t, x), id + " 항목 표의 칸 이름 '" + key + "'", 'field');
+          var more = tb.length ? ' (+칸 안 표 ' + tb.length + '개)' : '';
           if (srcWords.indexOf(K(key)) >= 0) {
             var rq = rqList(v.text), state, meaning;
             if (!v.text.trim()) { state = '빈칸'; meaning = ' → (빈칸)'; }
             else if (hasTbd(v.text) && !rq.length) { state = 'TBD'; meaning = ' → TBD'; }
             else { state = '있음'; meaning = rq.length ? ' → 요구사항 ' + rq.join(', ') : ' → (요구사항 ID 없는 글)'; }
             it.source = { text: v.text, loc: cellLoc(t, v), rq_ids: rq, state: state };
-            label(cellLoc(t, v), id + ' 의 출처' + meaning, 'source');
+            label(cellLoc(t, v), id + ' 의 출처' + meaning + more, 'source');
           } else {
-            label(cellLoc(t, v), id + " 의 '" + key + "'", 'field');
+            label(cellLoc(t, v), id + " 의 '" + key + "'" + more, 'field');
           }
         }
       }
-      if (id.indexOf('DS-') === 0) {
-        var nx = cellAt(t, 0, 1);
-        if (nx) { it.table_name = nx.text; label(cellLoc(t, nx), id + ' 의 이름(항목 표 첫 행 둘째 칸)', 'item'); }
-      } else {
-        var names = CFG.items.an_name_labels.map(K);
-        var hitKey = Object.keys(it.fields).find(function (k) { return names.indexOf(K(k)) >= 0; });
-        if (hitKey !== undefined) it.table_name = it.fields[hitKey].text;
+      readItemName(it, t, isLab);
+      for (var r2 = 0; r2 < t.rows; r2++) {
+        var cs = rowCells(t, r2);
+        var texts = cs.map(function (x) { return x.text.split(/\s+/).filter(function (w) { return w; }).join(' '); });
+        if (!texts.some(function (w) { return w; })) continue;
+        if (cs.every(function (x) { return isUsed(x) || !x.text.trim(); })) continue;
+        var first = cs.find(function (x) { return x.r === r2; }) || cs[0];
+        it.extra_rows.push({ r: r2, cells: texts, loc: cellLoc(t, first) });
+        cs.forEach(function (x) {
+          if (x.r === r2 && x.text.trim() && !isUsed(x)) label(cellLoc(t, x), id + ' 항목 표 ' + r2 + '행 — 칸 이름으로 못 읽어 줄 그대로 보관', 'none');
+        });
       }
+    }
+    function readItemName(it, t, isLab) {
+      var id = it.id, names = CFG.items.name_labels;
+      var key = Object.prototype.hasOwnProperty.call(names, it.kind) ? it.kind : (id.indexOf('RQ-') === 0 ? 'AN' : null);
+      var fieldBy = function (words) {
+        var ws = words.map(K);
+        var k = Object.keys(it.fields).find(function (k) { return ws.indexOf(K(k)) >= 0; });
+        return k === undefined ? null : [k, it.fields[k]];
+      };
+      var hit = key ? fieldBy(names[key]) : null, loc;
+      if (hit) { it.table_name = hit[1].text; it.name_how = "'" + hit[0] + "' 칸"; loc = hit[1].loc; }
+      else {
+        var cells = rowCells(t, 0);
+        var j = -1;
+        for (var i = 0; i < cells.length; i++) if (isLab(cells[i])) { j = i; break; }
+        if (j < 0 || j + 1 >= cells.length || isLab(cells[j + 1])) return;
+        it.table_name = cells[j + 1].text; it.name_how = '첫 라벨 옆 칸';
+        loc = cellLoc(t, cells[j + 1]);
+      }
+      label(loc, id + ' 의 이름(' + it.name_how + ')', 'item');
+      var en = Object.prototype.hasOwnProperty.call(CFG.items.name_en_labels, it.kind) ? CFG.items.name_en_labels[it.kind] : null;
+      var hitEn = en ? fieldBy(en) : null;
+      if (hitEn) { it.table_name_en = hitEn[1].text; label(hitEn[1].loc, id + " 의 영문 이름('" + hitEn[0] + "' 칸)", 'item'); }
     }
     var itemWord = CFG.kind.item_name;
     var heads = [];
@@ -408,7 +451,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         return;
       }
       var it = { id: id, kind: kindOf(id), what: what, name: name, number: h.number, section_loc: h.loc,
-        table: null, table_name: null, fields: {}, source: null };
+        table: null, table_name: null, table_name_en: null, name_how: null, fields: {}, source: null, extra_rows: [] };
       var sec = secByLoc[h.loc];
       var up = sec.parent ? secByNumber[sec.parent] : null;
       it.parent = up ? up.number : null;
@@ -479,6 +522,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       roles_missing: m.missing.filter(function (x) { return !x.optional; }).length,
       items: mine.length,
       items_with_table: mine.filter(function (x) { return x.table; }).length,
+      items_extra_rows: mine.reduce(function (a, x) { return a + x.extra_rows.length; }, 0),
       source_states: states
     };
     return m;
