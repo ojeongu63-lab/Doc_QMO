@@ -4,8 +4,8 @@ from qmo.hwpx import convert
 
 def test_basic_kind_and_roles(an):
     _, m = an
-    assert m["kind"] == "AN"
-    assert set(m["tables"]) == {"item_list", "an_trace"}
+    assert m["kind"] == "AN" and m["target"] is True
+    assert set(m["tables"]) == {"revision", "item_list", "an_trace"}
     assert m["missing"] == []
 
 
@@ -34,7 +34,7 @@ def test_basic_trace_table(an):
 def test_detail_kind_roles_and_missing(ds):
     _, m = ds
     assert m["kind"] == "DS"
-    assert set(m["tables"]) == {"item_list", "ds_components", "ds_sequences", "ds_appendix"}
+    assert set(m["tables"]) == {"revision", "item_list", "ds_components", "ds_sequences", "ds_appendix"}
     assert m["tables"]["ds_sequences"]["how"].startswith("앞 장절 '시퀀스 설계 목록'의 낱말 '시퀀스 목록'")
     assert m["tables"]["ds_appendix"]["cols"] == {"ds": 0, "rq": 2, "rq_name": 3}
     missing = {x["role"]: x["optional"] for x in m["missing"]}
@@ -81,3 +81,67 @@ def test_section_words_allow_words_in_between():
     assert words_hit("시퀀스 목록", "시퀀스설계목록") and words_hit("시퀀스 목록", "시퀀스목록")
     assert not words_hit("시퀀스 목록", "목록시퀀스") and not words_hit("상세설계 목록", "시퀀스설계목록")
     assert words_hit("부록 A", "부록A.요구사항추적성")
+
+
+# ---------------------------------------------------------------- 문서 정보
+def test_file_title():
+    from qmo.ids import file_info
+    assert file_info("ABC-DS-010_ISO-8601_날짜_표기_적용_상세설계서_v2.0.hwpx")["title"] == "ISO-8601 날짜 표기 적용"
+    assert file_info("ABC-AN-017_ISO-8601 날짜 표기 적용_기본설계서_v1.4.hwpx")["title"] == "ISO-8601 날짜 표기 적용"
+    assert file_info("ABC-AN-001_운영개념기술서_v1.3.hwpx")["title"] == "운영개념기술서"
+
+
+def test_parse_date_and_version():
+    from qmo.ids import parse_date, parse_version
+    assert parse_date("2026. 09. 18") == parse_date("2026.09.18.") == parse_date("26-9-18") == "2026-09-18"
+    assert parse_version("v1.2") == parse_version("v.1.2") == parse_version("1.2") == "1.2"
+    assert parse_date("미정") is None and parse_version("초안") is None
+
+
+def test_cover_values(an, ds):
+    _, m = an
+    assert m["file"]["title"] == "가상 예약 기능"
+    assert m["cover"]["문서번호"]["docno"] == "XYZ-AN-001"
+    assert m["cover"]["제정일자"]["date"] == "2025-10-29"
+    assert m["cover"]["개정일자"] == {"text": "2026. 09. 18", "loc": m["cover"]["개정일자"]["loc"], "date": "2026-09-18"}
+    assert any("표지의 개정일자 → 2026-09-18" == x["text"] for x in m["labels"][m["cover"]["개정일자"]["loc"]])
+
+
+def test_revision_summary(an, ds):
+    _, m = an
+    rv = m["revision"]
+    assert rv["rows"] == 2
+    assert rv["first_date"] == {"row": 2, "text": "2025. 10. 29.", "value": "2025-10-29"}
+    assert rv["last_version"] == {"row": 3, "text": "v.1.0", "value": "1.0"}
+    assert ds[1]["revision"]["last_version"]["value"] == "0.3"
+
+
+def _doc(tmp_path, name, elements):
+    from qmo.sample import build_hwpx
+    p = build_hwpx(tmp_path / name, elements)
+    return build_map(convert(p), name)
+
+
+def test_kind_rules(tmp_path):
+    plain = [("p", "문서번호: XYZ-AN-002"), ("h", 1, "개요"), ("p", "분석 내용")]
+    a = _doc(tmp_path, "XYZ-AN-002_운영개념기술서_v1.0.hwpx", plain)
+    assert a["kind"] is None and a["target"] is False and a["missing"] == []
+    assert "검토 대상 아님" in a["kind_how"]
+    b = _doc(tmp_path, "XYZ-AN-009_새 기능_기본설계서_v0.1.hwpx", plain)
+    assert b["kind"] == "AN" and b["kind_how"] == "파일 이름에 '기본설계서'"
+    c = _doc(tmp_path, "이름만.hwpx", [("p", "새 기능 상세 설계서"), ("h", 1, "개요")])
+    assert c["kind"] == "DS" and c["kind_how"] == "표지에 '상세설계서'"
+
+
+def test_link_pairs(an, ds, tmp_path):
+    import copy
+    from qmo.docmap import link_pairs
+    a, d = copy.deepcopy(an[1]), copy.deepcopy(ds[1])
+    link_pairs([a, d])
+    assert a["pair"]["name"] == d["file"]["name"] and d["pair"]["docno"] == "XYZ-AN-001"
+    assert a["pair"]["how"] == "파일 이름의 문서명 '가상 예약 기능'이 같음 · 상세설계서가 인용한 요구사항 2개 중 2개가 기본설계서에 있음"
+    d["file"]["title"] = "다른 이름"                     # 문서명이 달라도 인용한 요구사항이 겹치면 짝
+    link_pairs([a, d])
+    assert a["pair"]["how"] == "상세설계서가 인용한 요구사항 2개 중 2개가 기본설계서에 있음"
+    link_pairs([a])                                       # 혼자면 짝 없음
+    assert a["pair"] is None

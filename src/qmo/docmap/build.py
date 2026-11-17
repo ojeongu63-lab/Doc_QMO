@@ -5,8 +5,11 @@
 검토 체크는 블록이 아니라 이 지도를 보고 판정한다.
 
 지도에 담기는 것
-- kind      : 문서 종류(AN 기본설계서 / DS 상세설계서)와 그렇게 본 까닭
-- file      : 파일 이름에서 읽은 문서번호·버전
+- kind      : 문서 종류(AN 기본설계서 / DS 상세설계서 / None 검토 대상 아님)와 그렇게 본 까닭
+- file      : 파일 이름에서 읽은 문서번호·버전·문서명
+- cover     : 표지(첫 장절 앞)의 문서번호·제정일자·개정일자
+- revision  : 개정이력 표의 첫·마지막 날짜와 마지막 버전
+- pair      : 짝 문서(link_pairs 가 여러 문서를 함께 보고 채운다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
 - tables    : 역할별 표(어느 표를, 무엇을 보고 알아봤나, 칸 자리)
 - missing   : 있어야 하는데 못 찾은 표
@@ -94,9 +97,9 @@ class MapBuilder:
     def __init__(self, doc, filename):
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
-            kind=None, kind_how="", file=iu.file_info(filename), sections=[], tables=OrderedDict(),
-            missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], labels=OrderedDict(),
-            summary=OrderedDict())
+            kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
+            revision=None, pair=None, sections=[], tables=OrderedDict(), missing=[], lists=OrderedDict(),
+            items=OrderedDict(), other_tables=[], labels=OrderedDict(), summary=OrderedDict())
 
     # 이름표 하나 붙이기. cat 은 뷰어에서 색을 고르는 데 쓴다.
     def label(self, loc, text, cat):
@@ -105,7 +108,9 @@ class MapBuilder:
     def build(self):
         self.read_sections()
         self.decide_kind()
+        self.read_cover()
         self.find_roles()
+        self.read_revision()
         self.read_items()
         self.mark_other_tables()
         self.summarize()
@@ -128,16 +133,73 @@ class MapBuilder:
         pre = CFG["kind"]["own_prefix"]
         if n["RQ"] != n["DS"]:
             kind = "AN" if n["RQ"] > n["DS"] else "DS"
-            self.m["kind"] = kind
+            self.m["kind"], self.m["target"] = kind, True
             self.m["kind_how"] = f"장절 제목의 식별자 — {pre['AN']} {n['RQ']}개, {pre['DS']} {n['DS']}개"
             return
-        docno = self.m["file"]["docno"] or ""
-        for kind in ("AN", "DS"):
-            if f"-{kind}-" in docno:
-                self.m["kind"] = kind
-                self.m["kind_how"] = f"파일 이름의 문서번호 {docno}"
-                return
-        self.m["kind_how"] = "장절 제목의 식별자도, 파일 이름의 문서번호도 없어 알 수 없음"
+        words = CFG["kind"]["file_words"]
+        front = " ".join(b["text"] for b in self.front() if b["type"] == "paragraph")
+        for where, text in (("파일 이름", self.m["file"]["name"]), ("표지", front)):
+            for kind in ("AN", "DS"):
+                if K(words[kind]) in K(text):
+                    self.m["kind"], self.m["target"] = kind, True
+                    self.m["kind_how"] = f"{where}에 '{words[kind]}'"
+                    return
+        self.m["kind_how"] = (f"장절 제목에 {pre['AN']}·{pre['DS']} 식별자가 없고, 파일 이름·표지에 "
+                              f"'{words['AN']}'·'{words['DS']}'가 없음 — 검토 대상 아님(분석서 등)")
+
+    def front(self):
+        """첫 장절 앞의 블록들(표지·개정이력·목차가 있는 곳)"""
+        out = []
+        for b in self.blocks:
+            if b["type"] == "heading":
+                break
+            out.append(b)
+        return out
+
+    # 표지 ---------------------------------------------------------------
+    def read_cover(self):
+        """첫 장절 앞에서 '라벨: 값' 문단이나 '라벨 | 값' 표 칸을 찾는다. 라벨마다 처음 것만."""
+        labels = {K(x): x for x in CFG["cover"]["labels"]}
+        found = []
+        for b in self.front():
+            if b["type"] == "paragraph":
+                for line in b["text"].split("\n"):
+                    m = iu.RE_COVER.match(line)
+                    if m and K(m.group(1)) in labels:
+                        found.append((labels[K(m.group(1))], m.group(2).strip(), b["loc"]))
+            elif b["type"] == "table":
+                for r in range(b["rows"]):
+                    cells = row_cells(b, r)
+                    for j, x in enumerate(cells[:-1]):
+                        if K(x["text"]) in labels:
+                            found.append((labels[K(x["text"])], cells[j + 1]["text"].strip(), cell_loc(b, cells[j + 1])))
+        for lab, val, loc in found:
+            if lab in self.m["cover"]:
+                continue
+            e = OrderedDict(text=val, loc=loc)
+            if K(lab) == "문서번호":
+                d = iu.RE_DOCNO.search(val)
+                e["docno"] = d.group(0) if d else None
+                meaning = e["docno"] or "(문서번호 꼴이 아님)"
+            else:
+                e["date"] = iu.parse_date(val)
+                meaning = e["date"] or "(날짜로 읽지 못함)"
+            self.m["cover"][lab] = e
+            self.label(loc, f"표지의 {lab} → {meaning}", "info")
+
+    # 개정이력 -----------------------------------------------------------
+    def read_revision(self):
+        rows = [r for r in self.m["lists"].get("revision", []) if "group" not in r]
+        if "revision" not in self.m["tables"]:
+            return
+        dated = [r for r in rows if r.get("date_norm")]
+        versioned = [r for r in rows if r.get("version_norm")]
+        pick = lambda r, key: OrderedDict(row=r["row"], text=r[key], value=r[key + "_norm"]) if r else None
+        self.m["revision"] = OrderedDict(
+            rows=len(rows),
+            first_date=pick(dated[0] if dated else None, "date"),
+            last_date=pick(dated[-1] if dated else None, "date"),
+            last_version=pick(versioned[-1] if versioned else None, "version"))
 
     # 표 역할 -----------------------------------------------------------
     def tables_with_context(self):
@@ -225,12 +287,18 @@ class MapBuilder:
                 if key == "rq":
                     row["rq_ids"] = iu.rq_list(text)
                     row["rq_tbd"] = iu.has_tbd(text) and not row["rq_ids"]
+                if key == "date":
+                    row["date_norm"] = iu.parse_date(text)
+                if key == "version":
+                    row["version_norm"] = iu.parse_version(text)
                 if x is None:
                     continue
                 meaning = ""
                 if key == "rq":
                     meaning = (" → 요구사항 " + ", ".join(row["rq_ids"]) if row["rq_ids"]
                                else " → TBD" if row["rq_tbd"] else " → (요구사항 ID 없음)")
+                elif key in ("date", "version"):
+                    meaning = " → " + (row[key + "_norm"] or "(읽지 못함)")
                 self.label(cell_loc(t, x), f"{name} {r + 1}행 · {cn.get(key, key)}{meaning}",
                            "cite" if key == "rq" else "list")
             rows.append(row)
@@ -348,3 +416,56 @@ class MapBuilder:
 def build_map(doc, filename):
     """읽기 결과(convert 의 반환값)와 파일 이름 → 문서 지도"""
     return MapBuilder(doc, filename).build()
+
+
+# ---------------------------------------------------------------- 짝 문서
+def defined_rq(m):
+    """기본설계서에 있는 요구사항 — 장절 제목·요구사항 목록·추적성 표 어디든"""
+    out = {i for i in m["items"] if i.startswith("RQ-")}
+    for key in ("item_list", "an_trace"):
+        for r in m["lists"].get(key, []):
+            out |= {i for i in r.get("id_ids", []) + r.get("rq_ids", []) if i.startswith("RQ-")}
+    return out
+
+
+def cited_rq(m):
+    """상세설계서가 인용한 요구사항 — 항목 표 출처·목록의 관련 요구사항·부록 A"""
+    out = set()
+    for it in m["items"].values():
+        if it.get("source"):
+            out |= set(it["source"]["rq_ids"])
+    for rows in m["lists"].values():
+        for r in rows:
+            out |= set(r.get("rq_ids", []))
+    return out
+
+
+def link_pairs(maps):
+    """함께 넣은 문서들 가운데 기본설계서 ↔ 상세설계서 짝을 찾아 m['pair'] 에 적는다.
+    ① 파일 이름의 문서명이 같거나 ② 상세설계서가 인용한 요구사항이 그 기본설계서에 있으면 짝 후보.
+    문서명이 같은 것을 먼저, 그다음 겹치는 요구사항이 많은 것을 고른다."""
+    for m in maps:
+        m["pair"] = None
+        if m["kind"] not in ("AN", "DS"):
+            continue
+        best, best_key = None, None
+        for o in maps:
+            if o is m or o["kind"] not in ("AN", "DS") or o["kind"] == m["kind"]:
+                continue
+            an, ds = (m, o) if m["kind"] == "AN" else (o, m)
+            same = bool(K(m["file"]["title"]) and K(m["file"]["title"]) == K(o["file"]["title"]))
+            cited = cited_rq(ds)
+            hit = len(cited & defined_rq(an))
+            if not (same or hit):
+                continue
+            key = (same, hit)
+            if best_key is None or key > best_key:
+                why = []
+                if same:
+                    why.append(f"파일 이름의 문서명 '{m['file']['title']}'이 같음")
+                if cited:
+                    why.append(f"상세설계서가 인용한 요구사항 {len(cited)}개 중 {hit}개가 기본설계서에 있음")
+                best, best_key = OrderedDict(name=o["file"]["name"], docno=o["file"]["docno"],
+                                             title=o["file"]["title"], how=" · ".join(why)), key
+        m["pair"] = best
+    return maps

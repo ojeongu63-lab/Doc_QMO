@@ -11,7 +11,7 @@ import sys
 import zipfile
 
 from . import sample
-from .docmap import build_map
+from .docmap import build_map, link_pairs
 from .hwpx import convert
 from .viewer import build_html
 
@@ -42,19 +42,23 @@ def cmd_map(a):
             print(f"[실패] {f}: 필요한 내부 파일이 없습니다 ({e}). 암호가 걸린 문서일 수 있습니다.")
             continue
         name = unique_name(f, used)
-        m = build_map(d, os.path.basename(f))
-        for suffix, obj in (("_tree.json", d), ("_map.json", m)):
+        docs.append({"name": name, "blocks": d["blocks"], "map": build_map(d, os.path.basename(f)), "tree": d})
+    if not docs:
+        return 1
+    link_pairs([x["map"] for x in docs])
+    for x in docs:
+        m, name = x["map"], x["name"]
+        for suffix, obj in (("_tree.json", x.pop("tree")), ("_map.json", m)):
             with open(os.path.join(a.out, name + suffix), "w", encoding="utf-8") as fp:
                 json.dump(obj, fp, ensure_ascii=False, indent=1)
         s = m["summary"]
-        kind = {"AN": "기본설계서", "DS": "상세설계서"}.get(m["kind"], "종류 모름")
+        kind = {"AN": "기본설계서", "DS": "상세설계서"}.get(m["kind"], "검토 대상 아님(분석서 등)")
         print(f"[지도] {name} — {kind}: 찾은 표 {s['roles_found']}개 · 못 찾은 표 {s['roles_missing']}개 · "
               f"항목 {s['items']}개(항목 표 있음 {s['items_with_table']}개)")
-        for x in m["missing"]:
-            print(f"       못 찾음: {x['label']}{' (없어도 되는 표)' if x['optional'] else ''}")
-        docs.append({"name": name, "blocks": d["blocks"], "map": m})
-    if not docs:
-        return 1
+        if m["pair"]:
+            print(f"       짝: {m['pair']['name']} ({m['pair']['how']})")
+        for e in m["missing"]:
+            print(f"       못 찾음: {e['label']}{' (없어도 되는 표)' if e['optional'] else ''}")
     html = (docs[0]["name"] + "_지도뷰어.html") if len(docs) == 1 else "문서지도뷰어.html"
     hp = os.path.join(a.out, html)
     with open(hp, "w", encoding="utf-8") as fp:

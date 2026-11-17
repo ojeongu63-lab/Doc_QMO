@@ -12,7 +12,7 @@ import pytest
 
 from qmo import sample
 from qmo.config import CFG
-from qmo.docmap import build_map
+from qmo.docmap import build_map, link_pairs
 from qmo.hwpx import convert
 from qmo.sample import L, _p, _table, build_hwpx
 
@@ -35,6 +35,8 @@ def nested_table_xml():
 def edge_elements():
     """경계 사례: 줄바꿈·탭·특수 글자, 중첩 표, 세로 합친 칸, 꾸밈 없는 항목 표, 범위, 장절 중복, 관련 요구사항 칸이 있는 표"""
     return [
+        ("t", [[L("문서번호"), "ABC-AN-777"], [L("제정일자"), "미정"]]),
+        ("t", [[L("날짜"), L("버전"), L("내용")], ["2026.01.02", "초안", "-"], [{"text": "구분", "cs": 3}], ["", "v2.1", "보완"]]),
         ("h", 1, "개요"),
         ("raw", '<hp:p paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="0"><hp:t>첫 줄<hp:lineBreak/>둘째 줄'
                 '<hp:tab/>탭 뒤 &amp; &lt;특수&gt; &#xAC00;</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t> 굵게</hp:t></hp:run></hp:p>'),
@@ -92,10 +94,10 @@ def test_python_and_javascript_agree(files, tmp_path):
                        capture_output=True, text=True, timeout=60)
     assert r.returncode == 0, r.stderr
     js = json.loads(r.stdout)
-    for f, j in zip(files, js):
-        tree = convert(f)
-        py = json.loads(json.dumps({"tree": {"blocks": tree["blocks"]}, "map": build_map(tree, f.name)},
-                                   ensure_ascii=False))
+    trees = [convert(f) for f in files]
+    maps = link_pairs([build_map(t, f.name) for t, f in zip(trees, files)])
+    for f, tree, m, j in zip(files, trees, maps, js):
+        py = json.loads(json.dumps({"tree": {"blocks": tree["blocks"]}, "map": m}, ensure_ascii=False))
         jj = {"tree": {"blocks": j["tree"]["blocks"]}, "map": j["map"]}
         d = first_diff(py, jj)
         assert d is None, f"{f.name}: {d}"
@@ -110,5 +112,8 @@ def test_edge_document_is_really_edgy(files):
     assert any(c["children"] for b in tree["blocks"] if b["type"] == "table" for c in b["cells"])
     assert m["items"]["RQ-FR-RS-BK-010"]["dup"] == 2
     assert m["items"]["RQ-FR-RS-BK-010"]["source"]["rq_ids"] == ["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002", "RQ-FR-RS-BK-003"]
-    assert m["other_tables"] and m["file"] == {"name": files[2].name, "docno": "ABC-AN-777", "version": "2.1"}
+    assert m["other_tables"] and m["file"] == {"name": files[2].name, "docno": "ABC-AN-777", "version": "2.1",
+                                               "title": "경계 사례"}
     assert any(x["cat"] == "warn" for v in m["labels"].values() for x in v)
+    assert m["cover"]["문서번호"]["docno"] == "ABC-AN-777" and m["cover"]["제정일자"]["date"] is None
+    assert m["revision"]["last_version"]["value"] == "2.1" and m["revision"]["last_date"]["row"] == 2

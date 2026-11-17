@@ -18,5 +18,6 @@ const CFG = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
     const tree = await ctx.QMO.convert(ab, path.basename(f));
     out.push({ tree, map: ctx.QMO.buildMap(tree, path.basename(f), CFG) });
   }
+  ctx.QMO.linkPairs(out.map(x => x.map));
   process.stdout.write(JSON.stringify(out));
 })().catch(e => { console.error(e && e.stack || e); process.exit(1); });

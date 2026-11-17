@@ -10,6 +10,11 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var RE_TITLE_ID = /^(.*?)\s*\[\s*(?:ID\s*:\s*)?([^\]]*?)\s*\]\s*$/;
   var RE_DOCNO = /(?<![A-Za-z0-9-])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)/;
   var RE_VERSION = /[_\s]v(\d+)[._](\d+)/i;
+  var RE_VERSION_TAIL = /[_\s]v\d+[._]\d+.*$/i;
+  var RE_DATE = /(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/;
+  var RE_VER_NUM = /(\d+)\s*\.\s*(\d+)/;
+  var RE_KIND_WORD = /(기본|상세)\s*설계서/g;
+  var RE_COVER = /^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$/;
 
   var K = function (s) { return (s || '').replace(/\s+/g, ''); };
   var pad3 = function (n) { return ('00' + n).slice(-3); };
@@ -42,13 +47,30 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return [t, f2.length ? f2[0] : null];
   }
 
+  var pad = function (n, w) { return String(n).padStart(w, '0'); };
+  function parseDate(text) {
+    var m = RE_DATE.exec(text || '');
+    if (!m) return null;
+    var y = parseInt(m[1], 10), mo = parseInt(m[2], 10), d = parseInt(m[3], 10);
+    if (y < 100) y += 2000;
+    return pad(y, 4) + '-' + pad(mo, 2) + '-' + pad(d, 2);
+  }
+  function parseVersion(text) {
+    var m = RE_VER_NUM.exec(text || '');
+    return m ? parseInt(m[1], 10) + '.' + parseInt(m[2], 10) : null;
+  }
   function fileInfo(filename) {
     var base = (filename || '').replace(/^\(.*?\)\s*/, '');
     var d = RE_DOCNO.exec(base), v = RE_VERSION.exec(base);
-    return { name: filename, docno: d ? d[0] : null, version: v ? v[1] + '.' + v[2] : null };
+    var title = base.replace(/\.hwpx?$/i, '');
+    if (d) title = title.replace(d[0], '');
+    title = title.replace(RE_VERSION_TAIL, '').replace(RE_KIND_WORD, '');
+    title = title.replace(/[_\s]+/g, ' ').trim();
+    return { name: filename, docno: d ? d[0] : null, version: v ? v[1] + '.' + v[2] : null, title: title || null };
   }
 
-  QMO.ids = { idsIn: idsIn, rqList: rqList, hasTbd: hasTbd, kindOf: kindOf, readTitle: readTitle, fileInfo: fileInfo, K: K };
+  QMO.ids = { idsIn: idsIn, rqList: rqList, hasTbd: hasTbd, kindOf: kindOf, readTitle: readTitle, fileInfo: fileInfo,
+    parseDate: parseDate, parseVersion: parseVersion, K: K };
 
   // ---------------------------------------------------------------- 표 다루기
   function cellAt(t, r, c) {
@@ -99,8 +121,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   // ---------------------------------------------------------------- 지도 만들기
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
-    var m = { kind: null, kind_how: '', file: fileInfo(filename), sections: [], tables: {}, missing: [], lists: {},
-      items: {}, other_tables: [], labels: {}, summary: {} };
+    var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
+      sections: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [], labels: {}, summary: {} };
+    var front = [];
+    for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
     var roleOf = {};
     function label(loc, text, cat) { (m.labels[loc] = m.labels[loc] || []).push({ text: text, cat: cat }); }
 
@@ -118,16 +142,62 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       m.sections.forEach(function (s) { if (s.id) n[s.id.slice(0, 2)] += 1; });
       var pre = CFG.kind.own_prefix;
       if (n.RQ !== n.DS) {
-        m.kind = n.RQ > n.DS ? 'AN' : 'DS';
+        m.kind = n.RQ > n.DS ? 'AN' : 'DS'; m.target = true;
         m.kind_how = '장절 제목의 식별자 — ' + pre.AN + ' ' + n.RQ + '개, ' + pre.DS + ' ' + n.DS + '개';
         return;
       }
-      var docno = m.file.docno || '';
-      var kinds = ['AN', 'DS'];
-      for (var i = 0; i < kinds.length; i++) {
-        if (docno.indexOf('-' + kinds[i] + '-') >= 0) { m.kind = kinds[i]; m.kind_how = '파일 이름의 문서번호 ' + docno; return; }
+      var words = CFG.kind.file_words;
+      var frontText = front.filter(function (b) { return b.type === 'paragraph'; }).map(function (b) { return b.text; }).join(' ');
+      var places = [['파일 이름', m.file.name], ['표지', frontText]], kinds = ['AN', 'DS'];
+      for (var pi = 0; pi < places.length; pi++) {
+        for (var i = 0; i < kinds.length; i++) {
+          if (K(places[pi][1]).indexOf(K(words[kinds[i]])) >= 0) {
+            m.kind = kinds[i]; m.target = true;
+            m.kind_how = places[pi][0] + "에 '" + words[kinds[i]] + "'";
+            return;
+          }
+        }
       }
-      m.kind_how = '장절 제목의 식별자도, 파일 이름의 문서번호도 없어 알 수 없음';
+      m.kind_how = '장절 제목에 ' + pre.AN + '·' + pre.DS + " 식별자가 없고, 파일 이름·표지에 '" + words.AN + "'·'" + words.DS
+        + "'가 없음 — 검토 대상 아님(분석서 등)";
+    })();
+
+    // 표지
+    (function () {
+      var labels = {};
+      CFG.cover.labels.forEach(function (x) { labels[K(x)] = x; });
+      var found = [];
+      front.forEach(function (b) {
+        if (b.type === 'paragraph') {
+          b.text.split('\n').forEach(function (line) {
+            var mm = RE_COVER.exec(line);
+            if (mm && Object.prototype.hasOwnProperty.call(labels, K(mm[1]))) found.push([labels[K(mm[1])], mm[2].trim(), b.loc]);
+          });
+        } else if (b.type === 'table') {
+          for (var r = 0; r < b.rows; r++) {
+            var cells = rowCells(b, r);
+            for (var j = 0; j < cells.length - 1; j++) {
+              if (Object.prototype.hasOwnProperty.call(labels, K(cells[j].text)))
+                found.push([labels[K(cells[j].text)], cells[j + 1].text.trim(), cellLoc(b, cells[j + 1])]);
+            }
+          }
+        }
+      });
+      found.forEach(function (f) {
+        var lab = f[0], val = f[1], loc = f[2];
+        if (Object.prototype.hasOwnProperty.call(m.cover, lab)) return;
+        var e = { text: val, loc: loc }, meaning;
+        if (K(lab) === '문서번호') {
+          var dn = RE_DOCNO.exec(val);
+          e.docno = dn ? dn[0] : null;
+          meaning = e.docno || '(문서번호 꼴이 아님)';
+        } else {
+          e.date = parseDate(val);
+          meaning = e.date || '(날짜로 읽지 못함)';
+        }
+        m.cover[lab] = e;
+        label(loc, '표지의 ' + lab + ' → ' + meaning, 'info');
+      });
     })();
     var kind = m.kind;
 
@@ -161,9 +231,12 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           row[key] = text;
           if (key === 'id' || key === 'ds') row[key + '_ids'] = idsIn(text);
           if (key === 'rq') { row.rq_ids = rqList(text); row.rq_tbd = hasTbd(text) && !row.rq_ids.length; }
+          if (key === 'date') row.date_norm = parseDate(text);
+          if (key === 'version') row.version_norm = parseVersion(text);
           if (!x) return;
           var meaning = '';
           if (key === 'rq') meaning = row.rq_ids.length ? ' → 요구사항 ' + row.rq_ids.join(', ') : row.rq_tbd ? ' → TBD' : ' → (요구사항 ID 없음)';
+          else if (key === 'date' || key === 'version') meaning = ' → ' + (row[key + '_norm'] || '(읽지 못함)');
           label(cellLoc(t, x), name + ' ' + (r + 1) + '행 · ' + colName(CFG, key) + meaning, key === 'rq' ? 'cite' : 'list');
         });
         rows.push(row);
@@ -215,6 +288,16 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           + '의 낱말이 차례대로 들어 있고 머리글에 ' + spec.need.map(function (n) { return "'" + colName(CFG, n) + "'"; }).join(', ')
           + ' 칸이 있는 표를 찾지 못함' });
     });
+
+    // 개정이력
+    if (m.tables.revision) {
+      var rrows = (m.lists.revision || []).filter(function (r) { return !Object.prototype.hasOwnProperty.call(r, 'group'); });
+      var dated = rrows.filter(function (r) { return r.date_norm; });
+      var versioned = rrows.filter(function (r) { return r.version_norm; });
+      var pick = function (r, key) { return r ? { row: r.row, text: r[key], value: r[key + '_norm'] } : null; };
+      m.revision = { rows: rrows.length, first_date: pick(dated[0], 'date'), last_date: pick(dated[dated.length - 1], 'date'),
+        last_version: pick(versioned[versioned.length - 1], 'version') };
+    }
 
     // 항목 사전
     function readItemTable(it, t) {
@@ -313,5 +396,47 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       source_states: states
     };
     return m;
+  };
+
+  // ---------------------------------------------------------------- 짝 문서 (build.py 의 link_pairs)
+  function definedRq(m) {
+    var out = new Set(Object.keys(m.items).filter(function (i) { return i.indexOf('RQ-') === 0; }));
+    ['item_list', 'an_trace'].forEach(function (key) {
+      (m.lists[key] || []).forEach(function (r) {
+        (r.id_ids || []).concat(r.rq_ids || []).forEach(function (i) { if (i.indexOf('RQ-') === 0) out.add(i); });
+      });
+    });
+    return out;
+  }
+  function citedRq(m) {
+    var out = new Set();
+    Object.keys(m.items).forEach(function (k) { var it = m.items[k]; if (it.source) it.source.rq_ids.forEach(function (i) { out.add(i); }); });
+    Object.keys(m.lists).forEach(function (k) { m.lists[k].forEach(function (r) { (r.rq_ids || []).forEach(function (i) { out.add(i); }); }); });
+    return out;
+  }
+  QMO.linkPairs = function (maps) {
+    maps.forEach(function (m) {
+      m.pair = null;
+      if (m.kind !== 'AN' && m.kind !== 'DS') return;
+      var best = null, bestSame = null, bestHit = null;
+      maps.forEach(function (o) {
+        if (o === m || (o.kind !== 'AN' && o.kind !== 'DS') || o.kind === m.kind) return;
+        var an = m.kind === 'AN' ? m : o, ds = m.kind === 'AN' ? o : m;
+        var same = !!(K(m.file.title) && K(m.file.title) === K(o.file.title));
+        var cited = citedRq(ds), def = definedRq(an), hit = 0;
+        cited.forEach(function (i) { if (def.has(i)) hit++; });
+        if (!(same || hit)) return;
+        var better = bestSame === null || (same && !bestSame) || (same === bestSame && hit > bestHit);
+        if (better) {
+          var why = [];
+          if (same) why.push("파일 이름의 문서명 '" + m.file.title + "'이 같음");
+          if (cited.size) why.push('상세설계서가 인용한 요구사항 ' + cited.size + '개 중 ' + hit + '개가 기본설계서에 있음');
+          best = { name: o.file.name, docno: o.file.docno, title: o.file.title, how: why.join(' · ') };
+          bestSame = same; bestHit = hit;
+        }
+      });
+      m.pair = best;
+    });
+    return maps;
   };
 })();

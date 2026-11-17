@@ -15,6 +15,11 @@ RE_TBD = re.compile(r"TBD|TODO|미정(?!의)|추후\s*작성")
 RE_TITLE_ID = re.compile(r"^(?P<name>.*?)\s*\[\s*(?:ID\s*:\s*)?(?P<ids>[^\]]*?)\s*\]\s*$")
 RE_DOCNO = re.compile(r"(?<![A-Za-z0-9-])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)")  # 앞에 - 가 오면 식별자의 꼬리(RQ-FR-SV-RE-001 의 SV-RE-001)라 뺀다
 RE_VERSION = re.compile(r"[_\s]v(\d+)[._](\d+)", re.I)
+RE_VERSION_TAIL = re.compile(r"[_\s]v\d+[._]\d+.*$", re.I)
+RE_DATE = re.compile(r"(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
+RE_VER_NUM = re.compile(r"(\d+)\s*\.\s*(\d+)")
+RE_KIND_WORD = re.compile(r"(기본|상세)\s*설계서")
+RE_COVER = re.compile(r"^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$")  # 표지의 '라벨: 값'
 
 
 def k(s):
@@ -62,13 +67,38 @@ def read_title(title):
     return t, (found[0] if found else None)
 
 
+def parse_date(text):
+    """날짜 글 → 'YYYY-MM-DD'. 꼴 차이(2026.09.18. / 2026. 09. 18 / 26-9-18)는 무시하고 두 자리 연도는 2000 을 더한다."""
+    m = RE_DATE.search(text or "")
+    if not m:
+        return None
+    y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+    if y < 100:
+        y += 2000
+    return f"{y:04d}-{mo:02d}-{d:02d}"
+
+
+def parse_version(text):
+    """버전 글 → '숫자.숫자'. v1.2 / 1.2 / v.1.2 는 모두 '1.2'."""
+    m = RE_VER_NUM.search(text or "")
+    return f"{int(m.group(1))}.{int(m.group(2))}" if m else None
+
+
 def file_info(filename):
-    """파일 이름 → 문서번호, 버전. 앞의 `(…)` 는 무시한다."""
+    """파일 이름 → 문서번호, 버전, 문서명. 앞의 `(…)` 는 무시한다.
+    문서명은 문서번호·버전·'기본설계서/상세설계서'를 떼고 밑줄을 띄어쓰기로 바꾼 것(짝 문서를 찾는 데 쓴다).
+    예: ABC-DS-010_ISO-8601_날짜_표기_적용_상세설계서_v2.0.hwpx → 'ISO-8601 날짜 표기 적용'"""
     base = re.sub(r"^\(.*?\)\s*", "", filename or "")
     docno = RE_DOCNO.search(base)
     ver = RE_VERSION.search(base)
+    title = re.sub(r"\.hwpx?$", "", base, flags=re.I)
+    if docno:
+        title = title.replace(docno.group(0), "", 1)
+    title = RE_KIND_WORD.sub("", RE_VERSION_TAIL.sub("", title))
+    title = re.sub(r"[_\s]+", " ", title).strip()
     return {
         "name": filename,
         "docno": docno.group(0) if docno else None,
         "version": f"{ver.group(1)}.{ver.group(2)}" if ver else None,
+        "title": title or None,
     }
