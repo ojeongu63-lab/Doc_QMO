@@ -145,3 +145,57 @@ def test_link_pairs(an, ds, tmp_path):
     assert a["pair"]["how"] == "상세설계서가 인용한 요구사항 2개 중 2개가 기본설계서에 있음"
     link_pairs([a])                                       # 혼자면 짝 없음
     assert a["pair"] is None
+
+
+# ---------------------------------------------------------------- 장절 목록
+def test_sections_parent_group_appendix(an, ds):
+    _, a = an
+    sec = {s["number"]: s for s in a["sections"]}
+    assert sec["2.2"]["group"] == "FR" and sec["2.2.1.1"]["parent"] == "2.2.1"
+    assert not any(s["appendix"] for s in a["sections"])
+    it = a["items"]["RQ-FR-RS-BK-001"]
+    assert (it["parent"], it["parent_name"]) == ("2.2.1", "기능 요구사항 정의")
+    _, d = ds
+    it = d["items"]["DS-SCD-RS-BK-001"]
+    assert it["parent_name"] == "ReservationController"
+    app = [s["number"] for s in d["sections"] if s["appendix"]]
+    assert app == [next(s["number"] for s in d["sections"] if s["title"].startswith("부록"))]
+    assert next(s for s in d["sections"] if "(TBD)" in s["title"])["group"] is None   # '(TBD)' 는 종류 코드가 아님
+
+
+def test_kind_sections(an, ds):
+    fr = an[1]["kind_sections"]["FR"]
+    assert (fr["number"], fr["how"], fr["count"], fr["outside"]) == ("2.2", "제목 끝의 '(FR)'", 3, [])
+    scd = ds[1]["kind_sections"]["SCD"]
+    assert (scd["number"], scd["name"], scd["how"]) == ("3", "컴포넌트 설계", "그 종류 항목이 든 장 (2개 중 2개)")
+
+
+def test_kind_sections_outside(tmp_path):
+    m = _doc(tmp_path, "XYZ-AN-003_새 기능_기본설계서_v0.1.hwpx", [
+        ("h", 1, "요구사항"), ("h", 2, "기능 요구사항 (FR)"), ("h", 3, "가 [ID: RQ-FR-AA-BB-001]"),
+        ("h", 2, "통신 요구사항 (CR)"), ("h", 3, "나 [ID: RQ-FR-AA-BB-002]")])
+    assert m["kind_sections"]["FR"]["outside"] == ["RQ-FR-AA-BB-002"]
+    assert m["kind_sections"]["CR"]["count"] == 0
+    m = _doc(tmp_path, "XYZ-DS-003_새 기능_상세설계서_v0.1.hwpx", [
+        ("h", 1, "컴포넌트"), ("h", 2, "가 [ID: DS-SCD-AA-BB-001]"), ("h", 2, "나 [ID: DS-SCD-AA-BB-002]"),
+        ("h", 1, "시퀀스"), ("h", 2, "다 [ID: DS-SCD-AA-BB-003]")])
+    k = m["kind_sections"]["SCD"]
+    assert (k["number"], k["how"], k["outside"]) == ("1", "그 종류 항목이 든 장 (3개 중 2개)", ["DS-SCD-AA-BB-003"])
+
+
+def test_toc(an):
+    _, m = an
+    toc = m["toc"]
+    heads = [s for s in m["sections"]]
+    assert len(toc["entries"]) == len(heads) and toc["depth"] == 4
+    e = toc["entries"][0]
+    assert (e["number"], e["level"], e["title"], e["page"]) == ("1", 1, "개요", 3)
+    assert [x["title"] for x in toc["entries"]] == [s["title"] for s in heads]
+    assert any("목차 표 — 제목 줄" in x["text"] for x in m["labels"][toc["loc"]])
+
+
+def test_toc_skips_table_and_figure_lists(tmp_path):
+    from qmo.sample import L
+    lines = "<제목 차례>\n1. 개요\t3\n1.1. 목적 ........ 4\n<표 차례>\n1. 표 하나\t5"
+    m = _doc(tmp_path, "XYZ-AN-004_목차_기본설계서_v0.1.hwpx", [("t", [[L("목 차")], [lines]]), ("h", 1, "개요")])
+    assert [(e["number"], e["title"], e["page"]) for e in m["toc"]["entries"]] == [("1", "개요", 3), ("1.1", "목적", 4)]

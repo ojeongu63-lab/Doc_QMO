@@ -10,6 +10,9 @@
 - cover     : 표지(첫 장절 앞)의 문서번호·제정일자·개정일자
 - revision  : 개정이력 표의 첫·마지막 날짜와 마지막 버전
 - pair      : 짝 문서(link_pairs 가 여러 문서를 함께 보고 채운다)
+- sections  : 장절 목록(번호·단계·제목·식별자, 위 장절, 부록인지, 제목 끝 종류 코드)
+- kind_sections : 종류별 장 — 종류코드(FR, SCD …)마다 그 종류 항목을 묶는 장절
+- toc       : 목차(목차 표의 '번호 제목 쪽' 줄들)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
 - tables    : 역할별 표(어느 표를, 무엇을 보고 알아봤나, 칸 자리)
 - missing   : 있어야 하는데 못 찾은 표
@@ -98,8 +101,9 @@ class MapBuilder:
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
-            revision=None, pair=None, sections=[], tables=OrderedDict(), missing=[], lists=OrderedDict(),
-            items=OrderedDict(), other_tables=[], labels=OrderedDict(), summary=OrderedDict())
+            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, tables=OrderedDict(),
+            missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], labels=OrderedDict(),
+            summary=OrderedDict())
 
     # 이름표 하나 붙이기. cat 은 뷰어에서 색을 고르는 데 쓴다.
     def label(self, loc, text, cat):
@@ -110,19 +114,40 @@ class MapBuilder:
         self.decide_kind()
         self.read_cover()
         self.find_roles()
+        self.read_toc()
         self.read_revision()
         self.read_items()
+        self.read_kind_sections()
         self.mark_other_tables()
         self.summarize()
         return self.m
 
     # 장절 -------------------------------------------------------------
     def read_sections(self):
+        """장절마다 위 장절(바로 위 단계), 부록인지(제목이 '부록'으로 시작하거나 부록 아래), 제목 끝 종류 코드"""
+        stack = []                                # 지금 장절까지 이어지는 위 장절들
+        app_words = [K(w) for w in CFG["sections"]["appendix_words"]]
         for b in self.blocks:
-            if b["type"] == "heading":
-                name, id_ = iu.read_title(b["text"])
-                self.m["sections"].append(OrderedDict(
-                    loc=b["loc"], number=b["number"], level=b["level"], title=b["text"], name=name, id=id_))
+            if b["type"] != "heading":
+                continue
+            name, id_ = iu.read_title(b["text"])
+            while stack and stack[-1]["level"] >= b["level"]:
+                stack.pop()
+            parent = stack[-1] if stack else None
+            top_app = any(K(b["text"]).startswith(w) for w in app_words)
+            g = None if id_ else iu.RE_GROUP_CODE.search(b["text"])
+            code = g.group(1) if g and not iu.has_tbd(g.group(1)) else None
+            s = OrderedDict(loc=b["loc"], number=b["number"], level=b["level"], title=b["text"], name=name, id=id_,
+                            parent=parent["number"] if parent else None,
+                            appendix=top_app or bool(parent and parent["appendix"]), group=code)
+            self.m["sections"].append(s)
+            stack.append(s)
+            if top_app:
+                self.label(b["loc"], "부록 — 이 장절과 그 아래는 부록", "info")
+        self.sec_by_loc = {s["loc"]: s for s in self.m["sections"]}
+        self.sec_by_number = {}
+        for s in self.m["sections"]:
+            self.sec_by_number.setdefault(s["number"], s)
 
     # 문서 종류 ---------------------------------------------------------
     def decide_kind(self):
@@ -325,7 +350,12 @@ class MapBuilder:
                 self.m["items"][id_]["dup"] = self.m["items"][id_].get("dup", 1) + 1
                 self.label(h["loc"], f"{what} {id_} 의 장절 제목이 또 나옴 — 첫 장절만 씀", "warn")
                 continue
-            self.label(h["loc"], f"{what} {id_} 의 장절 제목 · 이름 '{name}'", "item")
+            sec = self.sec_by_loc[h["loc"]]
+            up = self.sec_by_number.get(sec["parent"]) if sec["parent"] else None
+            it["parent"] = up["number"] if up else None
+            it["parent_name"] = up["name"] if up else None
+            self.label(h["loc"], f"{what} {id_} 의 장절 제목 · 이름 '{name}'"
+                       + (f" · 위 장절 '{up['number']} {up['name']}'" if up else ""), "item")
             if table is not None:
                 self.read_item_table(it, table, kind)
             self.m["items"][id_] = it
@@ -377,6 +407,60 @@ class MapBuilder:
                 it["table_name"] = hit["text"]
 
     # 그 밖의 표 --------------------------------------------------------
+    # 목차 ---------------------------------------------------------------
+    def read_toc(self):
+        """첫 장절 앞에서 '목차' 칸이 있는 표를 찾아, 칸 글을 줄마다 '번호 제목 <탭> 쪽' 으로 읽는다.
+        '<제목 차례>' 같은 구간 표시가 있으면 제목 구간의 줄만 읽는다(표·그림 차례는 뺀다)."""
+        labels = [K(w) for w in CFG["toc"]["labels"]]
+        marks = [K(w) for w in CFG["toc"]["heading_marks"]]
+        t = next((b for b in self.front() if b["type"] == "table"
+                  and any(K(c["text"]) in labels for c in b["cells"])), None)
+        if t is None:
+            return
+        self.role_of[t["loc"]] = "toc"
+        entries, lines, in_heads = [], 0, True
+        for c in t["cells"]:
+            for line in c["text"].split("\n"):
+                lines += 1
+                mk = iu.RE_TOC_MARK.match(line)
+                if mk:
+                    in_heads = any(w in K(mk.group(1)) for w in marks)
+                    continue
+                m = iu.RE_TOC_LINE.match(line)
+                if m and in_heads:
+                    entries.append(OrderedDict(number=m.group(1), level=m.group(1).count(".") + 1,
+                                               title=m.group(2).strip(), page=int(m.group(3)),
+                                               loc=cell_loc(t, c)))
+        depth = max((e["level"] for e in entries), default=0)
+        self.m["toc"] = OrderedDict(loc=t["loc"], lines=lines, entries=entries, depth=depth)
+        self.label(t["loc"], f"목차 표 — 제목 줄 {len(entries)}개 · 깊이 {depth}단계", "role")
+
+    # 종류별 장 -----------------------------------------------------------
+    def read_kind_sections(self):
+        """종류코드마다 그 종류 항목을 묶는 장절. ① 제목 끝에 '(FR)' 처럼 코드를 적은 장절,
+        없으면 ② 그 종류 항목이 가장 많이 든 장(1단계). 그 장절 밖에 있는 항목도 적는다."""
+        own = CFG["kind"]["own_prefix"].get(self.m["kind"] or "", "")
+        if not own:
+            return
+        mine = [x for x in self.m["items"].values() if x["id"].startswith(own + "-")]
+        codes = list(dict.fromkeys([s["group"] for s in self.m["sections"] if s["group"]] + [x["kind"] for x in mine]))
+        for code in codes:
+            its = [x for x in mine if x["kind"] == code]
+            sec = next((s for s in self.m["sections"] if s["group"] == code), None)
+            if sec:
+                how = f"제목 끝의 '({code})'"
+            else:
+                tops = [x["number"].split(".")[0] for x in its]
+                top = max(dict.fromkeys(tops), key=tops.count)
+                sec = self.sec_by_number[top]
+                how = f"그 종류 항목이 든 장 ({len(its)}개 중 {tops.count(top)}개)"
+            outside = [x["id"] for x in its if not x["number"].startswith(sec["number"] + ".")]
+            self.m["kind_sections"][code] = OrderedDict(
+                code=code, number=sec["number"], name=sec["name"], loc=sec["loc"], how=how,
+                count=len(its), outside=outside)
+            self.label(sec["loc"], f"종류별 장 — {code} 항목 {len(its)}개 ({how})"
+                       + (f" · 이 장 밖에 {len(outside)}개" if outside else ""), "info")
+
     def mark_other_tables(self):
         cite = [K(w) for w in CFG["trace"]["cite_columns"]]
         for t, sec, _, _ in self.tables_with_context():

@@ -37,12 +37,14 @@ HEADER = f"""<?xml version="1.0" encoding="UTF-8"?>
    <hh:paraPr id="1"><hh:heading type="OUTLINE" idRef="0" level="0"/></hh:paraPr>
    <hh:paraPr id="2"><hh:heading type="OUTLINE" idRef="0" level="1"/></hh:paraPr>
    <hh:paraPr id="3"><hh:heading type="OUTLINE" idRef="0" level="2"/></hh:paraPr>
+   <hh:paraPr id="4"><hh:heading type="OUTLINE" idRef="0" level="3"/></hh:paraPr>
   </hh:paraProperties>
   <hh:styles>
    <hh:style id="0" name="바탕글"/>
    <hh:style id="1" name="개요 1"/>
    <hh:style id="2" name="개요 2"/>
    <hh:style id="3" name="개요 3"/>
+   <hh:style id="4" name="개요 4"/>
   </hh:styles>
  </hh:refList>
 </hh:head>
@@ -130,19 +132,38 @@ def front(docno, kind_name, made, revised, rev_rows):
             ("t", [[L("날짜"), L("버전"), L("내용"), L("작성자")], *[[d, v, c, "작성자A"] for d, v, c in rev_rows]])]
 
 
+def toc_table(body):
+    """본문 장절로 목차 표를 만든다 — 실제 문서처럼 '목 차' 칸과 '<제목 차례>' 아래 '번호. 제목<탭>쪽' 줄들"""
+    counter, lines, page = [0] * 10, ["<제목 차례>"], 3
+    for e in body:
+        if e[0] == "h":
+            lvl = e[1]
+            counter[lvl - 1] += 1
+            counter[lvl:] = [0] * (len(counter) - lvl)
+            lines.append(".".join(str(n) for n in counter[:lvl]) + f". {e[2]}\t{page}")
+            page += 1 if lvl <= 2 else 0
+    return ("t", [[""], [L("목     차")], ["\n".join(lines)]])
+
+
 def basic_elements():
-    els = [*front("XYZ-AN-001", "기본설계서", "2025.10.29.", "2026. 09. 18",
-                  [("2025. 10. 29.", "v0.9", "초안 작성"), ("2026. 09. 18", "v.1.0", "검토 의견 반영")]),
-           ("h", 1, "개요"), ("p", "이 문서는 가상 예약 기능의 기본설계서이다(시험용 가짜 문서)."),
-           ("h", 1, "요구사항 정의"),
+    body = basic_body()
+    return [*front("XYZ-AN-001", "기본설계서", "2025.10.29.", "2026. 09. 18",
+                   [("2025. 10. 29.", "v0.9", "초안 작성"), ("2026. 09. 18", "v.1.0", "검토 의견 반영")]),
+            toc_table(body), *body]
+
+
+def basic_body():
+    els = [("h", 1, "개요"), ("p", "이 문서는 가상 예약 기능의 기본설계서이다(시험용 가짜 문서)."),
+           ("h", 1, "가상 예약 기능 요구사항"),
            ("h", 2, "요구사항 목록"),
            ("p", "< 요구사항 목록 >"),
            ("t", [[L("식별자(ID)"), L("요구사항 제목"), L("비고")],
                   [{"text": "기능 요구사항(FR)", "cs": 3}],
                   *[[i, n, ""] for i, n, _ in RQ]]),
-           ("h", 1, "기능 요구사항")]
+           ("h", 2, "기능 요구사항 (FR)"),
+           ("h", 3, "기능 요구사항 정의")]
     for i, n, d in RQ:
-        els += [("h", 2, f"{n} [ID: {i}]"),
+        els += [("h", 4, f"{n} [ID: {i}]"),
                 ("t", [[L("요구사항 ID"), i], [L("요구사항명"), n], [L("우선순위"), "상"],
                        [L("출처"), "운영개념기술서 3장"], [L("설명"), d]])]
     els += [("h", 1, "요구사항 추적성"),
@@ -152,10 +173,15 @@ def basic_elements():
 
 
 def detail_elements():
+    body = detail_body()
+    return [*front("XYZ-DS-001", "상세설계서", "2026.04.08.", "2026.07.07.",
+                   [("2026. 04. 08.", "v0.2", "초안 작성"), ("2026. 07. 07.", "0.3", "검토 의견 반영")]),
+            toc_table(body), *body]
+
+
+def detail_body():
     an_doc = "XYZ-AN-001_가상 예약 기능_기본설계서"
     return [
-        *front("XYZ-DS-001", "상세설계서", "2026.04.08.", "2026.07.07.",
-               [("2026. 04. 08.", "v0.2", "초안 작성"), ("2026. 07. 07.", "0.3", "검토 의견 반영")]),
         ("h", 1, "개요"), ("p", "이 문서는 가상 예약 기능의 상세설계서이다(시험용 가짜 문서)."),
         ("h", 1, "설계 개요"),
         ("h", 2, "상세설계 목록"),
@@ -168,13 +194,13 @@ def detail_elements():
         ("h", 1, "컴포넌트 설계"),
         ("h", 2, "컴포넌트 목록"),
         ("t", [[L("컴포넌트 명"), L("설명"), L("함수 목록"), L("관련 요구사항")],
-               ["예약 관리", "예약을 받고 취소한다", "예약 요청 수신\n예약 취소 처리", "RQ-FR-RS-BK-001~002"]]),
-        ("h", 2, "예약 관리 컴포넌트"),
-        ("h", 3, "예약 요청 수신 [ID: DS-SCD-RS-BK-001]"),
+               ["ReservationController", "예약을 받고 취소한다", "예약 요청 수신\n예약 취소 처리", "RQ-FR-RS-BK-001~002"]]),
+        ("h", 3, "ReservationController"),
+        ("h", 4, "예약 요청 수신 [ID: DS-SCD-RS-BK-001]"),
         ("t", [[L("함수명"), "예약 요청 수신"],
                [L("설명"), "예약 요청을 받아 검증하고 접수 번호를 발급한다."],
                [L("출처"), f"{an_doc} RQ-FR-RS-BK-001"]]),
-        ("h", 3, "예약 취소 처리 [ID: DS-SCD-RS-BK-002]"),
+        ("h", 4, "예약 취소 처리 [ID: DS-SCD-RS-BK-002]"),
         ("t", [[L("함수명"), "예약 취소 처리"],
                [L("설명"), "이용일 하루 전까지의 취소 요청을 처리한다."],
                [L("출처"), "RQ-FR-RS-BK-002"]]),
@@ -186,6 +212,7 @@ def detail_elements():
         ("t", [[L("시퀀스명"), "예약 요청 흐름"],
                [L("설명"), "사용자 → 예약 관리 → 저장소 순서로 요청이 흐른다."],
                [L("출처"), "TBD"]]),
+        ("h", 1, "데이터베이스 설계(TBD)"),
         ("h", 1, "부록 A. 요구사항 추적성"),
         ("t", [[L("상세설계서 식별자"), L("상세설계서 식별자명"), L("기본설계서 식별자"), L("기본설계서 식별자명")],
                ["DS-SCD-RS-BK-001", "예약 요청 수신", "RQ-FR-RS-BK-001", "예약 요청 접수"],

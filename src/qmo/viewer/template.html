@@ -248,6 +248,14 @@ function drawMap(){
     +`<div>표지</div><div>문서번호 ${coverVal(cv['문서번호'],'docno')}<br>제정일자 ${coverVal(cv['제정일자'],'date')}<br>개정일자 ${coverVal(cv['개정일자'],'date')}</div>`
     +`<div>개정이력</div><div>${rv?`<a href="#" data-go="${esc(rt.loc)}">${rv.rows}행</a><br>첫 날짜 ${revVal(rv.first_date)}<br>마지막 날짜 ${revVal(rv.last_date)}<br>마지막 버전 ${revVal(rv.last_version)}`:'<span class="w">(개정이력 표를 못 찾음)</span>'}</div>`
     +`<div>구성</div><div>장절 ${s.sections||0}개 · 표 ${s.tables||0}개</div></div>`;
+  const secs=m.sections||[],ks=Object.values(m.kind_sections||{}),toc=m.toc;
+  const depth=secs.reduce((a,x)=>Math.max(a,x.level),0);
+  const apps=secs.filter(x=>x.appendix&&!(secs.find(y=>y.number===x.parent)||{}).appendix);
+  h+='<h2 class="sec" style="margin-top:14px">장절</h2><div class="info">'
+    +`<div>장절</div><div>${secs.length}개 · 깊이 ${depth}단계${apps.length?' · 부록 '+apps.map(x=>`<a href="#" data-go="${esc(x.loc)}">${esc(x.number)}</a>`).join(', '):''}</div>`
+    +`<div>목차</div><div>${toc?`<a href="#" data-go="${esc(toc.loc)}">제목 줄 ${toc.entries.length}개</a> · 깊이 ${toc.depth}단계`:'<span class="w">(목차 표를 못 찾음)</span>'}</div>`
+    +`<div>종류별 장</div><div>${ks.length?ks.map(k=>`<a href="#" data-go="${esc(k.loc)}">${esc(k.code)}</a> ${esc(k.number)} ${esc(k.name)} · ${k.count}개${k.outside.length?` <span class="st no">장 밖 ${k.outside.length}</span>`:''}<div class="w">${esc(k.how)}</div>`).join(''):'<span class="w">-</span>'}</div>`
+    +'</div>';
   h+='<h3 class="sub">찾은 표 ('+Object.keys(m.tables).length+')</h3>';
   h+=Object.values(m.tables).map(t=>`<div class="mrow" data-go="${t.loc}"><b>${esc(t.label)}</b> <span class="w">${t.section?esc(t.section)+'장':'첫 장절 앞'} · ${t.rows}행</span><div class="w">${esc(t.how)}</div></div>`).join('')||'<p class="empty">없음</p>';
   if(m.missing.length){
@@ -264,13 +272,15 @@ function drawMap(){
   h+=items.map(it=>{
     const src=it.source;
     const stt=!it.table?'<span class="st no">항목 표 없음</span>':!src?'<span class="st no">출처 칸 없음</span>':src.state==='있음'?`<span class="st ok">출처 ${esc(src.rq_ids.join(', ')||'(ID 없는 글)')}</span>`:`<span class="st no">출처 ${esc(src.state)}</span>`;
-    return `<div class="mrow" data-go="${it.section_loc}"><b>${esc(it.id)}</b>${it.dup?' <span class="st no">장절 중복</span>':''}<div>${esc(it.name)}</div><div class="w">${esc(it.number)}장 · ${esc(it.what)} ${stt}</div></div>`}).join('')||'<p class="empty">없음 — 장절 제목에서 식별자를 찾지 못했어요.</p>';
+    return `<div class="mrow" data-go="${it.section_loc}"><b>${esc(it.id)}</b>${it.dup?' <span class="st no">장절 중복</span>':''}<div>${esc(it.name)}</div><div class="w">${esc(it.number)}장 · ${esc(it.what)}${it.parent?` · 위 '${esc(it.parent)} ${esc(it.parent_name||'')}'`:''} ${stt}</div></div>`}).join('')||'<p class="empty">없음 — 장절 제목에서 식별자를 찾지 못했어요.</p>';
   $('#mapv').innerHTML=h;
 }
 function load(i){
   cur=DOCS[i];query='';$('#q').value='';draw();
   const hs=cur.blocks.filter(b=>b.type==='heading');
-  $('#toc').innerHTML='<h2 class="sec">목차 (추론된 제목 계층)</h2>'+hs.map(b=>`<a href="#" data-go="${b.loc}" style="padding-left:${6+(b.level-1)*12}px" title="${esc(b.text)}"><span class="n">${b.number}</span>${esc(b.text)}</a>`).join('');
+  const sl={};((cur.map||{}).sections||[]).forEach(x=>{sl[x.loc]=x});
+  const tag=b=>{const x=sl[b.loc]||{};return (x.group?` <span class="st ok">${esc(x.group)}</span>`:'')+(x.appendix&&!(sl[b.loc]&&((cur.map.sections.find(y=>y.number===x.parent)||{}).appendix))?' <span class="st">부록</span>':'')};
+  $('#toc').innerHTML='<h2 class="sec">본문 장절 (개요 단계로 읽은 제목)</h2>'+hs.map(b=>`<a href="#" data-go="${b.loc}" style="padding-left:${6+(b.level-1)*12}px" title="${esc(b.text)}"><span class="n">${b.number}</span>${esc(b.text)}${tag(b)}</a>`).join('');
   drawMap();
   const n={heading:0,paragraph:0,table:0,image:0};
   (function w(bs){for(const b of bs){n[b.type]++;if(b.type==='table')b.cells.forEach(c=>w(c.children))}})(cur.blocks);

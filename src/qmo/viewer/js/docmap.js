@@ -15,6 +15,9 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var RE_VER_NUM = /(\d+)\s*\.\s*(\d+)/;
   var RE_KIND_WORD = /(기본|상세)\s*설계서/g;
   var RE_COVER = /^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$/;
+  var RE_GROUP_CODE = /\(\s*([A-Z]{2,3})\s*\)\s*$/;
+  var RE_TOC_LINE = /^\s*(\d+(?:\.\d+)*)\.?\s+(.+?)(?:\s*\t\s*|\s*[.·…]{2,}\s*|\s+)(\d+)\s*$/;
+  var RE_TOC_MARK = /^\s*<\s*(.+?)\s*>\s*$/;
 
   var K = function (s) { return (s || '').replace(/\s+/g, ''); };
   var pad3 = function (n) { return ('00' + n).slice(-3); };
@@ -122,18 +125,35 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
-      sections: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [], labels: {}, summary: {} };
+      sections: [], kind_sections: {}, toc: null, tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
+      labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
     var roleOf = {};
     function label(loc, text, cat) { (m.labels[loc] = m.labels[loc] || []).push({ text: text, cat: cat }); }
 
-    // 장절
-    blocks.forEach(function (b) {
-      if (b.type === 'heading') {
+    // 장절 — 위 장절, 부록인지, 제목 끝 종류 코드
+    (function () {
+      var stack = [], appWords = CFG.sections.appendix_words.map(K);
+      blocks.forEach(function (b) {
+        if (b.type !== 'heading') return;
         var nt = readTitle(b.text);
-        m.sections.push({ loc: b.loc, number: b.number, level: b.level, title: b.text, name: nt[0], id: nt[1] });
-      }
+        while (stack.length && stack[stack.length - 1].level >= b.level) stack.pop();
+        var parent = stack.length ? stack[stack.length - 1] : null;
+        var topApp = appWords.some(function (w) { return K(b.text).indexOf(w) === 0; });
+        var g = nt[1] ? null : RE_GROUP_CODE.exec(b.text);
+        var code = g && !hasTbd(g[1]) ? g[1] : null;
+        var s = { loc: b.loc, number: b.number, level: b.level, title: b.text, name: nt[0], id: nt[1],
+          parent: parent ? parent.number : null, appendix: topApp || !!(parent && parent.appendix), group: code };
+        m.sections.push(s);
+        stack.push(s);
+        if (topApp) label(b.loc, '부록 — 이 장절과 그 아래는 부록', 'info');
+      });
+    })();
+    var secByLoc = {}, secByNumber = {};
+    m.sections.forEach(function (s) {
+      secByLoc[s.loc] = s;
+      if (!Object.prototype.hasOwnProperty.call(secByNumber, s.number)) secByNumber[s.number] = s;
     });
 
     // 문서 종류
@@ -289,6 +309,30 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           + ' 칸이 있는 표를 찾지 못함' });
     });
 
+    // 목차
+    (function () {
+      var labs = CFG.toc.labels.map(K), marks = CFG.toc.heading_marks.map(K);
+      var t = front.find(function (b) {
+        return b.type === 'table' && b.cells.some(function (c) { return labs.indexOf(K(c.text)) >= 0; });
+      });
+      if (!t) return;
+      roleOf[t.loc] = 'toc';
+      var entries = [], lines = 0, inHeads = true;
+      t.cells.forEach(function (c) {
+        c.text.split('\n').forEach(function (line) {
+          lines += 1;
+          var mk = RE_TOC_MARK.exec(line);
+          if (mk) { inHeads = marks.some(function (w) { return K(mk[1]).indexOf(w) >= 0; }); return; }
+          var mm = RE_TOC_LINE.exec(line);
+          if (mm && inHeads) entries.push({ number: mm[1], level: mm[1].split('.').length, title: mm[2].trim(),
+            page: parseInt(mm[3], 10), loc: cellLoc(t, c) });
+        });
+      });
+      var depth = entries.reduce(function (a, e) { return Math.max(a, e.level); }, 0);
+      m.toc = { loc: t.loc, lines: lines, entries: entries, depth: depth };
+      label(t.loc, '목차 표 — 제목 줄 ' + entries.length + '개 · 깊이 ' + depth + '단계', 'role');
+    })();
+
     // 개정이력
     if (m.tables.revision) {
       var rrows = (m.lists.revision || []).filter(function (r) { return !Object.prototype.hasOwnProperty.call(r, 'group'); });
@@ -357,10 +401,40 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       }
       var it = { id: id, kind: kindOf(id), what: what, name: name, number: h.number, section_loc: h.loc,
         table: null, table_name: null, fields: {}, source: null };
-      label(h.loc, what + ' ' + id + " 의 장절 제목 · 이름 '" + name + "'", 'item');
+      var sec = secByLoc[h.loc];
+      var up = sec.parent ? secByNumber[sec.parent] : null;
+      it.parent = up ? up.number : null;
+      it.parent_name = up ? up.name : null;
+      label(h.loc, what + ' ' + id + " 의 장절 제목 · 이름 '" + name + "'" + (up ? " · 위 장절 '" + up.number + ' ' + up.name + "'" : ''), 'item');
       if (table) readItemTable(it, table);
       m.items[id] = it;
     });
+
+    // 종류별 장
+    (function () {
+      var own = CFG.kind.own_prefix[kind || ''] || '';
+      if (!own) return;
+      var mine = Object.keys(m.items).map(function (k) { return m.items[k]; }).filter(function (x) { return x.id.indexOf(own + '-') === 0; });
+      var codes = [];
+      m.sections.forEach(function (s) { if (s.group && codes.indexOf(s.group) < 0) codes.push(s.group); });
+      mine.forEach(function (x) { if (codes.indexOf(x.kind) < 0) codes.push(x.kind); });
+      codes.forEach(function (code) {
+        var its = mine.filter(function (x) { return x.kind === code; });
+        var sec = m.sections.find(function (s) { return s.group === code; }) || null, how;
+        if (sec) how = "제목 끝의 '(" + code + ")'";
+        else {
+          var tops = its.map(function (x) { return x.number.split('.')[0]; });
+          var cnt = function (v) { return tops.filter(function (x) { return x === v; }).length; };
+          var top = null;
+          tops.forEach(function (v) { if (top === null || cnt(v) > cnt(top)) top = v; });
+          sec = secByNumber[top];
+          how = '그 종류 항목이 든 장 (' + its.length + '개 중 ' + cnt(top) + '개)';
+        }
+        var outside = its.filter(function (x) { return x.number.indexOf(sec.number + '.') !== 0; }).map(function (x) { return x.id; });
+        m.kind_sections[code] = { code: code, number: sec.number, name: sec.name, loc: sec.loc, how: how, count: its.length, outside: outside };
+        label(sec.loc, '종류별 장 — ' + code + ' 항목 ' + its.length + '개 (' + how + ')' + (outside.length ? ' · 이 장 밖에 ' + outside.length + '개' : ''), 'info');
+      });
+    })();
 
     // 그 밖의 표
     var cite = CFG.trace.cite_columns.map(K);

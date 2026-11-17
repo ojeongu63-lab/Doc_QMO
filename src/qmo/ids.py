@@ -19,6 +19,9 @@ RE_VERSION_TAIL = re.compile(r"[_\s]v\d+[._]\d+.*$", re.I)
 RE_DATE = re.compile(r"(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})")
 RE_VER_NUM = re.compile(r"(\d+)\s*\.\s*(\d+)")
 RE_KIND_WORD = re.compile(r"(기본|상세)\s*설계서")
+RE_GROUP_CODE = re.compile(r"\(\s*([A-Z]{2,3})\s*\)\s*$")       # 종류별 장 제목 끝의 '(FR)'
+RE_TOC_LINE = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s+(.+?)(?:\s*\t\s*|\s*[.·…]{2,}\s*|\s+)(\d+)\s*$")  # '1.1. 목적<탭>7'
+RE_TOC_MARK = re.compile(r"^\s*<\s*(.+?)\s*>\s*$")               # '<제목 차례>'
 RE_COVER = re.compile(r"^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$")  # 표지의 '라벨: 값'
 
 
