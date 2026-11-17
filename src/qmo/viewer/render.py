@@ -8,7 +8,7 @@
 import json
 from pathlib import Path
 
-from ..config import CFG
+from .. import config
 
 HERE = Path(__file__).parent
 TEMPLATE_PATH = HERE / "template.html"
@@ -23,10 +23,11 @@ def lib_js():
     return "\n".join((HERE / "js" / f).read_text(encoding="utf-8") for f in JS_FILES)
 
 
-def build_html(docs=()):
+def build_html(docs=(), fresh_config=False):
     """docs: [{'name': 화면에 보일 이름, 'blocks': 읽기 결과 블록, 'map': 문서 지도}] → HTML 글.
-    docs 가 비면 '파일을 끌어다 놓으세요' 화면으로 열린다."""
+    docs 가 비면 '파일을 끌어다 놓으세요' 화면으로 열린다.
+    fresh_config: 설정 파일을 지금 다시 읽는다(서버가 요청마다 최신 설정을 쓰게)."""
     html = TEMPLATE_PATH.read_text(encoding="utf-8")
     html = html.replace("/*__LIB__*/", lib_js())
-    html = html.replace("__CONFIG__", _json(CFG))
+    html = html.replace("__CONFIG__", _json(config.load() if fresh_config else config.CFG))
     return html.replace("__DATA__", _json(list(docs)))      # 문서 글은 맨 나중에 넣는다(문서 안 글이 자리표로 바뀌지 않게)
