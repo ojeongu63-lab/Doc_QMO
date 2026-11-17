@@ -13,6 +13,7 @@
 - sections  : 장절 목록(번호·단계·제목·식별자, 위 장절, 부록인지, 제목 끝 종류 코드)
 - kind_sections : 종류별 장 — 종류코드(FR, SCD …)마다 그 종류 항목을 묶는 장절
 - toc       : 목차(목차 표의 '번호 제목 쪽' 줄들)
+- unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
 - tables    : 역할별 표(어느 표를, 무엇을 보고 알아봤나, 칸 자리)
 - missing   : 있어야 하는데 못 찾은 표
@@ -95,6 +96,14 @@ def match_cols(t, spec_cols):
     return cols, why
 
 
+def picture_only(t):
+    """글은 하나도 없고 그림만 든 표(관계도·구조도를 담는 틀)"""
+    def has_pic(blocks):
+        return any(b["type"] == "image" or (b["type"] == "table" and any(has_pic(c["children"]) for c in b["cells"]))
+                   for b in blocks)
+    return not any(c["text"].strip() for c in t["cells"]) and any(has_pic(c["children"]) for c in t["cells"])
+
+
 # ---------------------------------------------------------------- 지도 만들기
 class MapBuilder:
     def __init__(self, doc, filename):
@@ -102,8 +111,8 @@ class MapBuilder:
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
             revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, tables=OrderedDict(),
-            missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], labels=OrderedDict(),
-            summary=OrderedDict())
+            missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], unknown_tables=[],
+            labels=OrderedDict(), summary=OrderedDict())
 
     # 이름표 하나 붙이기. cat 은 뷰어에서 색을 고르는 데 쓴다.
     def label(self, loc, text, cat):
@@ -474,6 +483,11 @@ class MapBuilder:
                            "role")
                 self.label(cell_loc(t, col), "인용으로 읽는 '관련 요구사항' 칸", "head")
             else:
+                self.m["unknown_tables"].append(OrderedDict(
+                    loc=t["loc"], section=sec["number"] if sec else "", section_name=iu.read_title(sec["text"])[0] if sec else "",
+                    rows=t["rows"], cols=t["cols"],
+                    header=[" ".join(x["text"].split())[:20] for x in row_cells(t, 0)][:4],
+                    picture_only=picture_only(t)))
                 self.label(t["loc"], "알아본 역할 없음", "none")
 
     # 요약 ---------------------------------------------------------------

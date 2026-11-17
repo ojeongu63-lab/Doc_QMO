@@ -199,3 +199,11 @@ def test_toc_skips_table_and_figure_lists(tmp_path):
     lines = "<제목 차례>\n1. 개요\t3\n1.1. 목적 ........ 4\n<표 차례>\n1. 표 하나\t5"
     m = _doc(tmp_path, "XYZ-AN-004_목차_기본설계서_v0.1.hwpx", [("t", [[L("목 차")], [lines]]), ("h", 1, "개요")])
     assert [(e["number"], e["title"], e["page"]) for e in m["toc"]["entries"]] == [("1", "개요", 3), ("1.1", "목적", 4)]
+
+
+# ---------------------------------------------------------------- 이외 표
+def test_unknown_tables(an):
+    _, m = an
+    u = [t for t in m["unknown_tables"]]
+    assert [(t["section"], t["section_name"], t["header"], t["picture_only"]) for t in u] == [
+        ("1.1", "구성", ["모듈명", "역할"], False)]

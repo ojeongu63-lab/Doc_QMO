@@ -91,6 +91,14 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     }
     return out;
   }
+  function pictureOnly(t) {
+    var hasPic = function (blocks) {
+      return blocks.some(function (b) {
+        return b.type === 'image' || (b.type === 'table' && b.cells.some(function (c) { return hasPic(c.children); }));
+      });
+    };
+    return !t.cells.some(function (c) { return c.text.trim(); }) && t.cells.some(function (c) { return hasPic(c.children); });
+  }
   function isGroupRow(t, r) { return t.cols > 1 && rowCells(t, r).length === 1; }
   function isLabelCell(x, CFG) {
     return !!(x && (x.bg || x.bold) && x.text.trim() && x.text.trim().length <= CFG.items.label_max_len);
@@ -126,7 +134,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
       sections: [], kind_sections: {}, toc: null, tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
-      labels: {}, summary: {} };
+      unknown_tables: [], labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
     var roleOf = {};
@@ -447,6 +455,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         label(t.loc, "'관련 요구사항' 칸이 있는 그 밖의 표 — 이 칸의 요구사항도 인용으로 읽는다", 'role');
         label(cellLoc(t, col), "인용으로 읽는 '관련 요구사항' 칸", 'head');
       } else {
+        m.unknown_tables.push({ loc: t.loc, section: sec ? sec.number : '', section_name: sec ? readTitle(sec.text)[0] : '',
+          rows: t.rows, cols: t.cols,
+          header: rowCells(t, 0).map(function (x) { return x.text.split(/\s+/).filter(function (w) { return w; }).join(' ').slice(0, 20); }).slice(0, 4),
+          picture_only: pictureOnly(t) });
         label(t.loc, '알아본 역할 없음', 'none');
       }
     });

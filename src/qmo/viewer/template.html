@@ -273,6 +273,11 @@ function drawMap(){
     const src=it.source;
     const stt=!it.table?'<span class="st no">항목 표 없음</span>':!src?'<span class="st no">출처 칸 없음</span>':src.state==='있음'?`<span class="st ok">출처 ${esc(src.rq_ids.join(', ')||'(ID 없는 글)')}</span>`:`<span class="st no">출처 ${esc(src.state)}</span>`;
     return `<div class="mrow" data-go="${it.section_loc}"><b>${esc(it.id)}</b>${it.dup?' <span class="st no">장절 중복</span>':''}<div>${esc(it.name)}</div><div class="w">${esc(it.number)}장 · ${esc(it.what)}${it.parent?` · 위 '${esc(it.parent)} ${esc(it.parent_name||'')}'`:''} ${stt}</div></div>`}).join('')||'<p class="empty">없음 — 장절 제목에서 식별자를 찾지 못했어요.</p>';
+  const ut=m.unknown_tables||[];
+  h+=`<h3 class="sub">이외 표 (${ut.length})</h3><div class="facts"><span>읽기는 했지만 역할을 붙이지 못한 표예요. 눌러서 무슨 표인지 직접 확인해 보세요.</span></div>`;
+  h+=ut.map(t=>{
+    const hd=t.picture_only?'<span class="st">그림만 든 표</span>':(t.header.some(x=>x)?'머리글: '+t.header.map(x=>esc(x||'(빈칸)')).join(' · '):'<span class="w">(첫 행 빈칸)</span>');
+    return `<div class="mrow" data-go="${esc(t.loc)}"><b>${t.section?esc(t.section)+' '+esc(t.section_name):'첫 장절 앞'}</b> <span class="w">${t.rows}×${t.cols}</span><div class="w">${hd}</div></div>`}).join('')||'<p class="empty">없음 — 모든 표에 역할을 붙였어요.</p>';
   $('#mapv').innerHTML=h;
 }
 function load(i){

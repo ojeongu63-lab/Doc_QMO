@@ -38,6 +38,11 @@ def edge_elements():
         ("t", [[L("문서번호"), "ABC-AN-777"], [L("제정일자"), "미정"]]),
         ("t", [[L("날짜"), L("버전"), L("내용")], ["2026.01.02", "초안", "-"], [{"text": "구분", "cs": 3}], ["", "v2.1", "보완"]]),
         ("h", 1, "개요"),
+        ("raw", '<hp:p paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="0"><hp:tbl rowCnt="1" colCnt="1"><hp:tr>'
+                '<hp:tc borderFillIDRef="1"><hp:subList><hp:p paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="0">'
+                '<hp:pic xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core"><hc:img binaryItemIDRef="image1"/></hp:pic>'
+                '</hp:run></hp:p></hp:subList><hp:cellAddr colAddr="0" rowAddr="0"/><hp:cellSpan colSpan="1" rowSpan="1"/>'
+                '</hp:tc></hp:tr></hp:tbl></hp:run></hp:p>'),
         ("raw", '<hp:p paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="0"><hp:t>첫 줄<hp:lineBreak/>둘째 줄'
                 '<hp:tab/>탭 뒤 &amp; &lt;특수&gt; &#xAC00;</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t> 굵게</hp:t></hp:run></hp:p>'),
         ("raw", nested_table_xml()),
@@ -117,3 +122,4 @@ def test_edge_document_is_really_edgy(files):
     assert any(x["cat"] == "warn" for v in m["labels"].values() for x in v)
     assert m["cover"]["문서번호"]["docno"] == "ABC-AN-777" and m["cover"]["제정일자"]["date"] is None
     assert m["revision"]["last_version"]["value"] == "2.1" and m["revision"]["last_date"]["row"] == 2
+    assert any(t["picture_only"] for t in m["unknown_tables"])                      # 그림만 든 표
