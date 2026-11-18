@@ -250,3 +250,23 @@ def test_extra_rows_kept(ds):
     assert rows("DS-SUD-RS-BK-001")[0] == (2, ["번호", "기능명", "기능설명"])
     assert items["DS-SCD-RS-BK-002"]["extra_rows"] == []                       # 단순한 표는 남는 줄이 없다
     assert ds[1]["summary"]["items_extra_rows"] == 2 + 2 + 3 + 3 + 2
+
+
+def test_other_cite_tables_rows(tmp_path):
+    """'관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)는 행마다 요구사항을 읽어 지도에 담고, 인용으로도 센다"""
+    from qmo.sample import L
+    from qmo.docmap.build import cited_rq
+    m = _doc(tmp_path, "가상_상세설계서.hwpx", [
+        ("h", 1, "화면 목록"),
+        ("t", [[L("화면 ID"), L("관련 요구사항")],
+               ["SCR-01", "RQ-FR-RS-BK-001, RQ-FR-RS-BK-002"], ["SCR-02", "TBD"], ["SCR-03", ""]]),
+    ])
+    o = m["other_tables"][0]
+    assert o["name"] == "화면 목록" and o["section"] == "1"
+    assert [r["row"] for r in o["rows"]] == [2, 3, 4]
+    assert [r["rq_ids"] for r in o["rows"]] == [["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002"], [], []]
+    assert [r["rq_tbd"] for r in o["rows"]] == [False, True, False]
+    assert {"RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002"} <= cited_rq(m)
+    assert m["labels"][o["loc"] + "/r1c1"] == [
+        {"text": "화면 목록 2행 · 요구사항 → 요구사항 RQ-FR-RS-BK-001, RQ-FR-RS-BK-002", "cat": "cite"}]
+    assert m["labels"][o["loc"] + "/r2c1"][0]["text"].endswith("→ TBD")

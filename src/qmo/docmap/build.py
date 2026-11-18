@@ -13,6 +13,7 @@
 - sections  : 장절 목록(번호·단계·제목·식별자, 위 장절, 부록인지, 제목 끝 종류 코드)
 - kind_sections : 종류별 장 — 종류코드(FR, SCD …)마다 그 종류 항목을 묶는 장절
 - toc       : 목차(목차 표의 '번호 제목 쪽' 줄들)
+- other_tables : '관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)와 그 행들 — 목록 표처럼 행마다 요구사항을 읽는다
 - unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
 - tables    : 역할별 표(어느 표를, 무엇을 보고 알아봤나, 칸 자리)
@@ -521,11 +522,15 @@ class MapBuilder:
                 continue
             col = next((x for x in row_cells(t, 0) if any(w in K(x["text"]) for w in cite)), None)
             if col is not None:
-                self.m["other_tables"].append(OrderedDict(loc=t["loc"], section=sec["number"] if sec else "",
-                                                          cite_col=col["c"]))
+                # 목록 표처럼 행마다 '관련 요구사항' 칸을 읽는다. 표 이름은 바로 앞 장절 이름(예: '화면 목록')
+                sec_name = iu.read_title(sec["text"])[0] if sec else ""
+                name = sec_name or "그 밖의 표"
                 self.label(t["loc"], "'관련 요구사항' 칸이 있는 그 밖의 표 — 이 칸의 요구사항도 인용으로 읽는다",
                            "role")
                 self.label(cell_loc(t, col), "인용으로 읽는 '관련 요구사항' 칸", "head")
+                rows = self.read_rows("other", t, {"rq": col["c"]}, name)
+                self.m["other_tables"].append(OrderedDict(loc=t["loc"], section=sec["number"] if sec else "",
+                                                          name=name, cite_col=col["c"], rows=rows))
             else:
                 self.m["unknown_tables"].append(OrderedDict(
                     loc=t["loc"], section=sec["number"] if sec else "", section_name=iu.read_title(sec["text"])[0] if sec else "",
@@ -572,12 +577,12 @@ def defined_rq(m):
 
 
 def cited_rq(m):
-    """상세설계서가 인용한 요구사항 — 항목 표 출처·목록의 관련 요구사항·부록 A"""
+    """상세설계서가 인용한 요구사항 — 항목 표 출처·목록의 관련 요구사항·부록 A·그 밖의 표의 관련 요구사항"""
     out = set()
     for it in m["items"].values():
         if it.get("source"):
             out |= set(it["source"]["rq_ids"])
-    for rows in m["lists"].values():
+    for rows in list(m["lists"].values()) + [o["rows"] for o in m["other_tables"]]:
         for r in rows:
             out |= set(r.get("rq_ids", []))
     return out

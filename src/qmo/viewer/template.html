@@ -264,7 +264,8 @@ function drawMap(){
   }
   if(m.other_tables.length){
     h+='<h3 class="sub">\'관련 요구사항\' 칸이 있는 그 밖의 표 ('+m.other_tables.length+')</h3>';
-    h+=m.other_tables.map(x=>`<div class="mrow" data-go="${x.loc}">${esc(x.section)}장의 표</div>`).join('');
+    h+=m.other_tables.map(x=>{const rq=new Set();(x.rows||[]).forEach(r=>(r.rq_ids||[]).forEach(i=>rq.add(i)));
+      return `<div class="mrow" data-go="${x.loc}"><b>${x.section?esc(x.section)+' ':''}${esc(x.name||'')}</b> <span class="w">${(x.rows||[]).length}행 · 요구사항 ${rq.size}개 인용</span></div>`}).join('');
   }
   const items=Object.values(m.items);
   const st=s.source_states||{};

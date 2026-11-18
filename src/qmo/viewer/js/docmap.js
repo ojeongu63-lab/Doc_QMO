@@ -494,9 +494,13 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       if (roleOf[t.loc]) return;
       var col = rowCells(t, 0).find(function (x) { return cite.some(function (w) { return K(x.text).indexOf(w) >= 0; }); });
       if (col) {
-        m.other_tables.push({ loc: t.loc, section: sec ? sec.number : '', cite_col: col.c });
+        // 목록 표처럼 행마다 '관련 요구사항' 칸을 읽는다. 표 이름은 바로 앞 장절 이름(예: '화면 목록')
+        var secName = sec ? readTitle(sec.text)[0] : '';
+        var name = secName || '그 밖의 표';
         label(t.loc, "'관련 요구사항' 칸이 있는 그 밖의 표 — 이 칸의 요구사항도 인용으로 읽는다", 'role');
         label(cellLoc(t, col), "인용으로 읽는 '관련 요구사항' 칸", 'head');
+        var rows = readRows('other', t, { rq: col.c }, name);
+        m.other_tables.push({ loc: t.loc, section: sec ? sec.number : '', name: name, cite_col: col.c, rows: rows });
       } else {
         m.unknown_tables.push({ loc: t.loc, section: sec ? sec.number : '', section_name: sec ? readTitle(sec.text)[0] : '',
           rows: t.rows, cols: t.cols,
@@ -541,7 +545,9 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   function citedRq(m) {
     var out = new Set();
     Object.keys(m.items).forEach(function (k) { var it = m.items[k]; if (it.source) it.source.rq_ids.forEach(function (i) { out.add(i); }); });
-    Object.keys(m.lists).forEach(function (k) { m.lists[k].forEach(function (r) { (r.rq_ids || []).forEach(function (i) { out.add(i); }); }); });
+    var all = Object.keys(m.lists).map(function (k) { return m.lists[k]; })
+      .concat(m.other_tables.map(function (o) { return o.rows; }));
+    all.forEach(function (rows) { rows.forEach(function (r) { (r.rq_ids || []).forEach(function (i) { out.add(i); }); }); });
     return out;
   }
   QMO.linkPairs = function (maps) {

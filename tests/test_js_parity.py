@@ -123,3 +123,4 @@ def test_edge_document_is_really_edgy(files):
     assert m["cover"]["문서번호"]["docno"] == "ABC-AN-777" and m["cover"]["제정일자"]["date"] is None
     assert m["revision"]["last_version"]["value"] == "2.1" and m["revision"]["last_date"]["row"] == 2
     assert any(t["picture_only"] for t in m["unknown_tables"])                      # 그림만 든 표
+    assert m["other_tables"][0]["rows"][0]["rq_ids"] == ["RQ-FR-RS-BK-001"]        # 그 밖의 표의 행도 읽는다
