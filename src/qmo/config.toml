@@ -1,0 +1,177 @@
+# QMO 설정값
+#
+# 표 역할 알아보기: 견본 문서 없이 설명서(reference/09_체크별_로직.md)를 보고 정한 첫 값이다.
+# 실제 문서로 돌려 보고 다듬는다. 낱말은 공백을 지우고 견주므로 띄어쓰기는 상관없다.
+#
+# 표 하나가 어떤 역할로 알아보이려면 두 가지가 모두 맞아야 한다.
+#   1. need 에 적은 칸이 머리글(첫 행)에 모두 있다 — cols 의 낱말로 찾는다
+#   2. 표 바로 앞 장절 제목(또는 표 바로 앞 문단)에 section_words 가운데 하나가 있다,
+#      또는 머리글에 header_words 가운데 하나가 있다
+#      section_words 는 띄어 쓴 낱말이 차례대로 들어 있으면 맞는다 — 사이에 다른 말이 있어도 된다.
+#      예: '시퀀스 목록' 은 '시퀀스 목록' 과 '시퀀스 설계 목록' 에 모두 맞는다
+#
+# cite: 위 문서를 가리키는 칸(인용). 뷰어에서 항목 표의 출처 칸과 같이 주황으로 보인다.
+#   기본설계서는 위 문서(연구개발계획서 등)를 가리키는 '출처', 상세설계서는 요구사항을 가리키는 '관련 요구사항'.
+#
+# skip: 검토에 쓰지 않아 일부러 읽지 않는 칸의 머리글 낱말(같거나 들어 있으면). 뷰어에서 회색.
+#   cols 에도 skip 에도 없는 칸은 '모르는 칸 — 확인 필요'(빨강)로 보인다. 양식이 바뀌어 칸을 놓친 것을 드러내려고.
+
+[kind]
+# 문서 종류마다 그 문서가 부여하는 식별자의 앞글자
+own_prefix = { AN = "RQ", DS = "DS" }
+name = { AN = "기본설계서", DS = "상세설계서" }
+item_name = { AN = "요구사항", DS = "설계 항목" }
+# 장절 제목에 식별자가 없을 때 파일 이름(또는 표지)에 이 낱말이 있으면 그 종류로 본다.
+# 둘 다 없으면 '검토 대상 아님(분석서 등)' — 문서번호의 AN/DS 는 보지 않는다(AN-001 같은 분석서도 AN 이므로)
+file_words = { AN = "기본설계서", DS = "상세설계서" }
+
+[cover]
+# 표지(첫 장절 앞)에서 읽을 값. '라벨: 값' 문단이나 '라벨 | 값' 표 칸에서 찾는다
+labels = ["문서번호", "제정일자", "개정일자"]
+
+[sections]
+# 부록으로 볼 장절 제목의 첫머리 (부록과 그 아래 장절에 '부록' 표시)
+appendix_words = ["부록"]
+
+[toc]
+# 목차 표를 알아보는 칸 글(공백 무시)과, 목차 안에서 제목 줄만 담긴 구간의 이름
+labels = ["목차"]
+heading_marks = ["제목 차례"]
+
+[expected]
+# 문서 종류마다 있어야 하는 표 역할 (못 찾으면 '못 찾음'으로 보인다)
+AN = ["revision", "item_list", "an_trace"]
+DS = ["revision", "item_list", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"]
+# 없어도 되는 표
+optional = ["ds_tables"]
+
+# 역할을 따져 보는 차례 — 좁은 것부터, 넓은 '목록'은 마지막
+[roles]
+order = ["revision", "ds_appendix", "an_trace", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "item_list"]
+
+[tables.revision]
+docs = ["AN", "DS"]
+label = { AN = "개정이력", DS = "개정이력" }
+section_words = ["개정 이력"]
+header_words = ["버전"]
+need = ["date", "version"]
+cols.date = ["날짜", "일자", "개정일자"]
+cols.version = ["버전"]
+cols.content = ["내용", "개정 내용"]
+cols.author = ["작성자"]
+skip = ["비고"]
+
+[tables.item_list]
+docs = ["AN", "DS"]
+label = { AN = "요구사항 목록", DS = "상세설계 목록" }
+section_words = ["요구사항 목록", "상세설계 목록"]
+header_words = []
+need = ["id", "name"]
+cols.id = ["요구사항 ID", "식별자", "ID"]
+cols.name = ["요구사항명", "명칭", "이름", "제목"]
+skip = ["비고", "설명"]
+
+[tables.an_trace]
+docs = ["AN"]
+label = { AN = "요구사항 추적성 표" }
+section_words = ["추적성", "추적표"]
+header_words = []
+need = ["rq"]
+cols.rq = ["식별자", "요구사항 ID"]
+cols.rq_name = ["식별자명", "요구사항명"]
+cols.source = ["출처"]
+cite = ["source"]
+skip = ["비고", "설명"]
+
+[tables.ds_components]
+docs = ["DS"]
+label = { DS = "컴포넌트 목록" }
+section_words = ["컴포넌트 목록"]
+header_words = []
+need = ["name", "func"]
+cols.name = ["컴포넌트명", "컴포넌트"]
+cols.func = ["함수", "함수명"]
+cols.rq = ["관련 요구사항", "요구사항"]
+cite = ["rq"]
+skip = ["설명", "비고"]
+
+[tables.ds_sequences]
+docs = ["DS"]
+label = { DS = "시퀀스 목록" }
+section_words = ["시퀀스 목록"]
+header_words = []
+need = ["id"]
+cols.id = ["식별자", "ID"]
+cols.name = ["시퀀스명", "명칭", "이름"]
+cols.rq = ["관련 요구사항"]
+cite = ["rq"]
+skip = ["설명", "비고"]
+
+[tables.ds_interfaces]
+docs = ["DS"]
+label = { DS = "인터페이스 목록" }
+section_words = ["인터페이스 목록"]
+header_words = []
+need = ["id"]
+cols.id = ["식별자", "ID"]
+cols.name = ["인터페이스명", "명칭", "이름"]
+cols.rq = ["관련 요구사항"]
+cite = ["rq"]
+skip = ["연계 방식", "발생 빈도", "설명", "비고"]
+
+[tables.ds_tables]
+docs = ["DS"]
+label = { DS = "테이블 목록" }
+section_words = ["테이블 목록"]
+header_words = []
+need = ["id"]
+cols.id = ["식별자", "ID"]
+cols.name_en = ["테이블명(영문)", "영문"]
+cols.name_ko = ["테이블명(국문)", "국문"]
+cols.rq = ["관련 요구사항"]
+cite = ["rq"]
+skip = ["테이블 설명", "설명", "비고"]
+
+[tables.ds_appendix]
+docs = ["DS"]
+label = { DS = "부록 A" }
+section_words = ["부록 A", "요구사항 추적"]
+header_words = ["기본설계서 식별자"]
+need = ["ds", "rq"]
+cols.ds = ["상세설계서 식별자", "상세설계 식별자", "설계 식별자", "상세설계 ID", "식별자"]
+cols.rq = ["기본설계서 식별자", "요구사항 식별자", "요구사항 ID"]
+cols.rq_name = ["기본설계서 식별자명", "식별자명", "요구사항명"]
+cite = ["rq"]
+skip = ["상세설계서 식별자명", "상세설계 항목명", "비고"]
+
+[column_names]
+# 화면에 보일 칸 이름
+id = "식별자"
+name = "이름"
+rq = "요구사항"
+rq_name = "요구사항 이름"
+source = "출처"
+func = "함수"
+ds = "상세설계 식별자"
+name_en = "영문 이름"
+name_ko = "국문 이름"
+date = "날짜"
+version = "버전"
+content = "내용"
+author = "작성자"
+
+[items]
+# 항목 표에서 '출처' 칸으로 볼 칸 이름
+source_labels = ["출처"]
+# 항목 표에서 이름으로 볼 칸 — 종류코드마다. AN 은 기본설계서 요구사항 모두.
+# 이름 칸이 없으면 '첫 줄 첫 라벨 바로 옆 칸'을 이름으로 읽는다.
+# (기존 로직은 상세설계서를 '첫 행 둘째 칸(격자 0,1)'으로 읽었는데, 첫 라벨이 합친 칸이면 라벨 자신을 읽어서 바꿈 — 11-17 사용자 결정)
+name_labels = { AN = ["요구사항명", "명칭", "제목", "이름"], SCD = ["함수명"], SED = ["제목"], SID = ["제목", "인터페이스명"], SUD = ["화면명"], SBD = ["테이블명(국문)"] }
+# 영문 이름 칸(테이블은 국문·영문 이름이 짝)
+name_en_labels = { SBD = ["테이블명(영문)"] }
+# 칸 이름으로 볼 글의 최대 길이
+label_max_len = 20
+
+[trace]
+# 그 밖의 표에서 '관련 요구사항' 칸으로 볼 머리글 낱말 (추적-01·02 가 인용으로 읽는다)
+cite_columns = ["관련 요구사항", "관련요구사항"]

@@ -19,9 +19,35 @@ LLM 은 사내 서버 모델을 쓴다(문서가 회사 밖으로 나가지 않�
 
 | 경로 | 무엇 |
 |---|---|
-| `hwpx_viewer.py` | HWPX → 구조 트리(JSON) + 뷰어(HTML). 추가 설치 없이 돈다 |
-| `docs/` | 단계별 산출 문서 |
-| `reference/` | 이전 작업물(참고용). 체크 설명서와 체크 코드 — 필요한 모듈이 없어 **그대로는 돌지 않는다** |
+| `hwpx_viewer.py` | HWPX → 구조 트리(JSON) + 뷰어(HTML). 추가 설치 없이 혼자 도는 도구 |
+| `src/qmo/` | 검토 프로그램 — 읽기(`hwpx/`), 문서 지도(`docmap/`), 뷰어(`viewer/`), 설정(`config.toml`) |
+| `tests/` | 시험. 가짜 견본 문서로 돈다(회사 문서 불필요) |
+| `docs/` | 단계별 산출 문서. 지금 상황은 `docs/00_진행_현황.md`, 문서 지도가 뽑는 것은 `docs/문서지도_설명.md` |
+| `reference/` | 이전 작업물. 체크 설명서와 체크 코드 — **무엇을 어떻게 검토하는지 로직을 이해하기 위한 참고용**이다(필요한 모듈이 없어 그대로는 돌지 않고, 되살리지 않는다) |
+
+## 쓰는 법
+
+```bash
+scripts/server.sh start                        # 뷰어 서버 → http://사내서버:8600/
+uv run qmo viewer                              # 빈 뷰어 → out/문서지도뷰어.html (HWPX 를 끌어다 놓아 본다)
+uv run qmo sample                              # 가짜 견본 한 쌍 → documents/샘플/
+uv run qmo map documents/샘플/*.hwpx           # 문서 지도 → out/지도/문서지도뷰어.html (결과가 미리 들어 있음)
+uv run pytest                                  # 시험
+```
+
+`문서지도뷰어.html` 을 브라우저로 열면 원문 구조 위에 문서 지도가 붙인 이름표(보라·주황)가 보인다.
+왼쪽 '문서 지도' 칸에서 찾은 표·못 찾은 표·항목을 보고, 누르면 그 자리로 간다.
+
+**서버로 보기.** `scripts/server.sh start` 로 켜면 http://사내서버:8600/ 에서 늘 최신 뷰어가 열린다
+(끄기 `stop`, 상태 `status`, 파이썬 코드를 고쳤으면 `restart`. 뷰어·설정만 고쳤으면 브라우저 새로고침으로 충분).
+서버는 뷰어 화면만 내보내고, HWPX 는 브라우저에 끌어다 놓아 브라우저 안에서 읽으므로 문서가 서버로 오가지 않는다.
+
+**HTML 하나만 내려받아 써도 된다.** 뷰어 안에 HWPX 읽기·문서 지도 코드(`src/qmo/viewer/js/`)가 들어 있어서,
+아무 PC 의 브라우저(최신 Chrome·Edge·Firefox)로 열고 HWPX 를 끌어다 놓으면 그 자리에서 처리한다.
+인터넷이 필요 없고, 파일은 브라우저 밖으로 나가지 않는다. 규칙을 고치면 `qmo viewer` 로 다시 만들어 받는다.
+
+규칙이 파이썬(`src/qmo/hwpx`, `src/qmo/docmap`)과 JavaScript(`src/qmo/viewer/js`) 두 벌이다.
+`tests/test_js_parity.py` 가 같은 문서에서 두 쪽 결과가 한 글자도 다르지 않은지 확인한다. 한쪽을 고치면 다른 쪽도 고친다.
 
 ## 일하는 규칙
 

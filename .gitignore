@@ -6,6 +6,9 @@ out/
 *_tree.json
 *_viewer.html
 문서구조뷰어.html
+*_map.json
+*_지도뷰어.html
+문서지도뷰어.html
 
 # Python
 __pycache__/
