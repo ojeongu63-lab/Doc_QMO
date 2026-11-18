@@ -285,3 +285,26 @@ def test_cite_cells_point_upward(an, ds):
     for role in ("ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"):
         assert cats(d, role, "rq") == ["cite"], role
     assert cats(d, "ds_appendix", "ds") == ["list"]
+
+
+def test_merged_cell_labelled_once(tmp_path):
+    """여러 줄을 합친 칸은 값은 줄마다 그대로 담고, 이름표는 'a~b행' 한 줄로 한 번만 붙인다"""
+    from qmo.sample import L
+    m = _doc(tmp_path, "가상_상세설계서.hwpx", [
+        ("h", 1, "컴포넌트 목록"),
+        ("t", [[L("컴포넌트 명"), L("함수 목록"), L("관련 요구사항")],
+               [{"text": "Planning", "rs": 3}, "checkA()", {"text": "RQ-FR-RS-BK-001, RQ-FR-RS-BK-002", "rs": 3}],
+               [None, "checkB()", None],
+               [None, "checkC()", None],
+               ["Other", "run()", "RQ-FR-RS-BK-003"]]),
+    ])
+    rows = m["lists"]["ds_components"]
+    assert [(r["row"], r["name"], r["rq_ids"]) for r in rows] == [
+        (2, "Planning", ["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002"]), (3, "Planning", ["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002"]),
+        (4, "Planning", ["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002"]), (5, "Other", ["RQ-FR-RS-BK-003"])]
+    t = m["tables"]["ds_components"]["loc"]
+    assert m["labels"][t + "/r1c2"] == [
+        {"text": "컴포넌트 목록 2~4행 · 요구사항 → 요구사항 RQ-FR-RS-BK-001, RQ-FR-RS-BK-002", "cat": "cite"}]
+    assert m["labels"][t + "/r1c0"] == [{"text": "컴포넌트 목록 2~4행 · 이름", "cat": "list"}]
+    assert m["labels"][t + "/r2c1"] == [{"text": "컴포넌트 목록 3행 · 함수", "cat": "list"}]
+    assert m["labels"][t + "/r4c2"][0]["text"] == "컴포넌트 목록 5행 · 요구사항 → 요구사항 RQ-FR-RS-BK-003"

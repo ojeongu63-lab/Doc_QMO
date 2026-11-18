@@ -199,7 +199,8 @@ function inspect(loc){
   else if(b.type==='table'){o={'종류':'표','위치':b.loc,'크기':`${b.rows}행 × ${b.cols}열`,'칸 수':b.cells.length,'병합된 칸':b.cells.filter(x=>x.rs>1||x.cs>1).length,'라벨 칸':b.cells.filter(isLab).length}}
   else{o={'종류':'그림','위치':b.loc,'파일 참조':b.ref}}
   let m=mapLines(loc);
-  if(c){const tl=mapLines(b.loc);if(tl)m+=`<h3 class="sub">이 칸이 든 표</h3>`+tl}
+  if(c){const tl=mapLines(b.loc);   // 칸이면 '이 칸' 과 '이 칸이 든 표' 를 나눠 보인다 — 칸 자신의 이름표가 없으면 없다고 먼저 말한다
+    if(tl)m=`<h3 class="sub">이 칸</h3>`+(m||'<p class="empty">이 칸: 이름표 없음 — 문서 지도가 이 칸에는 뜻을 붙이지 않았어요.</p>')+`<h3 class="sub">이 칸이 든 표</h3>`+tl}
   $('#insp').innerHTML='<h3 class="sub" style="margin-top:0">파서가 읽은 것</h3>'+kv(o)+'<h3 class="sub">문서 지도가 붙인 이름표</h3>'+(m||'<p class="empty">이름표 없음 — 문서 지도가 이 요소에는 뜻을 붙이지 않았어요.</p>');
 }
 function search(q){

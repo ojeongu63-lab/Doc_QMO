@@ -270,11 +270,16 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           if (key === 'rq') { row.rq_ids = rqList(text); row.rq_tbd = hasTbd(text) && !row.rq_ids.length; }
           if (key === 'date') row.date_norm = parseDate(text);
           if (key === 'version') row.version_norm = parseVersion(text);
+          // 여러 줄을 합친 칸: 값은 줄마다 담고, 이름표는 첫 줄에서 'a~b행' 으로 한 번만
           if (!x) return;
+          var first = Math.max(x.r, 1);
+          if (r !== first) return;
+          var last = Math.min(x.r + x.rs, t.rows) - 1;
+          var where = last > first ? (first + 1) + '~' + (last + 1) + '행' : (r + 1) + '행';
           var meaning = '';
           if (key === 'rq') meaning = row.rq_ids.length ? ' → 요구사항 ' + row.rq_ids.join(', ') : row.rq_tbd ? ' → TBD' : ' → (요구사항 ID 없음)';
           else if (key === 'date' || key === 'version') meaning = ' → ' + (row[key + '_norm'] || '(읽지 못함)');
-          label(cellLoc(t, x), name + ' ' + (r + 1) + '행 · ' + colName(CFG, key) + meaning, cite.indexOf(key) >= 0 ? 'cite' : 'list');
+          label(cellLoc(t, x), name + ' ' + where + ' · ' + colName(CFG, key) + meaning, cite.indexOf(key) >= 0 ? 'cite' : 'list');
         });
         rows.push(row);
       }

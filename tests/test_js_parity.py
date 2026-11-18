@@ -33,7 +33,7 @@ def nested_table_xml():
 
 
 def edge_elements():
-    """경계 사례: 줄바꿈·탭·특수 글자, 중첩 표, 세로 합친 칸, 꾸밈 없는 항목 표, 범위, 장절 중복, 관련 요구사항 칸이 있는 표"""
+    """경계 사례: 줄바꿈·탭·특수 글자, 중첩 표, 세로 합친 칸, 꾸밈 없는 항목 표, 범위, 장절 중복, 관련 요구사항 칸이 있는 표, 합친 칸이 든 추적성 표"""
     return [
         ("t", [[L("문서번호"), "ABC-AN-777"], [L("제정일자"), "미정"]]),
         ("t", [[L("날짜"), L("버전"), L("내용")], ["2026.01.02", "초안", "-"], [{"text": "구분", "cs": 3}], ["", "v2.1", "보완"]]),
@@ -56,6 +56,9 @@ def edge_elements():
         ("t", [[L("화면 ID"), L("관련 요구사항")], ["SCR-01", "RQ-FR-RS-BK-001"], ["SCR-02", ""]]),
         ("h", 1, "요구사항 목록"),
         ("t", [[L("요구사항 ID"), L("요구사항명")], ["RQ-FR-RS-BK-009", "합친 칸"], ["RQ-FR-RS-BK-009", "같은 ID 다른 이름"]]),
+        ("h", 1, "요구사항 추적성"),
+        ("t", [[L("식별자"), L("식별자명"), L("출처")],
+               ["RQ-FR-RS-BK-009", "합친 칸", {"text": "운영개념기술서 3장", "rs": 2}], ["RQ-FR-RS-BK-010", "꾸밈 없음", None]]),
         ("h", 1, "요구사항 목록 둘째"),
         ("t", [[L("요구사항 ID"), L("요구사항명")], ["RQ-FR-RS-BK-010", "꾸밈 없음"]]),
     ]
@@ -124,3 +127,4 @@ def test_edge_document_is_really_edgy(files):
     assert m["revision"]["last_version"]["value"] == "2.1" and m["revision"]["last_date"]["row"] == 2
     assert any(t["picture_only"] for t in m["unknown_tables"])                      # 그림만 든 표
     assert m["other_tables"][0]["rows"][0]["rq_ids"] == ["RQ-FR-RS-BK-001"]        # 그 밖의 표의 행도 읽는다
+    assert any("2~3행 · 출처" in x["text"] for v in m["labels"].values() for x in v)  # 합친 칸 이름표는 한 줄

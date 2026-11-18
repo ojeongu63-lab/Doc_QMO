@@ -333,15 +333,19 @@ class MapBuilder:
                     row["date_norm"] = iu.parse_date(text)
                 if key == "version":
                     row["version_norm"] = iu.parse_version(text)
-                if x is None:
+                # 여러 줄을 합친 칸: 값은 줄마다 담고, 이름표는 첫 줄에서 'a~b행' 으로 한 번만
+                first = max(x["r"], 1) if x else r
+                if x is None or r != first:
                     continue
+                last = min(x["r"] + x["rs"], t["rows"]) - 1
+                where = f"{first + 1}~{last + 1}행" if last > first else f"{r + 1}행"
                 meaning = ""
                 if key == "rq":
                     meaning = (" → 요구사항 " + ", ".join(row["rq_ids"]) if row["rq_ids"]
                                else " → TBD" if row["rq_tbd"] else " → (요구사항 ID 없음)")
                 elif key in ("date", "version"):
                     meaning = " → " + (row[key + "_norm"] or "(읽지 못함)")
-                self.label(cell_loc(t, x), f"{name} {r + 1}행 · {cn.get(key, key)}{meaning}",
+                self.label(cell_loc(t, x), f"{name} {where} · {cn.get(key, key)}{meaning}",
                            "cite" if key in cite else "list")
             rows.append(row)
         return rows
