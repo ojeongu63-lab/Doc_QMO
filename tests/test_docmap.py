@@ -37,7 +37,7 @@ def test_detail_kind_roles_and_missing(ds):
     assert set(m["tables"]) == {"revision", "item_list", "ds_components", "ds_sequences", "ds_interfaces",
                                 "ds_tables", "ds_appendix"}
     assert m["tables"]["ds_sequences"]["how"].startswith("앞 장절 '시퀀스 설계 목록'의 낱말 '시퀀스 목록'")
-    assert m["tables"]["ds_appendix"]["cols"] == {"ds": 0, "rq": 2, "rq_name": 3}
+    assert m["tables"]["ds_appendix"]["cols"] == {"ds": 0, "ds_name": 1, "rq": 2, "rq_name": 3}
     assert m["missing"] == []
 
 

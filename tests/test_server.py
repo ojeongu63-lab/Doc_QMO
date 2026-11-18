@@ -60,7 +60,7 @@ def test_api_review_builds_maps_and_checks(base):
     assert an["map"]["kind"] == "AN" and an["map"]["pair"]["name"] == sample.DS_NAME and an["blocks"]
     assert [(r["id"], r["verdict"]) for r in an["checks"]] == [("기본-01", "적합"), ("기본-02", "적합"),
                                                                ("기본-03", "적합"), ("기본-04", "적합")]
-    assert ds["checks"] == []
+    assert [(r["id"], r["verdict"]) for r in ds["checks"]] == [("상세-01", "적합"), ("상세-02", "적합")]
 
 
 def test_api_review_refuses_outside_files(base):
