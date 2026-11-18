@@ -346,11 +346,13 @@ class MapBuilder:
                 rows.append(OrderedDict(row=r + 1, group=x["text"]))
                 self.label(cell_loc(t, x), f"{name} {r + 1}행 — 구분행", "list")
                 continue
-            row = OrderedDict(row=r + 1)
+            row = OrderedDict(row=r + 1, locs=OrderedDict())    # locs: 칸 열쇠 → 그 칸 자리(체크가 근거 자리로 쓴다)
             for key, c in cols.items():
                 x = cell_at(t, r, c)
                 text = x["text"] if x else ""
                 row[key] = text
+                if x:
+                    row["locs"][key] = cell_loc(t, x)
                 if key in ("id", "ds"):
                     row[key + "_ids"] = iu.ids_in(text)
                 if key == "rq":
@@ -392,7 +394,7 @@ class MapBuilder:
             table = next((b for b in self.blocks[hi + 1:end]
                           if b["type"] == "table" and b["loc"] not in self.role_of), None)
             it = OrderedDict(id=id_, kind=iu.kind_of(id_), what=what, name=name, number=h["number"],
-                             section_loc=h["loc"], table=None, table_name=None, table_name_en=None, name_how=None,
+                             section_loc=h["loc"], table=None, table_name=None, table_name_en=None, table_name_loc=None, name_how=None,
                              fields=OrderedDict(), source=None, extra_rows=[])
             if id_ in self.m["items"]:
                 self.m["items"][id_]["dup"] = self.m["items"][id_].get("dup", 1) + 1
@@ -485,6 +487,7 @@ class MapBuilder:
                 return
             it["table_name"], it["name_how"] = cells[j + 1]["text"], "첫 라벨 옆 칸"
             loc = cell_loc(t, cells[j + 1])
+        it["table_name_loc"] = loc
         self.label(loc, f"{id_} 의 이름({it['name_how']})", "item")
         en = CFG["items"]["name_en_labels"].get(it["kind"])
         hit = field_by(en) if en else None

@@ -78,7 +78,33 @@ def cmd_viewer(a):
 
 def cmd_serve(a):
     from .server import serve
-    serve(a.host, a.port)
+    serve(a.host, a.port, a.docs)
+    return 0
+
+
+def cmd_check(a):
+    """HWPX 를 읽어 문서 지도를 만들고 검토 체크를 돌려 판정을 찍는다(-v 면 지적까지)"""
+    from .checks import run_checks
+    maps = []
+    for f in a.files:
+        m = build_map(convert(f), os.path.basename(f))
+        maps.append((f, m))
+    link_pairs([m for _, m in maps])
+    for f, m in maps:
+        rs = run_checks(m)
+        print(f"■ {os.path.basename(f)} — {m['kind'] or '검토 대상 아님'}")
+        if not rs:
+            print("   (돌릴 체크 없음)")
+        for r in rs:
+            print(f"   {r['id']} {r['name']}: {r['verdict']}" + (f" (지적 {len(r['findings'])})" if r["findings"] else "")
+                  + f" — {r['summary']}")
+            for s in r["skipped"]:
+                print(f"      못 함: {s}")
+            for s in r["notes"]:
+                print(f"      참고: {s}")
+            if a.verbose:
+                for x in r["findings"]:
+                    print(f"      · [{x['view']}] {x['title']} | {x['message']}")
     return 0
 
 
@@ -101,7 +127,12 @@ def main(argv=None):
     p = sub.add_parser("serve", help="뷰어 서버를 띄운다")
     p.add_argument("--host", default="0.0.0.0")
     p.add_argument("--port", type=int, default=8600)
+    p.add_argument("--docs", default=None, help="HWPX 문서 폴더 (기본: 프로젝트의 documents/)")
     p.set_defaults(fn=cmd_serve)
+    p = sub.add_parser("check", help="검토 체크를 돌려 판정을 찍는다")
+    p.add_argument("files", nargs="+", help="HWPX 파일 (기본설계서·상세설계서)")
+    p.add_argument("-v", "--verbose", action="store_true", help="지적까지 찍는다")
+    p.set_defaults(fn=cmd_check)
     p = sub.add_parser("sample", help="가짜 견본 HWPX 한 쌍을 만든다")
     p.add_argument("-o", "--out", default=os.path.join("documents", "샘플"))
     p.set_defaults(fn=cmd_sample)

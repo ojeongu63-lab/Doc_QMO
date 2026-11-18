@@ -70,6 +70,12 @@ def read_title(title):
     return t, (found[0] if found else None)
 
 
+def title_name(title):
+    """제목이 '이름 [ID: 식별자]' 꼴이면 이름, 아니면 '' (기본-01 이 장절 제목·목차의 이름으로 견준다)"""
+    m = RE_TITLE_ID.match(re.sub(r"[\r\n]+", " ", (title or "").strip()))
+    return m.group("name").strip() if m and ids_in(m.group("ids")) else ""
+
+
 def parse_date(text):
     """날짜 글 → 'YYYY-MM-DD'. 꼴 차이(2026.09.18. / 2026. 09. 18 / 26-9-18)는 무시하고 두 자리 연도는 2000 을 더한다."""
     m = RE_DATE.search(text or "")

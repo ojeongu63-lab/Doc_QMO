@@ -40,14 +40,14 @@ heading_marks = ["제목 차례"]
 
 [expected]
 # 문서 종류마다 있어야 하는 표 역할 (못 찾으면 '못 찾음'으로 보인다)
-AN = ["revision", "item_list", "an_trace"]
+AN = ["revision", "priority_def", "item_list", "an_trace"]
 DS = ["revision", "item_list", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"]
 # 없어도 되는 표
 optional = ["ds_tables"]
 
 # 역할을 따져 보는 차례 — 좁은 것부터, 넓은 '목록'은 마지막
 [roles]
-order = ["revision", "ds_appendix", "an_trace", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "item_list"]
+order = ["revision", "priority_def", "ds_appendix", "an_trace", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "item_list"]
 
 [tables.revision]
 docs = ["AN", "DS"]
@@ -59,6 +59,18 @@ cols.date = ["날짜", "일자", "개정일자"]
 cols.version = ["버전"]
 cols.content = ["내용", "개정 내용"]
 cols.author = ["작성자"]
+skip = ["비고"]
+
+[tables.priority_def]
+# 기본설계서 2.3 '요구사항의 우선순위 및 중요성' 표 — 기본-04 가 첫 칸(우선순위 값)을 정의로 읽는다.
+# 항목 표 첫 줄에도 '우선순위' 칸이 있어서, '설명' 칸까지 있어야 이 표로 본다
+docs = ["AN"]
+label = { AN = "우선순위 정의표" }
+section_words = ["우선순위"]
+header_words = []
+need = ["value", "desc"]
+cols.value = ["우선순위"]
+cols.desc = ["설명"]
 skip = ["비고"]
 
 [tables.item_list]
@@ -159,6 +171,8 @@ date = "날짜"
 version = "버전"
 content = "내용"
 author = "작성자"
+value = "우선순위 값"
+desc = "설명"
 
 [items]
 # 항목 표에서 '출처' 칸으로 볼 칸 이름

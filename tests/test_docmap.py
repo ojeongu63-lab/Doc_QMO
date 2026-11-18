@@ -5,7 +5,7 @@ from qmo.hwpx import convert
 def test_basic_kind_and_roles(an):
     _, m = an
     assert m["kind"] == "AN" and m["target"] is True
-    assert set(m["tables"]) == {"revision", "item_list", "an_trace"}
+    assert set(m["tables"]) == {"revision", "priority_def", "item_list", "an_trace"}
     assert m["missing"] == []
 
 
@@ -151,10 +151,10 @@ def test_link_pairs(an, ds, tmp_path):
 def test_sections_parent_group_appendix(an, ds):
     _, a = an
     sec = {s["number"]: s for s in a["sections"]}
-    assert sec["2.2"]["group"] == "FR" and sec["2.2.1.1"]["parent"] == "2.2.1"
+    assert sec["2.3"]["group"] == "FR" and sec["2.3.1.1"]["parent"] == "2.3.1"
     assert not any(s["appendix"] for s in a["sections"])
     it = a["items"]["RQ-FR-RS-BK-001"]
-    assert (it["parent"], it["parent_name"]) == ("2.2.1", "기능 요구사항 정의")
+    assert (it["parent"], it["parent_name"]) == ("2.3.1", "기능 요구사항 정의")
     _, d = ds
     it = d["items"]["DS-SCD-RS-BK-001"]
     assert it["parent_name"] == "ReservationController"
@@ -165,7 +165,7 @@ def test_sections_parent_group_appendix(an, ds):
 
 def test_kind_sections(an, ds):
     fr = an[1]["kind_sections"]["FR"]
-    assert (fr["number"], fr["how"], fr["count"], fr["outside"]) == ("2.2", "제목 끝의 '(FR)'", 3, [])
+    assert (fr["number"], fr["how"], fr["count"], fr["outside"]) == ("2.3", "제목 끝의 '(FR)'", 3, [])
     scd = ds[1]["kind_sections"]["SCD"]
     assert (scd["number"], scd["name"], scd["how"]) == ("3", "컴포넌트 설계", "그 종류 항목이 든 장 (2개 중 2개)")
 

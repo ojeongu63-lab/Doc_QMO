@@ -23,11 +23,13 @@ def lib_js():
     return "\n".join((HERE / "js" / f).read_text(encoding="utf-8") for f in JS_FILES)
 
 
-def build_html(docs=(), fresh_config=False):
+def build_html(docs=(), fresh_config=False, server=False):
     """docs: [{'name': 화면에 보일 이름, 'blocks': 읽기 결과 블록, 'map': 문서 지도}] → HTML 글.
     docs 가 비면 '파일을 끌어다 놓으세요' 화면으로 열린다.
-    fresh_config: 설정 파일을 지금 다시 읽는다(서버가 요청마다 최신 설정을 쓰게)."""
+    fresh_config: 설정 파일을 지금 다시 읽는다(서버가 요청마다 최신 설정을 쓰게).
+    server: 서버가 내보내는 뷰어 — '문서 고르기'로 서버의 문서를 검토할 수 있다."""
     html = TEMPLATE_PATH.read_text(encoding="utf-8")
     html = html.replace("/*__LIB__*/", lib_js())
+    html = html.replace("__SERVER__", "true" if server else "false")
     html = html.replace("__CONFIG__", _json(config.load() if fresh_config else config.CFG))
     return html.replace("__DATA__", _json(list(docs)))      # 문서 글은 맨 나중에 넣는다(문서 안 글이 자리표로 바뀌지 않게)

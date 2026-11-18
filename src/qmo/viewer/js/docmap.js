@@ -261,11 +261,12 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           label(cellLoc(t, g), name + ' ' + (r + 1) + '행 — 구분행', 'list');
           continue;
         }
-        var row = { row: r + 1 };
+        var row = { row: r + 1, locs: {} };    // locs: 칸 열쇠 → 그 칸 자리(체크가 근거 자리로 쓴다)
         Object.keys(cols).forEach(function (key) {
           var x = cellAt(t, r, cols[key]);
           var text = x ? x.text : '';
           row[key] = text;
+          if (x) row.locs[key] = cellLoc(t, x);
           if (key === 'id' || key === 'ds') row[key + '_ids'] = idsIn(text);
           if (key === 'rq') { row.rq_ids = rqList(text); row.rq_tbd = hasTbd(text) && !row.rq_ids.length; }
           if (key === 'date') row.date_norm = parseDate(text);
@@ -466,6 +467,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         it.table_name = cells[j + 1].text; it.name_how = '첫 라벨 옆 칸';
         loc = cellLoc(t, cells[j + 1]);
       }
+      it.table_name_loc = loc;
       label(loc, id + ' 의 이름(' + it.name_how + ')', 'item');
       var en = Object.prototype.hasOwnProperty.call(CFG.items.name_en_labels, it.kind) ? CFG.items.name_en_labels[it.kind] : null;
       var hitEn = en ? fieldBy(en) : null;
@@ -487,7 +489,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         return;
       }
       var it = { id: id, kind: kindOf(id), what: what, name: name, number: h.number, section_loc: h.loc,
-        table: null, table_name: null, table_name_en: null, name_how: null, fields: {}, source: null, extra_rows: [] };
+        table: null, table_name: null, table_name_en: null, table_name_loc: null, name_how: null, fields: {}, source: null, extra_rows: [] };
       var sec = secByLoc[h.loc];
       var up = sec.parent ? secByNumber[sec.parent] : null;
       it.parent = up ? up.number : null;

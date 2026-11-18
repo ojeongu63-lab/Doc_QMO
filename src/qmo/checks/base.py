@@ -1,0 +1,135 @@
+"""체크 결과의 꼴과 공통 도구.
+
+체크 하나 = 함수 하나. @check 로 등록하고, 문서 지도(map)를 받아 result() 를 돌려준다.
+체크는 HWPX 를 직접 보지 않고 문서 지도의 값만 본다.
+
+결과 하나 (JSON 으로 그대로 뷰어에 간다)
+    id · group · view · name · target   체크 정보 (예: 기본-01 · 기본설계서 내 · 구조 · ID별 명칭 일치 · AN)
+    verdict    적합 / 부적합 / 확인 필요 / 미수행 / 오류
+               부적합 = 지적이 하나라도 있음, 미수행 = 검사한 부분이 하나도 없음(표·칸 없음),
+               확인 필요 = 지적은 없고 후보만 냄(공통-13·14), 오류 = 체크 코드가 멈춤(고쳐야 할 버그)
+    summary    무엇을 몇 개 견줬나
+    skipped    못 한 부분과 까닭(일부만 못 했으면 판정은 남은 부분으로)
+    notes      판정에 영향 없는 참고
+    findings   지적들 [{title, message, view, places: [{where, loc, text, bad}]}]
+               loc 이 None 이면 문서에 없는 자리('목차에 없음' 같은) — 칠할 곳 없이 목록에만 보인다
+    evidence   근거 표 {how, cols, rows: [{key, values: {칸: 글}, locs: {칸: 자리}, verdict, bad: [칸…]}]}
+               적합인 체크도 어디서 무엇을 읽고 판정했는지 남긴다
+"""
+import re
+from collections import OrderedDict
+
+from .. import ids as iu
+
+K = iu.k
+CHECKS = OrderedDict()          # 체크 ID → {id, group, view, name, target, fn}
+
+
+def check(cid, group, view, name, target):
+    """체크 등록. target: 'AN'(기본설계서) / 'DS'(상세설계서) — 쌍·공통은 그 체크를 만들 때 더한다"""
+    def deco(fn):
+        CHECKS[cid] = dict(id=cid, group=group, view=view, name=name, target=target, fn=fn)
+        return fn
+    return deco
+
+
+def clip(x, n=80):
+    """화면에 보일 글 — 공백을 한 칸으로, 길면 줄임"""
+    x = " ".join(str(x or "").split())
+    return x if len(x) <= n else x[:n] + "…"
+
+
+def place(where, loc, text="", bad=False):
+    return OrderedDict(where=where, loc=loc, text=clip(text), bad=bool(bad))
+
+
+def finding(title, message, places=(), view=None):
+    return OrderedDict(title=title, message=message, view=view, places=list(places))
+
+
+def ev_row(key, values, locs, verdict, bad=()):
+    bad = [c for c in values if c in bad] + [c for c in dict.fromkeys(bad) if c not in values]
+    return OrderedDict(key=key, values=OrderedDict((c, clip(v, 200)) for c, v in values.items()),
+                       locs=OrderedDict(locs), verdict=verdict, bad=bad)
+
+
+def evidence(cols, rows, how):
+    return OrderedDict(how=how, cols=list(cols), rows=list(rows))
+
+
+def result(cid, findings=(), summary="", skipped=(), notes=(), performed=True, evidence=None, candidates=""):
+    spec = CHECKS[cid]
+    findings = list(findings)
+    for f in findings:
+        f["view"] = f["view"] or spec["view"]
+    if findings:
+        verdict = "부적합"
+    elif candidates:
+        verdict = "확인 필요"
+    elif not performed:
+        verdict = "미수행"
+    else:
+        verdict = "적합"
+    out = OrderedDict((k, spec[k]) for k in ("id", "group", "view", "name", "target"))
+    out.update(verdict=verdict, summary=summary, skipped=list(skipped), notes=list(notes), findings=findings)
+    if evidence is not None:
+        out["evidence"] = evidence
+    return out
+
+
+def run_checks(m):
+    """문서 지도 하나에 그 문서 종류의 체크를 모두 돌린다. 체크가 멈추면 '오류' 결과로 남기고 다음 체크로 간다."""
+    out = []
+    if not m.get("target"):
+        return out
+    for spec in CHECKS.values():
+        if spec["target"] != m["kind"]:
+            continue
+        try:
+            out.append(spec["fn"](m))
+        except Exception as e:                    # 버그 — 화면에 그대로 보여 고친다
+            r = OrderedDict((k, spec[k]) for k in ("id", "group", "view", "name", "target"))
+            r.update(verdict="오류", summary=f"체크가 멈춤: {type(e).__name__}: {e}", skipped=[], notes=[], findings=[])
+            out.append(r)
+    return out
+
+
+# ---------------------------------------------------------------- 글 견주기
+def _forms(s):
+    """표 칸 안 줄바꿈은 표기 차이가 아니다 — 줄바꿈을 지운 꼴과 공백으로 바꾼 꼴 둘 다"""
+    s = (s or "").strip()
+    a = re.sub(r"[ \t]+", " ", re.sub(r"\s*\n\s*", "", s))
+    b = re.sub(r"\s+", " ", s)
+    return {a, b}
+
+
+def form_diff(a, b):
+    """뜻(공백을 모두 지운 글)은 같은데 공백 모양이 다른가 — 표기 차이. 칸 안 줄바꿈 차이는 빼고 본다"""
+    return K(a) == K(b) and not (_forms(a) & _forms(b))
+
+
+def is_tbd(text):
+    """글 전체가 TBD·TODO·미정·추후 작성인가 (이름 비교에서 빼는 값)"""
+    return bool(re.fullmatch(r"\s*(TBD|TODO|미정|추후\s*작성)\s*\.?\s*", text or "", re.I))
+
+
+def out_of_order(ref, seq):
+    """ref 와 seq 에 함께 있는 것 가운데 ref 차례를 벗어난 seq 의 원소들(최장 공통 부분열 밖). 겹치면 첫 번째만"""
+    common = set(ref) & set(seq)
+    a = list(dict.fromkeys(x for x in ref if x in common))
+    b = list(dict.fromkeys(x for x in seq if x in common))
+    n, m_ = len(a), len(b)
+    L = [[0] * (m_ + 1) for _ in range(n + 1)]
+    for i in range(n - 1, -1, -1):
+        for j in range(m_ - 1, -1, -1):
+            L[i][j] = L[i + 1][j + 1] + 1 if a[i] == b[j] else max(L[i + 1][j], L[i][j + 1])
+    keep, i, j = set(), 0, 0
+    while i < n and j < m_:
+        if a[i] == b[j]:
+            keep.add(b[j])
+            i, j = i + 1, j + 1
+        elif L[i + 1][j] >= L[i][j + 1]:
+            i += 1
+        else:
+            j += 1
+    return [x for x in b if x not in keep]
