@@ -98,7 +98,7 @@ def test_not_performed_without_tables(tmp_path):
 def test_checks_only_for_basic_design(an, ds, tmp_path):
     assert [r["id"] for r in run_checks(an[1])] == ["기본-01", "기본-02", "기본-03", "기본-04"]
     assert all(r["verdict"] == "적합" for r in run_checks(an[1]))           # 가짜 견본은 문제 없음
-    assert [r["id"] for r in run_checks(ds[1])] == ["상세-01", "상세-02"]      # 상세설계서에는 상세 체크만
+    assert [r["id"] for r in run_checks(ds[1])] == [f"상세-0{n}" for n in range(1, 7)]   # 상세설계서에는 상세 체크만
 
 
 def test_helpers():

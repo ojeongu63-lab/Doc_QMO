@@ -34,6 +34,21 @@ def table_label(m, role):
     return lab.get(m["kind"], next(iter(lab.values())))
 
 
+def unavailable(m, role, cols=()):
+    """그 표·칸을 쓸 수 없으면 까닭, 쓸 수 있으면 None"""
+    t, lab = m["tables"].get(role), table_label(m, role)
+    if t is None:
+        return f"표 없음: {lab}"
+    if not [r for r in m["lists"].get(role, []) if "group" not in r]:
+        return f"내용 행 없음: {lab}"
+    cn = CFG["column_names"]
+    for c in cols:
+        if c not in t["cols"]:
+            unk = [x["header"] for x in t.get("unknown_cols", [])]
+            return f"칸 없음: {lab}의 '{cn.get(c, c)}' 칸" + (f" (모르는 칸: {', '.join(unk)})" if unk else "")
+    return None
+
+
 def item_level(m):
     """항목 제목이 보통 놓이는 단계(가장 흔한 단계)"""
     lv = {s["loc"]: s["level"] for s in m["sections"]}

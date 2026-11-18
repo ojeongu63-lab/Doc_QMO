@@ -37,3 +37,16 @@ def test_file_info():
 
 def test_docno_is_not_the_tail_of_an_id():
     assert iu.RE_DOCNO.findall("RQ-FR-SV-RE-001, ABC-AN-015_ABC 부가 서비스_기본설계서 RQ-FR-SV-RC-002") == ["ABC-AN-015"]
+
+
+def test_ids_in_expands_range_written_with_whole_ids():
+    assert iu.ids_in("RQ-IR-SV-RB-001 ~ RQ-IR-SV-RB-003") == [
+        "RQ-IR-SV-RB-001", "RQ-IR-SV-RB-002", "RQ-IR-SV-RB-003"]
+    assert iu.ids_in("RQ-IR-SV-RB-001~RQ-FR-SV-RB-003") == ["RQ-IR-SV-RB-001", "RQ-FR-SV-RB-003"]
+
+
+def test_ranges_reports_bad_ranges():
+    assert iu.ranges("RQ-FR-SV-RC-005~007, RQ-FR-SV-RC-007~005, RQ-IR-SV-RB-001~RQ-FR-SV-RB-003") == [
+        ("RQ-FR-SV-RC-005~007", None),
+        ("RQ-FR-SV-RC-007~005", "RQ-FR-SV-RC-007~005: 시작이 끝보다 큼"),
+        ("RQ-IR-SV-RB-001~RQ-FR-SV-RB-003", "RQ-IR-SV-RB-001~RQ-FR-SV-RB-003: 앞부분이 다름")]

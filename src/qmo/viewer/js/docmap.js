@@ -5,7 +5,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
 (function () {
   // ---------------------------------------------------------------- ids.py
-  var RE_ID = /(?<![A-Za-z0-9])((?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3})(?:\s*~\s*(\d{3}))?/g;
+  var RE_ID = /(?<![A-Za-z0-9])((?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3})(?:\s*~\s*((?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3}|\d{3})(?!\d))?/g;
   var RE_TBD = /TBD|TODO|미정(?!의)|추후\s*작성/;
   var RE_TITLE_ID = /^(.*?)\s*\[\s*(?:ID\s*:\s*)?([^\]]*?)\s*\]\s*$/;
   var RE_DOCNO = /(?<![A-Za-z0-9-])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)/;
@@ -22,17 +22,20 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var K = function (s) { return (s || '').replace(/\s+/g, ''); };
   var pad3 = function (n) { return ('00' + n).slice(-3); };
 
+  function span(first, end) {   // ids.py 의 _span — 펼친 식별자들만
+    var head = first.slice(0, -3), start = parseInt(first.slice(-3), 10), whole = end.length > 3;
+    if (whole && end.slice(0, -3) !== head) return [first, end];
+    var stop = parseInt(end.slice(-3), 10);
+    if (stop < start) return whole ? [first, end] : [first];
+    var out = [];
+    for (var n = start; n <= stop; n++) out.push(head + pad3(n));
+    return out;
+  }
+
   function idsIn(text) {
     var out = [], m;
     RE_ID.lastIndex = 0;
-    while ((m = RE_ID.exec(text || ''))) {
-      var first = m[1], end = m[2];
-      out.push(first);
-      if (end) {
-        var head = first.slice(0, -3), start = parseInt(first.slice(-3), 10), stop = parseInt(end, 10);
-        if (stop > start) for (var n = start + 1; n <= stop; n++) out.push(head + pad3(n));
-      }
-    }
+    while ((m = RE_ID.exec(text || ''))) out = out.concat(m[2] ? span(m[1], m[2]) : [m[1]]);
     return out.filter(function (x, i) { return out.indexOf(x) === i; });
   }
   var rqList = function (text) { return idsIn(text).filter(function (i) { return i.indexOf('RQ-') === 0; }); };

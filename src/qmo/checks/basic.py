@@ -4,9 +4,8 @@
 """
 from collections import OrderedDict, defaultdict
 
-from ..config import CFG
 from .base import K, check, clip, ev_row, evidence, finding, form_diff, place, result
-from .places import names_check, presence_check, table_label
+from .places import names_check, presence_check, unavailable
 
 GROUP = "기본설계서 내"
 
@@ -25,21 +24,6 @@ def b02(m):
 # ---------------------------------------------------------------- 기본-03 본문 표 출처 ↔ 추적성 표 출처
 def lines(x):
     return [ln for ln in (x or "").split("\n") if ln.strip()]
-
-
-def unavailable(m, role, cols=()):
-    """그 표·칸을 쓸 수 없으면 까닭, 쓸 수 있으면 None"""
-    t, lab = m["tables"].get(role), table_label(m, role)
-    if t is None:
-        return f"표 없음: {lab}"
-    if not [r for r in m["lists"].get(role, []) if "group" not in r]:
-        return f"내용 행 없음: {lab}"
-    cn = CFG["column_names"]
-    for c in cols:
-        if c not in t["cols"]:
-            unk = [x["header"] for x in t.get("unknown_cols", [])]
-            return f"칸 없음: {lab}의 '{cn.get(c, c)}' 칸" + (f" (모르는 칸: {', '.join(unk)})" if unk else "")
-    return None
 
 
 @check("기본-03", GROUP, "추적성", "본문 표 출처 ↔ 추적성 표 출처", "AN")

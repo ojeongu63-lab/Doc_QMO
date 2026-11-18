@@ -10,7 +10,7 @@ import re
 _WS = re.compile(r"\s+")
 
 ID_BODY = r"(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3}"
-RE_ID = re.compile(r"(?<![A-Za-z0-9])(" + ID_BODY + r")(?:\s*~\s*(\d{3}))?")
+RE_ID = re.compile(r"(?<![A-Za-z0-9])(" + ID_BODY + r")(?:\s*~\s*(" + ID_BODY + r"|\d{3})(?!\d))?")  # 범위 끝: '~007' 또는 '~ RQ-…-007'
 RE_TBD = re.compile(r"TBD|TODO|미정(?!의)|추후\s*작성")
 RE_TITLE_ID = re.compile(r"^(?P<name>.*?)\s*\[\s*(?:ID\s*:\s*)?(?P<ids>[^\]]*?)\s*\]\s*$")
 RE_DOCNO = re.compile(r"(?<![A-Za-z0-9-])[A-Z]{2,}-[A-Z]{2}-\d{3}(?!\d)")  # 앞에 - 가 오면 식별자의 꼬리(RQ-FR-SV-RE-001 의 SV-RE-001)라 뺀다
@@ -30,17 +30,30 @@ def k(s):
     return _WS.sub("", s or "")
 
 
+def _span(first, end):
+    """범위 하나 → (펼친 식별자들, 오류 글 또는 None). end 는 '007' 또는 식별자 전체.
+    시작 > 끝이거나 앞부분이 다르면 펼치지 않는다(끝까지 식별자로 적었으면 그 식별자도 넣는다)."""
+    head, start = first[:-3], int(first[-3:])
+    whole = len(end) > 3
+    if whole and end[:-3] != head:
+        return [first, end], f"{first}~{end}: 앞부분이 다름"
+    stop = int(end[-3:])
+    if stop < start:
+        return ([first, end] if whole else [first]), f"{first}~{end}: 시작이 끝보다 큼"
+    return [f"{head}{n:03d}" for n in range(start, stop + 1)], None
+
+
 def ids_in(text):
     """글 안의 식별자를 나온 차례대로. 범위(~)는 펼치고, 같은 것은 한 번만."""
     out = []
     for m in RE_ID.finditer(text or ""):
-        first, end = m.group(1), m.group(2)
-        out.append(first)
-        if end:
-            head, start, stop = first[:-3], int(first[-3:]), int(end)
-            if stop > start:  # 시작 > 끝이면 펼치지 않는다
-                out += [f"{head}{n:03d}" for n in range(start + 1, stop + 1)]
+        out += _span(m.group(1), m.group(2))[0] if m.group(2) else [m.group(1)]
     return list(dict.fromkeys(out))
+
+
+def ranges(text):
+    """글 안의 범위(~) 표기들 → [(적은 글, 오류 글 또는 None)] (상세-04 범위 오류, 상세-05 범위 표기)"""
+    return [(m.group(0), _span(m.group(1), m.group(2))[1]) for m in RE_ID.finditer(text or "") if m.group(2)]
 
 
 def rq_list(text):

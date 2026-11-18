@@ -108,6 +108,15 @@ def form_diff(a, b):
     return K(a) == K(b) and not (_forms(a) & _forms(b))
 
 
+RE_PAIR = re.compile(r"^(?P<a>.+?)\s*\(\s*(?P<b>[^()]+?)\s*\)\s*$")      # '국문 (영문)' / '영문 (국문)'
+
+
+def name_parts(x):
+    """이름 하나 → 견줄 조각들(공백 지움). '국문 (영문)' 꼴이면 두 조각, 아니면 한 조각."""
+    m = RE_PAIR.match(" ".join((x or "").split()))
+    return [K(m.group("a")), K(m.group("b"))] if m else [K(x)]
+
+
 def is_tbd(text):
     """글 전체가 TBD·TODO·미정·추후 작성인가 (이름 비교에서 빼는 값)"""
     return bool(re.fullmatch(r"\s*(TBD|TODO|미정|추후\s*작성)\s*\.?\s*", text or "", re.I))
