@@ -10,17 +10,28 @@
 @media (prefers-color-scheme:dark){:root{--bg:#1b1b1a;--panel:#242422;--ink:#ecebe6;--sub:#a3a29c;--line:#3a3a37;--label:#33332f;--acc:#86b7ee;--accbg:#1d3350;--hit:#6b5512;--h:#7fd8ba;--hbg:#103a30;--t:#f3c382;--tbg:#45300f;--p:#bbb;--pbg:#30302d;--i:#f0a8c6;--ibg:#451f31;
 --m:#b7a6ff;--mbg:#2d2550;--ms:#fb923c;--msbg:#44260f;--ok:#4ade80;--bad:#f87171;--badbg:#4a1d1d}}
 *{box-sizing:border-box}
-body{margin:0;font:14px/1.6 -apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--ink)}
+body{margin:0;font:14px/1.6 -apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;background:var(--bg);color:var(--ink);height:100vh;display:flex;flex-direction:column}
 header{position:sticky;top:0;z-index:5;background:var(--panel);border-bottom:1px solid var(--line);padding:10px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
 header h1{font-size:15px;margin:0 8px 0 0;font-weight:600}
 select,input,button{font:inherit;color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:5px 9px}
 button{cursor:pointer}button.on{background:var(--accbg);color:var(--acc);border-color:var(--acc)}
 input[type=search]{width:230px}
 .stats{color:var(--sub);font-size:12.5px;margin-left:auto}
-.wrap{display:grid;grid-template-columns:300px minmax(0,1fr) 330px;gap:0;height:calc(100vh - 53px)}
-nav,aside,main{overflow:auto;padding:14px}
+.wrap{display:grid;grid-template-columns:300px minmax(0,1fr) 330px;gap:0;flex:1;min-height:0}   /* 머리줄이 두 줄이 돼도 남은 높이를 채운다 */
+#doc{max-width:440px}
+nav,aside{overflow:auto;padding:14px}
 nav{border-right:1px solid var(--line);background:var(--panel)}
 aside{border-left:1px solid var(--line);background:var(--panel)}
+/* 가운데 문서 칸 — 문서 하나 보기면 1칸, 쌍 보기면 기본(상위) | 상세(하위) 2칸이 따로 스크롤 */
+main{display:grid;grid-template-columns:minmax(0,1fr);overflow:hidden;min-height:0}
+main.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.pane{overflow:auto;padding:14px;min-width:0;height:100%}
+main.two .pane{padding-top:0}main.two .pane+.pane{border-left:2px solid var(--line)}
+.ph{position:sticky;top:0;z-index:4;background:var(--bg);margin:0 -14px 10px;padding:8px 14px 7px;border-bottom:1px solid var(--line);font-size:12.5px;cursor:pointer;display:flex;gap:8px;align-items:baseline;flex-wrap:wrap}
+.ph b{font-size:13px}.ph .w{color:var(--sub)}.pane.focus .ph{box-shadow:inset 0 -3px 0 var(--acc)}.pane.focus .ph b{color:var(--acc)}
+body.pair .wrap{grid-template-columns:300px minmax(0,1fr)}body.pair aside{display:none}
+body.pair.insp .wrap{grid-template-columns:300px minmax(0,1fr) 330px}body.pair.insp aside{display:block}
+.ckg{font-size:12.5px;font-weight:600;margin:14px 0 6px;padding-bottom:3px;border-bottom:1px solid var(--line)}.ckg .w{font-weight:400}
 #toc a{display:block;color:var(--ink);text-decoration:none;padding:2px 6px;border-radius:4px;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #toc a:hover{background:var(--label)}#toc a .n{color:var(--sub);margin-right:6px}
 .tabs{display:flex;gap:6px;margin-bottom:10px}.tabs button{flex:1;font-size:13px}
@@ -109,7 +120,8 @@ table.ev td.bad{background:var(--badbg);color:var(--bad)}
 table.ev td[data-to]{cursor:pointer}table.ev td[data-to]:hover{outline:2px solid var(--acc);outline-offset:-2px}
 .pick label{display:block;font-size:13px;padding:2px 4px;border-radius:4px;cursor:pointer}.pick label:hover{background:var(--label)}
 .pick h4{margin:10px 0 4px;font-size:12.5px;color:var(--sub)}
-@media (max-width:1000px){.wrap{grid-template-columns:minmax(0,1fr);height:auto}nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}}
+@media (max-width:1000px){body{height:auto;display:block}.wrap,body.pair .wrap,body.pair.insp .wrap{grid-template-columns:minmax(0,1fr);height:auto}nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
+  main,main.two{display:block}.pane{height:auto}main.two .pane+.pane{border-left:0;border-top:2px solid var(--line)}}
 </style>
 </head>
 <body class="show map">
@@ -121,6 +133,7 @@ table.ev td[data-to]{cursor:pointer}table.ev td[data-to]:hover{outline:2px solid
   <input id="q" type="search" placeholder="식별자나 단어 검색" aria-label="검색">
   <button id="open" title="HWPX 파일을 고르거나 화면에 끌어다 놓으세요">HWPX 열기</button>
   <button id="pick" hidden title="서버의 문서 폴더에서 문서를 골라 검토합니다">문서 고르기</button>
+  <button id="ins" hidden aria-pressed="false" title="쌍 보기에서 오른쪽 '선택한 요소' 패널을 펼치거나 접습니다">선택한 요소</button>
   <input id="file" type="file" accept=".hwpx" multiple hidden>
   <span class="stats" id="stats"></span>
 </header>
@@ -161,7 +174,12 @@ const $=s=>document.querySelector(s);
 const esc=s=>String(s==null?'':s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const IDRE=/[A-Z][A-Z0-9]*(?:-[A-Z0-9]+){2,}(?:~\d+)?/g;
 let cur=null,index=[],query='';
-function labs(loc){return ((cur.map||{}).labels||{})[loc]||[]}
+// 가운데 문서 칸들. 문서 하나 보기면 1칸, 쌍 보기면 [기본설계서(상위), 상세설계서(하위)] 2칸.
+// cur = 왼쪽 문서 지도·목차가 보는 문서(focusP 칸의 문서). 칸 안 자리의 요소 id 는 'b{칸}-{자리}' — 두 문서의 자리 이름이 겹쳐서
+let PANES=[],focusP=0,VIEWS=[],GROUPS=[];
+let rp=0,rdoc=null;                         // 그리는 중인 칸·문서
+const E=(p,loc)=>document.getElementById(`b${p}-${loc}`);
+function labs(loc){const d=rdoc||cur;return ((d&&d.map&&d.map.labels)||{})[loc]||[]}
 function rich(t){
   let h=esc(t).replace(IDRE,m=>`<span class="id" data-id="${m}">${m}</span>`);
   if(query){const q=esc(query).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');h=h.replace(new RegExp(`(${q})(?![^<]*>)`,'g'),'<mark>$1</mark>')}
@@ -192,13 +210,13 @@ function renderBlocks(bs,sect){
   for(const b of bs){
     const item=labs(b.loc).some(l=>l.cat==='item')?' m-item':'';
     if(b.type==='heading'){sect=b.number+' '+b.text;
-      index.push({loc:b.loc,text:b.text,where:'제목',sect});
-      h+=`<div class="blk${item}" data-loc="${b.loc}" id="b-${b.loc}"><span class="tag heading">heading L${b.level}</span><span class="hd l${b.level}"><span class="n">${b.number}</span>${rich(b.text)}</span>${badges(b.loc)}</div>`}
+      index.push({loc:b.loc,text:b.text,where:'제목',sect,p:rp});
+      h+=`<div class="blk${item}" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag heading">heading L${b.level}</span><span class="hd l${b.level}"><span class="n">${b.number}</span>${rich(b.text)}</span>${badges(b.loc)}</div>`}
     else if(b.type==='paragraph'){
-      index.push({loc:b.loc,text:b.text,where:'본문',sect});
-      h+=`<div class="blk" data-loc="${b.loc}" id="b-${b.loc}"><span class="tag paragraph">paragraph</span><span class="para">${rich(b.text)}</span>${badges(b.loc)}</div>`}
+      index.push({loc:b.loc,text:b.text,where:'본문',sect,p:rp});
+      h+=`<div class="blk" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag paragraph">paragraph</span><span class="para">${rich(b.text)}</span>${badges(b.loc)}</div>`}
     else if(b.type==='image'){
-      h+=`<div class="blk" data-loc="${b.loc}" id="b-${b.loc}"><span class="tag image">image</span><span class="img">그림: ${esc(b.ref||'?')}</span></div>`}
+      h+=`<div class="blk" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag image">image</span><span class="img">그림: ${esc(b.ref||'?')}</span></div>`}
     else if(b.type==='table'){
       const labsT=b.cells.filter(isLab);
       const kind=!labsT.length?'일반표':(labsT.every(c=>c.r===0)?'목록표':'키-값표');
@@ -207,10 +225,10 @@ function renderBlocks(bs,sect){
         rows+='<tr>';
         b.cells.forEach((c,k)=>{if(c.r!==r)return;
           const loc=`${b.loc}/r${c.r}c${c.c}`;
-          index.push({loc,text:c.text,where:'표 칸',sect,label:labelOf(b,c)});
-          rows+=`<td class="${isLab(c)?'lab':''}${cellClass(loc)}" data-loc="${loc}" data-cell="${k}" id="b-${loc}" rowspan="${c.rs}" colspan="${c.cs}"><span class="rc">${c.r},${c.c}</span>${rich(c.text)}${c.children.length?renderBlocks(c.children,sect):''}</td>`});
+          index.push({loc,text:c.text,where:'표 칸',sect,label:labelOf(b,c),p:rp});
+          rows+=`<td class="${isLab(c)?'lab':''}${cellClass(loc)}" data-loc="${loc}" data-cell="${k}" id="b${rp}-${loc}" rowspan="${c.rs}" colspan="${c.cs}"><span class="rc">${c.r},${c.c}</span>${rich(c.text)}${c.children.length?renderBlocks(c.children,sect):''}</td>`});
         rows+='</tr>'}
-      h+=`<div class="blk${item}" data-loc="${b.loc}" id="b-${b.loc}"><span class="tag table">table ${b.rows}×${b.cols} · ${kind}</span>${badges(b.loc)}<table class="t">${rows}</table></div>`}
+      h+=`<div class="blk${item}" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag table">table ${b.rows}×${b.cols} · ${kind}</span>${badges(b.loc)}<table class="t">${rows}</table></div>`}
   }
   return h;
 }
@@ -227,83 +245,115 @@ function kv(o){return '<div class="kv">'+Object.entries(o).map(([k,v])=>`<div>${
 function mapLines(loc){
   return labs(loc).map(l=>`<div class="ml ${esc(l.cat)}">${esc(l.text)}</div>`).join('');
 }
-function inspect(loc){
+function inspect(loc,p=focusP){
+  if(!PANES[p])return;
+  setFocus(p);
   const r=find(loc,cur.blocks);if(!r)return;
   document.querySelectorAll('.sel').forEach(e=>e.classList.remove('sel'));
-  const el=document.getElementById('b-'+loc);if(el)el.classList.add('sel');
+  const el=E(p,loc);if(el)el.classList.add('sel');
   const {b,c}=r;let o;
   if(c){o={'종류':isLab(c)?'표 칸 (라벨)':'표 칸 (값)','위치':loc,'행, 열':`${c.r}, ${c.c}`,'병합':`세로 ${c.rs} × 가로 ${c.cs}`,'배경색':c.bg||'없음','굵게':c.bold?'예':'아니오','이 칸의 라벨':isLab(c)?'(이 칸이 라벨)':(labelOf(b,c)||'(없음)'),'내용':c.text||'(빈 칸)'}}
   else if(b.type==='heading'){o={'종류':'제목','위치':b.loc,'수준':b.level,'계산된 번호':b.number,'한글 스타일':b.style,'글자 크기':b.size+'pt','내용':b.text}}
   else if(b.type==='paragraph'){o={'종류':'본문 문단','위치':b.loc,'한글 스타일':b.style,'굵게':b.bold?'예':'아니오','글자 크기':b.size+'pt','내용':b.text}}
   else if(b.type==='table'){o={'종류':'표','위치':b.loc,'크기':`${b.rows}행 × ${b.cols}열`,'칸 수':b.cells.length,'병합된 칸':b.cells.filter(x=>x.rs>1||x.cs>1).length,'라벨 칸':b.cells.filter(isLab).length}}
   else{o={'종류':'그림','위치':b.loc,'파일 참조':b.ref}}
+  if(PANES.length>1)o=Object.assign({'문서':cur.name},o);
   let m=mapLines(loc);
   if(c){const tl=mapLines(b.loc);   // 칸이면 '이 칸' 과 '이 칸이 든 표' 를 나눠 보인다 — 칸 자신의 이름표가 없으면 없다고 먼저 말한다
     if(tl)m=`<h3 class="sub">이 칸</h3>`+(m||'<p class="empty">이 칸: 이름표 없음 — 문서 지도가 이 칸에는 뜻을 붙이지 않았어요.</p>')+`<h3 class="sub">이 칸이 든 표</h3>`+tl}
   $('#insp').innerHTML='<h3 class="sub" style="margin-top:0">파서가 읽은 것</h3>'+kv(o)+'<h3 class="sub">문서 지도가 붙인 이름표</h3>'+(m||'<p class="empty">이름표 없음 — 문서 지도가 이 요소에는 뜻을 붙이지 않았어요.</p>');
 }
+const paneName=p=>PANES.length>1?(p===0?'[기본] ':'[상세] '):'';
 function search(q){
   if(!cur)return;
   query=q.trim();$('#q').value=query;draw(false);
   if(!query){$('#res').innerHTML='<p class="empty">식별자를 누르거나 검색하면 등장 위치가 나와요.</p>';$('#rh').textContent='검색 결과';return}
   const hits=index.filter(x=>x.text.includes(query));
   $('#rh').textContent=`검색 결과 ${hits.length}곳`;
-  $('#res').innerHTML=hits.slice(0,200).map(x=>`<div class="res" data-go="${x.loc}"><div>${esc(x.sect.slice(0,40))}</div><div class="w">${x.where}${x.label?` · 라벨 “${esc(x.label.replace(/\s+/g,' ').slice(0,18))}”`:''} · ${x.loc}</div></div>`).join('')||'<p class="empty">찾지 못했어요.</p>';
+  $('#res').innerHTML=hits.slice(0,200).map(x=>`<div class="res" data-go="${x.loc}" data-p="${x.p}"><div>${paneName(x.p)}${esc(x.sect.slice(0,40))}</div><div class="w">${x.where}${x.label?` · 라벨 “${esc(x.label.replace(/\s+/g,' ').slice(0,18))}”`:''} · ${x.loc}</div></div>`).join('')||'<p class="empty">찾지 못했어요.</p>';
 }
-function go(loc){const el=document.getElementById('b-'+loc);if(el){el.scrollIntoView({block:'center'});inspect(loc)}}
+function go(loc,p=focusP){const el=E(p,loc);if(el){el.scrollIntoView({block:'center'});inspect(loc,p)}}
+// 문서 칸 머리 — 쌍 보기에서만. 누르면 왼쪽 문서 지도·목차가 그 문서를 본다
+function paneHead(x,p){
+  const m=x.d.map||{},f=m.file||{};
+  return `<div class="ph" data-ph="${p}"><b>${p===0?'기본설계서 (상위)':'상세설계서 (하위)'}</b><span>${esc(f.docno||x.d.name)} ${esc(f.title||'')}</span>`
+    +`<span class="w">${p===focusP?'· 왼쪽 문서 지도·목차가 보는 문서':'· 누르면 왼쪽 문서 지도·목차가 이 문서로'}</span></div>`;
+}
 function draw(top=true){
-  if(!cur)return;
+  if(!PANES.length)return;
   index=[];
-  $('#main').innerHTML=renderBlocks(cur.blocks,'(앞부분)');
-  if(top)$('#main').scrollTop=0;
+  const keep=PANES.map((_,p)=>{const e=$('#pb'+p);return e?e.scrollTop:0});
+  const two=PANES.length>1;let h='';
+  PANES.forEach((x,p)=>{rp=p;rdoc=x.d;h+=`<div class="pane${two&&p===focusP?' focus':''}" id="pb${p}" data-p="${p}">${two?paneHead(x,p):''}${renderBlocks(x.d.blocks,'(앞부분)')}</div>`});
+  rp=0;rdoc=null;
+  $('#main').className=two?'two':'';$('#main').innerHTML=h;
+  PANES.forEach((_,p)=>{$('#pb'+p).scrollTop=top?0:keep[p]});
   applyHits();
+}
+// 왼쪽 문서 지도·목차·숫자가 볼 칸을 바꾼다
+function setFocus(p){
+  if(p===focusP&&cur===PANES[p].d)return;
+  focusP=p;cur=PANES[p].d;
+  document.querySelectorAll('.pane').forEach(e=>{const q=+e.dataset.p;e.classList.toggle('focus',PANES.length>1&&q===focusP);
+    const ph=e.querySelector('.ph');if(ph)ph.outerHTML=paneHead(PANES[q],q)});
+  drawSide();
 }
 // ---------------------------------------------------------------- 검토 결과
 const VD={'적합':'ok','부적합':'bad','미수행':'na','확인 필요':'warn','오류':'bad'};
-let curF=null,evCi=null,evOnly=false;   // curF = [체크 차례, 지적 차례]
+// 검토 결과 묶음 — 문서 하나 보기면 그 문서 것 하나, 쌍 보기면 기본설계서 것 · 상세설계서 것 (나중에 추적성 묶음).
+// 묶음: {title, p(지적 자리가 있는 칸), checks}. 자리에 doc(파일 이름)이 적혀 있으면 그 문서의 칸으로 간다(쌍 체크)
+let curF=null,evG=null,evCi=null,evOnly=false;   // curF = [묶음, 체크, 지적]
+function paneOf(g,pl){
+  if(pl.doc){const p=PANES.findIndex(x=>x.d.map&&x.d.map.file.name===pl.doc);return p}
+  return g.p;
+}
 function drawChecks(){
-  const el=$('#chk'),cs=cur&&cur.checks;
-  if(!cs){el.innerHTML=`<p class="empty">${SERVER?"검토 결과는 위쪽 '문서 고르기'로 연 문서에 나와요. 끌어다 놓은 문서는 문서 지도만 보여요.":"검토 결과는 서버 뷰어에서 '문서 고르기'로 연 문서에 나와요."}</p>`;return}
-  if(!cs.length){el.innerHTML='<p class="empty">이 문서에 돌릴 체크가 아직 없어요.'+(cur.map&&cur.map.kind==='DS'?' (상세설계서 체크는 아직 만들지 않았어요)':'')+'</p>';return}
-  const cnt={};cs.forEach(r=>{cnt[r.verdict]=(cnt[r.verdict]||0)+1});
-  let h=`<h2 class="sec">검토 결과 — 체크 ${cs.length}개</h2><div class="facts"><span>${Object.entries(cnt).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span></div>`;
-  h+=cs.map((r,ci)=>{
-    const fs=r.findings||[];
-    return `<div class="ck"><div class="ckh"><b>${esc(r.id)}</b>${esc(r.name)}<span class="vd ${VD[r.verdict]||'na'}">${esc(r.verdict)}${fs.length?' '+fs.length:''}</span></div>`
-      +`<div class="w">${esc(r.summary)}</div>`
-      +(r.skipped||[]).map(x=>`<div class="w">⚠ 못 한 부분: ${esc(x)}</div>`).join('')
-      +(r.notes||[]).map(x=>`<div class="w">참고: ${esc(x)}</div>`).join('')
-      +fs.map((f,fi)=>`<div class="fd${curF&&curF[0]===ci&&curF[1]===fi?' on':''}" data-f="${ci}:${fi}"><b>${esc(f.title)}</b>${f.view&&f.view!==r.view?` <span class="vw">[${esc(f.view)}]</span>`:''}<div>${esc(f.message)}</div></div>`).join('')
-      +(r.evidence?`<a class="evb" data-ev="${ci}">근거 ${r.evidence.rows.length}줄 보기</a>`:'')
-      +'</div>'}).join('');
+  const el=$('#chk'),all=GROUPS.flatMap(g=>g.checks||[]);
+  if(!GROUPS.some(g=>g.checks)){el.innerHTML=`<p class="empty">${SERVER?"검토 결과는 위쪽 '문서 고르기'로 연 문서에 나와요. 끌어다 놓은 문서는 문서 지도만 보여요.":"검토 결과는 서버 뷰어에서 '문서 고르기'로 연 문서에 나와요."}</p>`;return}
+  if(!all.length){el.innerHTML='<p class="empty">이 문서에 돌릴 체크가 없어요.</p>';return}
+  const cnt={};all.forEach(r=>{cnt[r.verdict]=(cnt[r.verdict]||0)+1});
+  let h=`<h2 class="sec">검토 결과 — 체크 ${all.length}개</h2><div class="facts"><span>${Object.entries(cnt).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span></div>`;
+  GROUPS.forEach((g,gi)=>{
+    if(g.title)h+=`<div class="ckg">${esc(g.title)}</div>`;
+    h+=(g.checks||[]).map((r,ci)=>{
+      const fs=r.findings||[];
+      return `<div class="ck"><div class="ckh"><b>${esc(r.id)}</b>${esc(r.name)}<span class="vd ${VD[r.verdict]||'na'}">${esc(r.verdict)}${fs.length?' '+fs.length:''}</span></div>`
+        +`<div class="w">${esc(r.summary)}</div>`
+        +(r.skipped||[]).map(x=>`<div class="w">⚠ 못 한 부분: ${esc(x)}</div>`).join('')
+        +(r.notes||[]).map(x=>`<div class="w">참고: ${esc(x)}</div>`).join('')
+        +fs.map((f,fi)=>`<div class="fd${curF&&curF.join(':')===[gi,ci,fi].join(':')?' on':''}" data-f="${gi}:${ci}:${fi}"><b>${esc(f.title)}</b>${f.view&&f.view!==r.view?` <span class="vw">[${esc(f.view)}]</span>`:''}<div>${esc(f.message)}</div></div>`).join('')
+        +(r.evidence?`<a class="evb" data-ev="${gi}:${ci}">근거 ${r.evidence.rows.length}줄 보기</a>`:'')
+        +'</div>'}).join('');
+  });
   el.innerHTML=h;
 }
-// 고른 지적의 자리를 본문에 칠한다 — 빨강 = 다른 쪽, 초록 점선 = 견준 쪽. 첫 빨강 자리를 돌려준다
+// 고른 지적의 자리를 칠한다 — 빨강 = 다른 쪽, 초록 점선 = 견준 쪽. 칸마다 먼저 보일 자리(빨강 먼저)를 돌려준다
 function applyHits(){
   document.querySelectorAll('.fhit,.fref').forEach(e=>e.classList.remove('fhit','fref'));
-  if(!curF||!cur||!cur.checks)return null;
-  const f=cur.checks[curF[0]].findings[curF[1]];let first=null,firstBad=false;
-  f.places.forEach(p=>{if(!p.loc)return;const e=document.getElementById('b-'+p.loc);if(!e)return;
-    e.classList.add(p.bad?'fhit':'fref');if(!first||(p.bad&&!firstBad)){first=e;firstBad=p.bad}});
-  return first;
+  const firsts={};
+  const g=curF&&GROUPS[curF[0]];if(!g)return firsts;
+  const f=g.checks[curF[1]].findings[curF[2]];
+  f.places.forEach(pl=>{if(!pl.loc)return;const p=paneOf(g,pl);const e=p>=0&&E(p,pl.loc);if(!e)return;
+    e.classList.add(pl.bad?'fhit':'fref');const c=firsts[p];if(!c||(pl.bad&&!c.bad))firsts[p]={e,bad:pl.bad}});
+  return firsts;
 }
-function flash(loc){const e=document.getElementById('b-'+loc);if(!e)return;e.scrollIntoView({block:'center'});e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}
-function showFinding(ci,fi){
-  curF=[ci,fi];const r=cur.checks[ci],f=r.findings[fi];
-  document.querySelectorAll('.fd').forEach(e=>e.classList.toggle('on',e.dataset.f===ci+':'+fi));
-  const e=applyHits();if(e)e.scrollIntoView({block:'center'});
+function flash(loc,p=focusP){const e=E(p,loc);if(!e)return;e.scrollIntoView({block:'center'});e.classList.remove('flash');void e.offsetWidth;e.classList.add('flash')}
+function showFinding(gi,ci,fi){
+  curF=[gi,ci,fi];const g=GROUPS[gi],r=g.checks[ci],f=r.findings[fi];
+  document.querySelectorAll('.fd').forEach(e=>e.classList.toggle('on',e.dataset.f===curF.join(':')));
+  Object.values(applyHits()).forEach(x=>x.e.scrollIntoView({block:'center'}));   // 쌍 보기면 두 칸이 각자 제 자리로
   $('#insp').innerHTML=`<h3 class="sub" style="margin-top:0">${esc(r.id)} ${esc(r.name)} — 지적</h3>`
     +kv({'위치':f.title,'현상':f.message,'관점':f.view||r.view})
     +'<h3 class="sub">자리 — 누르면 그 자리로 (본문 빨강 = 다른 쪽, 초록 점선 = 견준 쪽)</h3>'
-    +f.places.map(p=>`<div class="res"${p.loc?` data-to="${esc(p.loc)}"`:''}><div>${p.bad?'<span class="st no">다름</span> ':''}<b>${esc(p.where)}</b> ${esc(p.text)}</div><div class="w">${p.loc?esc(p.loc):'문서에 없음'}</div></div>`).join('');
+    +f.places.map(pl=>{const p=paneOf(g,pl);return `<div class="res"${pl.loc&&p>=0?` data-to="${esc(pl.loc)}" data-p="${p}"`:''}><div>${pl.bad?'<span class="st no">다름</span> ':''}${p>=0?paneName(p):''}<b>${esc(pl.where)}</b> ${esc(pl.text)}</div><div class="w">${pl.loc?esc(pl.loc):'문서에 없음'}</div></div>`}).join('');
 }
 function drawEvidence(){
-  const r=cur.checks[evCi],ev=r.evidence,nb=ev.rows.filter(x=>x.bad.length).length;
+  const g=GROUPS[evG],r=g.checks[evCi],ev=r.evidence,nb=ev.rows.filter(x=>x.bad.length).length;
   const rows=ev.rows.filter(x=>!evOnly||x.bad.length);
   $('#evm').innerHTML=`<h3>${esc(r.id)} ${esc(r.name)} — 근거</h3><div class="w">${esc(ev.how)}</div>`
     +`<div class="bar"><label><input type="checkbox" id="evonly"${evOnly?' checked':''}> 다른 줄만 보기 (${nb} / ${ev.rows.length}줄)</label><span class="w">칸을 누르면 그 자리로 가요</span><button id="evx" style="margin-left:auto">닫기</button></div>`
     +`<table class="ev"><tr><th>ID</th>${ev.cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>견줌</th></tr>`
-    +rows.map(x=>`<tr><td>${esc(x.key)}</td>${ev.cols.map(c=>{const loc=x.locs[c];return `<td class="${x.bad.indexOf(c)>=0?'bad':''}"${loc?` data-to="${esc(loc)}"`:''}>${esc(x.values[c]==null?'':x.values[c])}</td>`}).join('')}<td>${esc(x.verdict)}</td></tr>`).join('')
+    +rows.map(x=>`<tr><td>${esc(x.key)}</td>${ev.cols.map(c=>{const loc=x.locs[c];return `<td class="${x.bad.indexOf(c)>=0?'bad':''}"${loc?` data-to="${esc(loc)}" data-p="${g.p}"`:''}>${esc(x.values[c]==null?'':x.values[c])}</td>`}).join('')}<td>${esc(x.verdict)}</td></tr>`).join('')
     +'</table>';
   $('#evid').hidden=false;
 }
@@ -329,7 +379,7 @@ async function runReview(paths){
     const r=await fetch('api/review?'+paths.map(p=>'f='+encodeURIComponent(p)).join('&'));const d=await r.json();
     if(!r.ok)throw new Error(d.error||r.status);
     DOCS.length=0;d.docs.forEach(x=>DOCS.push(x));curF=null;
-    refreshDocs(0);if(DOCS.length)showTab('chk');
+    refreshDocs();if(DOCS.length)showTab('chk');
     if(d.errors.length)note('열지 못한 문서\n'+d.errors.join('\n'),true);else note(`${d.docs.length}개 문서를 검토했어요.`);
   }catch(e){note('검토하지 못했어요: '+(e.message||e),true)}
 }
@@ -397,27 +447,53 @@ function drawMap(){
     return `<div class="mrow" data-go="${esc(t.loc)}"><b>${t.section?esc(t.section)+' '+esc(t.section_name):'첫 장절 앞'}</b> <span class="w">${t.rows}×${t.cols}</span><div class="w">${hd}</div></div>`}).join('')||'<p class="empty">없음 — 모든 표에 역할을 붙였어요.</p>';
   $('#mapv').innerHTML=h;
 }
-function load(i){
-  cur=DOCS[i];curF=null;query='';$('#q').value='';draw();drawChecks();
+// 왼쪽 목차·문서 지도·위쪽 숫자 — cur(왼쪽이 보는 문서) 기준
+function drawSide(){
   const hs=cur.blocks.filter(b=>b.type==='heading');
   const sl={};((cur.map||{}).sections||[]).forEach(x=>{sl[x.loc]=x});
   const tag=b=>{const x=sl[b.loc]||{};return (x.group?` <span class="st ok">${esc(x.group)}</span>`:'')+(x.appendix&&!(sl[b.loc]&&((cur.map.sections.find(y=>y.number===x.parent)||{}).appendix))?' <span class="st">부록</span>':'')};
-  $('#toc').innerHTML='<h2 class="sec">본문 장절 (개요 단계로 읽은 제목)</h2>'+hs.map(b=>`<a href="#" data-go="${b.loc}" style="padding-left:${6+(b.level-1)*12}px" title="${esc(b.text)}"><span class="n">${b.number}</span>${esc(b.text)}${tag(b)}</a>`).join('');
+  const who=PANES.length>1?`<div class="facts"><span>${focusP===0?'기본설계서 (상위)':'상세설계서 (하위)'} ${esc(cur.name)} — 가운데 칸 머리를 누르면 바뀌어요</span></div>`:'';
+  $('#toc').innerHTML=who+'<h2 class="sec">본문 장절 (개요 단계로 읽은 제목)</h2>'+hs.map(b=>`<a href="#" data-go="${b.loc}" style="padding-left:${6+(b.level-1)*12}px" title="${esc(b.text)}"><span class="n">${b.number}</span>${esc(b.text)}${tag(b)}</a>`).join('');
   drawMap();
+  if(who)$('#mapv').insertAdjacentHTML('afterbegin',who);
   const n={heading:0,paragraph:0,table:0,image:0};
   (function w(bs){for(const b of bs){n[b.type]++;if(b.type==='table')b.cells.forEach(c=>w(c.children))}})(cur.blocks);
   const lc=Object.keys((cur.map||{}).labels||{}).length;
-  $('#stats').textContent=`제목 ${n.heading} · 표 ${n.table} · 그림 ${n.image} · 본문 ${n.paragraph} · 이름표 붙은 자리 ${lc}`;
+  $('#stats').textContent=`${PANES.length>1?(focusP===0?'[기본] ':'[상세] '):''}제목 ${n.heading} · 표 ${n.table} · 그림 ${n.image} · 본문 ${n.paragraph} · 이름표 붙은 자리 ${lc}`;
+}
+// 고를 수 있는 보기 — 쌍 보기(상세설계서와 그 짝 기본설계서를 나란히)를 먼저, 그다음 문서 하나씩
+function views(){
+  const out=[],no=d=>(d.map&&d.map.file&&d.map.file.docno)||d.name;
+  DOCS.forEach((d,i)=>{const m=d.map;if(!m||m.kind!=='DS'||!m.pair)return;
+    const a=DOCS.findIndex(x=>x.map&&x.map.kind==='AN'&&x.map.file.name===m.pair.name);
+    if(a>=0)out.push({key:`p${a}-${i}`,docs:[a,i],label:`${no(DOCS[a])} ↔ ${no(d)}`})});
+  DOCS.forEach((d,i)=>out.push({key:`d${i}`,docs:[i],label:`${d.name} — ${kindName(d.map)}`}));
+  return out;
+}
+function load(key){
+  const v=VIEWS.find(x=>x.key===key)||VIEWS[0];
+  PANES=v.docs.map(i=>({d:DOCS[i],i}));
+  const two=PANES.length>1;
+  document.body.classList.toggle('pair',two);$('#ins').hidden=!two;
+  focusP=two?1:0;cur=PANES[focusP].d;                 // 쌍 보기에서 왼쪽 문서 지도·목차는 상세설계서부터
+  GROUPS=two?PANES.map((x,p)=>({title:`${x.d.map&&x.d.map.kind==='AN'?'기본설계서 내':'상세설계서 내'} — ${(x.d.map&&x.d.map.file.docno)||x.d.name}`,p,checks:x.d.checks}))
+            :[{title:'',p:0,checks:cur.checks}];
+  curF=null;query='';$('#q').value='';draw();drawChecks();drawSide();
   $('#insp').innerHTML='<p class="empty">본문의 블록이나 표의 칸을 누르면 파서가 읽은 정보와 문서 지도가 붙인 이름표가 여기에 나와요.</p>';
-  search('');
+  $('#res').innerHTML='<p class="empty">식별자를 누르거나 검색하면 등장 위치가 나와요.</p>';$('#rh').textContent='검색 결과';
 }
 function refreshDocs(sel){
-  $('#doc').innerHTML=DOCS.map((d,i)=>`<option value="${i}">${esc(d.name)} — ${kindName(d.map)}</option>`).join('');
+  VIEWS=views();
+  const o=v=>`<option value="${v.key}">${esc(v.label)}</option>`;
+  const pv=VIEWS.filter(v=>v.docs.length>1),dv=VIEWS.filter(v=>v.docs.length===1);
+  $('#doc').innerHTML=pv.length?`<optgroup label="쌍 보기 — 기본·상세설계서를 나란히">${pv.map(o).join('')}</optgroup><optgroup label="문서 하나씩">${dv.map(o).join('')}</optgroup>`:dv.map(o).join('');
   $('#doc').hidden=!DOCS.length;
-  if(!DOCS.length){welcome();return}
-  $('#doc').value=String(sel);load(sel);
+  if(!DOCS.length){PANES=[];GROUPS=[];cur=null;document.body.classList.remove('pair');$('#ins').hidden=true;welcome();return}
+  const key=VIEWS.some(v=>v.key===sel)?sel:VIEWS[0].key;
+  $('#doc').value=key;load(key);
 }
 function welcome(){
+  $('#main').className='';
   if(SERVER){
     $('#main').innerHTML='<div class="welcome"><b>위쪽 \'문서 고르기\'로 문서를 골라 검토하세요</b>서버의 문서 폴더에 있는 기본설계서·상세설계서를 골라 문서 지도와 검토 결과를 봅니다.<br>HWPX 를 이 화면에 끌어다 놓으면 브라우저 안에서 문서 지도만 봅니다(서버로 보내지 않음).</div>';
     $('#mapv').innerHTML='<p class="empty">문서를 열면 문서 지도가 여기에 나와요.</p>';$('#chk').innerHTML='';
@@ -444,11 +520,12 @@ async function addFiles(list){
       DOCS.push({name,blocks:doc.blocks,map});added++;last=DOCS.length-1;
     }catch(e){errs.push(`${f.name}: ${e.message||e}`)}
   }
-  if(added){QMO.linkPairs(DOCS.map(d=>d.map));refreshDocs(last)}
+  if(added){QMO.linkPairs(DOCS.map(d=>d.map));const pv=views().find(v=>v.docs.length>1&&v.docs.includes(last));refreshDocs(pv?pv.key:`d${last}`)}
   if(errs.length)note('열지 못한 파일\n'+errs.join('\n'),true);
   else note(`${added}개 파일을 열었어요.`);
 }
-$('#doc').onchange=e=>load(+e.target.value);
+$('#doc').onchange=e=>load(e.target.value);
+$('#ins').onclick=e=>{const on=document.body.classList.toggle('insp');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 $('#open').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
 let dragDepth=0;
@@ -468,16 +545,18 @@ document.addEventListener('click',e=>{
   if(e.target.id==='picker'||e.target.id==='pkx'){$('#picker').hidden=true;return}
   if(e.target.id==='pkgo'){runReview(Array.from(document.querySelectorAll('#pkm input:checked')).map(x=>x.value));return}
   const to=e.target.closest('[data-to]');
-  if(to){e.preventDefault();if(to.closest('#evid')){$('#evid').hidden=true;go(to.dataset.to);flash(to.dataset.to)}else flash(to.dataset.to);return}
-  const fd=e.target.closest('.fd');if(fd){const [ci,fi]=fd.dataset.f.split(':').map(Number);showFinding(ci,fi);return}
-  const ev=e.target.closest('[data-ev]');if(ev){e.preventDefault();evCi=+ev.dataset.ev;evOnly=false;drawEvidence();return}
+  const pOf=x=>x.dataset.p!=null?+x.dataset.p:focusP;
+  if(to){e.preventDefault();const p=pOf(to);if(to.closest('#evid')){$('#evid').hidden=true;go(to.dataset.to,p);flash(to.dataset.to,p)}else flash(to.dataset.to,p);return}
+  const fd=e.target.closest('.fd');if(fd){const [gi,ci,fi]=fd.dataset.f.split(':').map(Number);showFinding(gi,ci,fi);return}
+  const ev=e.target.closest('[data-ev]');if(ev){e.preventDefault();[evG,evCi]=ev.dataset.ev.split(':').map(Number);evOnly=false;drawEvidence();return}
+  const ph=e.target.closest('[data-ph]');if(ph){setFocus(+ph.dataset.ph);return}
   const id=e.target.closest('.id');if(id){search(id.dataset.id);return}
-  const dd=e.target.closest('[data-doc]');if(dd){e.preventDefault();const i=+dd.dataset.doc;if(i>=0){$('#doc').value=String(i);load(i)}return}
-  const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go);return}
-  const el=e.target.closest('td[data-loc],.blk[data-loc]');if(el)inspect(el.dataset.loc);
+  const dd=e.target.closest('[data-doc]');if(dd){e.preventDefault();const i=+dd.dataset.doc;if(i>=0){$('#doc').value='d'+i;load('d'+i)}return}
+  const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go,pOf(g));return}
+  const el=e.target.closest('td[data-loc],.blk[data-loc]');if(el){const pn=el.closest('.pane');inspect(el.dataset.loc,pn?+pn.dataset.p:focusP)}
 });
 if(SERVER){$('#pick').hidden=false;$('h1').textContent='문서 검토 뷰어'}
-refreshDocs(0);
+refreshDocs();
 if(SERVER&&!DOCS.length)openPicker();
 </script>
 </body>
