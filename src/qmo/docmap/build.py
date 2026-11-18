@@ -307,9 +307,10 @@ class MapBuilder:
         for key, c in cols.items():
             x = cell_at(t, 0, c)
             self.label(cell_loc(t, x), f"{name}의 '{CFG['column_names'].get(key, key)}' 칸 머리글", "head")
-        self.m["lists"][role] = self.read_rows(role, t, cols, name)
+        self.m["lists"][role] = self.read_rows(role, t, cols, name, CFG["tables"][role].get("cite", []))
 
-    def read_rows(self, role, t, cols, name):
+    def read_rows(self, role, t, cols, name, cite=()):
+        """역할 표의 행들. cite 에 든 칸(위 문서를 가리키는 칸)은 'cite' 이름표, 나머지는 'list' 이름표"""
         rows = []
         cn = CFG["column_names"]
         for r in range(1, t["rows"]):
@@ -341,7 +342,7 @@ class MapBuilder:
                 elif key in ("date", "version"):
                     meaning = " → " + (row[key + "_norm"] or "(읽지 못함)")
                 self.label(cell_loc(t, x), f"{name} {r + 1}행 · {cn.get(key, key)}{meaning}",
-                           "cite" if key == "rq" else "list")
+                           "cite" if key in cite else "list")
             rows.append(row)
         return rows
 
@@ -528,7 +529,7 @@ class MapBuilder:
                 self.label(t["loc"], "'관련 요구사항' 칸이 있는 그 밖의 표 — 이 칸의 요구사항도 인용으로 읽는다",
                            "role")
                 self.label(cell_loc(t, col), "인용으로 읽는 '관련 요구사항' 칸", "head")
-                rows = self.read_rows("other", t, {"rq": col["c"]}, name)
+                rows = self.read_rows("other", t, {"rq": col["c"]}, name, ["rq"])
                 self.m["other_tables"].append(OrderedDict(loc=t["loc"], section=sec["number"] if sec else "",
                                                           name=name, cite_col=col["c"], rows=rows))
             else:

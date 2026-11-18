@@ -63,7 +63,7 @@ body.map td.m-cell{box-shadow:inset 3px 0 0 var(--m)}
 body.map td.m-source{box-shadow:inset 3px 0 0 var(--ms);background:var(--msbg)}
 body.map .blk.m-item{border-left:3px solid var(--m)}
 .ml{font-size:12.5px;border-left:3px solid var(--m);padding:3px 8px;margin:0 0 6px;background:var(--mbg);border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-all}
-.ml.source{border-color:var(--ms);background:var(--msbg)}.ml.how,.ml.none{border-color:var(--line);background:transparent;color:var(--sub)}.ml.warn{border-color:var(--bad);background:var(--badbg)}
+.ml.source,.ml.cite{border-color:var(--ms);background:var(--msbg)}.ml.how,.ml.none{border-color:var(--line);background:transparent;color:var(--sub)}.ml.warn{border-color:var(--bad);background:var(--badbg)}
 .mrow{font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:5px;cursor:pointer}
 .mrow:hover{border-color:var(--acc)}.mrow .w{color:var(--sub);font-size:12px}
 .mrow.bad{border-color:var(--bad);cursor:default}.mrow.bad b{color:var(--bad)}.mrow.opt{border-style:dashed}
@@ -106,7 +106,7 @@ body.map .blk.m-item{border-left:3px solid var(--m)}
     <h2 class="sec" id="rh" style="margin-top:18px">검색 결과</h2><div id="res"><p class="empty">식별자를 누르거나 검색하면 등장 위치가 나와요.</p></div>
     <div class="legend">
       <span class="tag heading">heading</span>제목 <span class="tag paragraph">paragraph</span>본문 <span class="tag table">table</span>표 <span class="tag image">image</span>그림<br>
-      <span class="mb">보라</span> 문서 지도가 붙인 이름표 · <span class="mb src">주황</span> 출처 칸<br>
+      <span class="mb">보라</span> 문서 지도가 붙인 이름표 · <span class="mb src">주황</span> 위 문서를 가리키는 칸(출처·관련 요구사항)<br>
       칸 아래 보라 줄 = 역할 표의 머리글 · 칸 왼쪽 보라 줄 = 뜻을 붙인 칸<br>
       회색 칸 = 배경색이나 굵은 글씨로 판단한 라벨 칸 · 칸 오른쪽 위 숫자 = 행,열
     </div>
@@ -132,12 +132,12 @@ function rich(t){
 }
 function badges(loc){
   return labs(loc).filter(l=>l.cat!=='how').map(l=>{
-    const c=l.cat==='source'?'mb src':l.cat==='none'?'mb none':l.cat==='warn'?'mb warn':'mb';
+    const c=(l.cat==='source'||l.cat==='cite')?'mb src':l.cat==='none'?'mb none':l.cat==='warn'?'mb warn':'mb';
     return `<span class="${c}">${esc(l.text)}</span>`}).join('');
 }
 function cellClass(loc){
   const ls=labs(loc);if(!ls.length)return '';
-  if(ls.some(l=>l.cat==='source'))return ' m-source';
+  if(ls.some(l=>l.cat==='source'||l.cat==='cite'))return ' m-source';
   if(ls.some(l=>l.cat==='head'))return ' m-head';
   return ' m-cell';
 }

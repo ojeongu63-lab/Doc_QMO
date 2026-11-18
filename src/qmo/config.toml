@@ -9,6 +9,9 @@
 #      또는 머리글에 header_words 가운데 하나가 있다
 #      section_words 는 띄어 쓴 낱말이 차례대로 들어 있으면 맞는다 — 사이에 다른 말이 있어도 된다.
 #      예: '시퀀스 목록' 은 '시퀀스 목록' 과 '시퀀스 설계 목록' 에 모두 맞는다
+#
+# cite: 위 문서를 가리키는 칸(인용). 뷰어에서 항목 표의 출처 칸과 같이 주황으로 보인다.
+#   기본설계서는 위 문서(연구개발계획서 등)를 가리키는 '출처', 상세설계서는 요구사항을 가리키는 '관련 요구사항'.
 
 [kind]
 # 문서 종류마다 그 문서가 부여하는 식별자의 앞글자
@@ -72,6 +75,7 @@ need = ["rq"]
 cols.rq = ["식별자", "요구사항 ID"]
 cols.rq_name = ["식별자명", "요구사항명"]
 cols.source = ["출처"]
+cite = ["source"]
 
 [tables.ds_components]
 docs = ["DS"]
@@ -82,6 +86,7 @@ need = ["name", "func"]
 cols.name = ["컴포넌트명", "컴포넌트"]
 cols.func = ["함수", "함수명"]
 cols.rq = ["관련 요구사항", "요구사항"]
+cite = ["rq"]
 
 [tables.ds_sequences]
 docs = ["DS"]
@@ -92,6 +97,7 @@ need = ["id"]
 cols.id = ["식별자", "ID"]
 cols.name = ["시퀀스명", "명칭", "이름"]
 cols.rq = ["관련 요구사항"]
+cite = ["rq"]
 
 [tables.ds_interfaces]
 docs = ["DS"]
@@ -102,6 +108,7 @@ need = ["id"]
 cols.id = ["식별자", "ID"]
 cols.name = ["인터페이스명", "명칭", "이름"]
 cols.rq = ["관련 요구사항"]
+cite = ["rq"]
 
 [tables.ds_tables]
 docs = ["DS"]
@@ -113,6 +120,7 @@ cols.id = ["식별자", "ID"]
 cols.name_en = ["테이블명(영문)", "영문"]
 cols.name_ko = ["테이블명(국문)", "국문"]
 cols.rq = ["관련 요구사항"]
+cite = ["rq"]
 
 [tables.ds_appendix]
 docs = ["DS"]
@@ -123,6 +131,7 @@ need = ["ds", "rq"]
 cols.ds = ["상세설계서 식별자", "상세설계 식별자", "설계 식별자", "상세설계 ID", "식별자"]
 cols.rq = ["기본설계서 식별자", "요구사항 식별자", "요구사항 ID"]
 cols.rq_name = ["기본설계서 식별자명", "식별자명", "요구사항명"]
+cite = ["rq"]
 
 [column_names]
 # 화면에 보일 칸 이름

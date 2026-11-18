@@ -251,7 +251,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       return Object.prototype.hasOwnProperty.call(lab, kind || '') ? lab[kind] : lab[Object.keys(lab)[0]];
     }
 
-    function readRows(role, t, cols, name) {
+    // 역할 표의 행들. cite 에 든 칸(위 문서를 가리키는 칸)은 'cite' 이름표, 나머지는 'list' 이름표
+    function readRows(role, t, cols, name, cite) {
       var rows = [];
       for (var r = 1; r < t.rows; r++) {
         if (isGroupRow(t, r)) {
@@ -273,7 +274,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           var meaning = '';
           if (key === 'rq') meaning = row.rq_ids.length ? ' → 요구사항 ' + row.rq_ids.join(', ') : row.rq_tbd ? ' → TBD' : ' → (요구사항 ID 없음)';
           else if (key === 'date' || key === 'version') meaning = ' → ' + (row[key + '_norm'] || '(읽지 못함)');
-          label(cellLoc(t, x), name + ' ' + (r + 1) + '행 · ' + colName(CFG, key) + meaning, key === 'rq' ? 'cite' : 'list');
+          label(cellLoc(t, x), name + ' ' + (r + 1) + '행 · ' + colName(CFG, key) + meaning, cite.indexOf(key) >= 0 ? 'cite' : 'list');
         });
         rows.push(row);
       }
@@ -290,7 +291,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       Object.keys(cols).forEach(function (key) {
         label(cellLoc(t, cellAt(t, 0, cols[key])), name + "의 '" + colName(CFG, key) + "' 칸 머리글", 'head');
       });
-      m.lists[role] = readRows(role, t, cols, name);
+      m.lists[role] = readRows(role, t, cols, name, CFG.tables[role].cite || []);
     }
 
     // 표 역할
@@ -499,7 +500,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var name = secName || '그 밖의 표';
         label(t.loc, "'관련 요구사항' 칸이 있는 그 밖의 표 — 이 칸의 요구사항도 인용으로 읽는다", 'role');
         label(cellLoc(t, col), "인용으로 읽는 '관련 요구사항' 칸", 'head');
-        var rows = readRows('other', t, { rq: col.c }, name);
+        var rows = readRows('other', t, { rq: col.c }, name, ['rq']);
         m.other_tables.push({ loc: t.loc, section: sec ? sec.number : '', name: name, cite_col: col.c, rows: rows });
       } else {
         m.unknown_tables.push({ loc: t.loc, section: sec ? sec.number : '', section_name: sec ? readTitle(sec.text)[0] : '',

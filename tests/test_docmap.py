@@ -270,3 +270,18 @@ def test_other_cite_tables_rows(tmp_path):
     assert m["labels"][o["loc"] + "/r1c1"] == [
         {"text": "화면 목록 2행 · 요구사항 → 요구사항 RQ-FR-RS-BK-001, RQ-FR-RS-BK-002", "cat": "cite"}]
     assert m["labels"][o["loc"] + "/r2c1"][0]["text"].endswith("→ TBD")
+
+
+def test_cite_cells_point_upward(an, ds):
+    """'인용(cite)' 이름표는 위 문서를 가리키는 칸에만 — 기본설계서 추적성 표는 '출처' 칸, 상세설계서 목록은 '관련 요구사항' 칸.
+    기본설계서 추적성 표의 '식별자' 칸은 자기 요구사항 ID 라 보통 목록 칸."""
+    def cats(m, role, key, r=1):
+        t = m["tables"][role]
+        return [x["cat"] for x in m["labels"][f"{t['loc']}/r{r}c{t['cols'][key]}"]]
+    _, a = an
+    _, d = ds
+    assert cats(a, "an_trace", "source") == ["cite"]
+    assert cats(a, "an_trace", "rq") == ["list"]
+    for role in ("ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"):
+        assert cats(d, role, "rq") == ["cite"], role
+    assert cats(d, "ds_appendix", "ds") == ["list"]
