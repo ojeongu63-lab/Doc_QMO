@@ -61,9 +61,11 @@ body.map .mb{display:inline-block}
 body.map td.m-head{box-shadow:inset 0 -3px 0 var(--m)}
 body.map td.m-cell{box-shadow:inset 3px 0 0 var(--m)}
 body.map td.m-source{box-shadow:inset 3px 0 0 var(--ms);background:var(--msbg)}
+body.map td.m-warn{box-shadow:inset 3px 0 0 var(--bad);background:var(--badbg)}
+body.map td.m-skip{box-shadow:inset 3px 0 0 var(--line)}
 body.map .blk.m-item{border-left:3px solid var(--m)}
 .ml{font-size:12.5px;border-left:3px solid var(--m);padding:3px 8px;margin:0 0 6px;background:var(--mbg);border-radius:0 6px 6px 0;white-space:pre-wrap;word-break:break-all}
-.ml.source,.ml.cite{border-color:var(--ms);background:var(--msbg)}.ml.how,.ml.none{border-color:var(--line);background:transparent;color:var(--sub)}.ml.warn{border-color:var(--bad);background:var(--badbg)}
+.ml.source,.ml.cite{border-color:var(--ms);background:var(--msbg)}.ml.how,.ml.none,.ml.skip{border-color:var(--line);background:transparent;color:var(--sub)}.ml.warn{border-color:var(--bad);background:var(--badbg)}
 .mrow{font-size:12.5px;padding:5px 8px;border:1px solid var(--line);border-radius:6px;margin-bottom:5px;cursor:pointer}
 .mrow:hover{border-color:var(--acc)}.mrow .w{color:var(--sub);font-size:12px}
 .mrow.bad{border-color:var(--bad);cursor:default}.mrow.bad b{color:var(--bad)}.mrow.opt{border-style:dashed}
@@ -108,6 +110,7 @@ body.map .blk.m-item{border-left:3px solid var(--m)}
       <span class="tag heading">heading</span>제목 <span class="tag paragraph">paragraph</span>본문 <span class="tag table">table</span>표 <span class="tag image">image</span>그림<br>
       <span class="mb">보라</span> 문서 지도가 붙인 이름표 · <span class="mb src">주황</span> 위 문서를 가리키는 칸(출처·관련 요구사항)<br>
       칸 아래 보라 줄 = 역할 표의 머리글 · 칸 왼쪽 보라 줄 = 뜻을 붙인 칸<br>
+      칸 왼쪽 빨강 = 모르는 칸(확인 필요) · 회색 줄 = 읽지 않는 칸<br>
       회색 칸 = 배경색이나 굵은 글씨로 판단한 라벨 칸 · 칸 오른쪽 위 숫자 = 행,열
     </div>
   </aside>
@@ -132,13 +135,15 @@ function rich(t){
 }
 function badges(loc){
   return labs(loc).filter(l=>l.cat!=='how').map(l=>{
-    const c=(l.cat==='source'||l.cat==='cite')?'mb src':l.cat==='none'?'mb none':l.cat==='warn'?'mb warn':'mb';
+    const c=(l.cat==='source'||l.cat==='cite')?'mb src':(l.cat==='none'||l.cat==='skip')?'mb none':l.cat==='warn'?'mb warn':'mb';
     return `<span class="${c}">${esc(l.text)}</span>`}).join('');
 }
 function cellClass(loc){
   const ls=labs(loc);if(!ls.length)return '';
   if(ls.some(l=>l.cat==='source'||l.cat==='cite'))return ' m-source';
+  if(ls.some(l=>l.cat==='warn'))return ' m-warn';
   if(ls.some(l=>l.cat==='head'))return ' m-head';
+  if(ls.every(l=>l.cat==='skip'||l.cat==='none'))return ' m-skip';   // 읽지 않은 칸·줄 그대로 보관한 칸은 회색 줄
   return ' m-cell';
 }
 function isLab(c){return !!(c.bg||c.bold)}
@@ -258,7 +263,7 @@ function drawMap(){
     +`<div>종류별 장</div><div>${ks.length?ks.map(k=>`<a href="#" data-go="${esc(k.loc)}">${esc(k.code)}</a> ${esc(k.number)} ${esc(k.name)} · ${k.count}개${k.outside.length?` <span class="st no">장 밖 ${k.outside.length}</span>`:''}<div class="w">${esc(k.how)}</div>`).join(''):'<span class="w">-</span>'}</div>`
     +'</div>';
   h+='<h3 class="sub">찾은 표 ('+Object.keys(m.tables).length+')</h3>';
-  h+=Object.values(m.tables).map(t=>`<div class="mrow" data-go="${t.loc}"><b>${esc(t.label)}</b> <span class="w">${t.section?esc(t.section)+'장':'첫 장절 앞'} · ${t.rows}행</span><div class="w">${esc(t.how)}</div></div>`).join('')||'<p class="empty">없음</p>';
+  h+=Object.values(m.tables).map(t=>`<div class="mrow" data-go="${t.loc}"><b>${esc(t.label)}</b> <span class="w">${t.section?esc(t.section)+'장':'첫 장절 앞'} · ${t.rows}행</span>${(t.unknown_cols||[]).length?` <span class="st no" title="설정에 없는 칸 — 읽지 않음. 양식이 바뀌어 읽을 칸을 놓친 것은 아닌지 확인">모르는 칸 ${t.unknown_cols.map(x=>"'"+esc(x.header)+"'").join(', ')}</span>`:''}<div class="w">${esc(t.how)}${(t.skip_cols||[]).length?`<br>읽지 않는 칸(검토에 안 씀): ${t.skip_cols.map(x=>esc(x.header)).join(', ')}`:''}</div></div>`).join('')||'<p class="empty">없음</p>';
   if(m.missing.length){
     h+='<h3 class="sub">못 찾은 표 ('+m.missing.length+')</h3>';
     h+=m.missing.map(x=>`<div class="mrow bad${x.optional?' opt':''}"><b>${esc(x.label)}</b>${x.optional?' <span class="w">(없어도 되는 표)</span>':''}<div class="w">${esc(x.why)}</div></div>`).join('');

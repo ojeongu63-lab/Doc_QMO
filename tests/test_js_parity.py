@@ -57,8 +57,9 @@ def edge_elements():
         ("h", 1, "요구사항 목록"),
         ("t", [[L("요구사항 ID"), L("요구사항명")], ["RQ-FR-RS-BK-009", "합친 칸"], ["RQ-FR-RS-BK-009", "같은 ID 다른 이름"]]),
         ("h", 1, "요구사항 추적성"),
-        ("t", [[L("식별자"), L("식별자명"), L("출처")],
-               ["RQ-FR-RS-BK-009", "합친 칸", {"text": "운영개념기술서 3장", "rs": 2}], ["RQ-FR-RS-BK-010", "꾸밈 없음", None]]),
+        ("t", [[L("식별자"), L("식별자명"), L("출처"), L("비고"), L("검토 담당 부서와 확인 날짜를 적는 메모 칸")],
+               ["RQ-FR-RS-BK-009", "합친 칸", {"text": "운영개념기술서 3장", "rs": 2}, "-", {"text": "1팀", "rs": 2}],
+               ["RQ-FR-RS-BK-010", "꾸밈 없음", None, "", None]]),
         ("h", 1, "요구사항 목록 둘째"),
         ("t", [[L("요구사항 ID"), L("요구사항명")], ["RQ-FR-RS-BK-010", "꾸밈 없음"]]),
     ]
@@ -128,3 +129,5 @@ def test_edge_document_is_really_edgy(files):
     assert any(t["picture_only"] for t in m["unknown_tables"])                      # 그림만 든 표
     assert m["other_tables"][0]["rows"][0]["rq_ids"] == ["RQ-FR-RS-BK-001"]        # 그 밖의 표의 행도 읽는다
     assert any("2~3행 · 출처" in x["text"] for v in m["labels"].values() for x in v)  # 합친 칸 이름표는 한 줄
+    assert m["tables"]["an_trace"]["skip_cols"][0]["header"] == "비고"                 # 안 쓰는 칸
+    assert m["tables"]["an_trace"]["unknown_cols"][0]["header"].endswith("…")        # 모르는 칸(긴 머리글은 줄임)

@@ -308,3 +308,23 @@ def test_merged_cell_labelled_once(tmp_path):
     assert m["labels"][t + "/r1c0"] == [{"text": "컴포넌트 목록 2~4행 · 이름", "cat": "list"}]
     assert m["labels"][t + "/r2c1"] == [{"text": "컴포넌트 목록 3행 · 함수", "cat": "list"}]
     assert m["labels"][t + "/r4c2"][0]["text"] == "컴포넌트 목록 5행 · 요구사항 → 요구사항 RQ-FR-RS-BK-003"
+
+
+def test_unread_columns_skip_or_unknown(tmp_path):
+    """역할 표에서 읽지 않는 칸: 설정의 '안 쓰는 칸'(skip)은 회색, 그 밖의 모르는 칸은 경고(확인 필요)"""
+    from qmo.sample import L
+    m = _doc(tmp_path, "가상_상세설계서.hwpx", [
+        ("h", 1, "컴포넌트 목록"),
+        ("t", [[L("컴포넌트 명"), L("설명"), L("함수 목록"), L("관련 요구사항"), L("담당 부서")],
+               ["Planning", "계획 기능", "checkA()", "RQ-FR-RS-BK-001", "개발1팀"],
+               ["Other", "", "run()", "RQ-FR-RS-BK-003", ""]]),
+    ])
+    t = m["tables"]["ds_components"]
+    assert t["skip_cols"] == [{"c": 1, "header": "설명"}]
+    assert t["unknown_cols"] == [{"c": 4, "header": "담당 부서"}]
+    lab = lambda r, c: m["labels"].get(f"{t['loc']}/r{r}c{c}", [])
+    assert lab(0, 1) == [{"text": "컴포넌트 목록의 '설명' 칸 머리글 — 검토에 쓰지 않아 읽지 않음", "cat": "skip"}]
+    assert lab(1, 1) == [{"text": "컴포넌트 목록 2행 · '설명' — 검토에 쓰지 않아 읽지 않음", "cat": "skip"}]
+    assert lab(2, 1) == []                                                    # 빈 칸에는 붙이지 않는다
+    assert lab(0, 4) == [{"text": "컴포넌트 목록의 '담당 부서' 칸 머리글 — 모르는 칸: 읽지 않음, 확인 필요", "cat": "warn"}]
+    assert lab(1, 4) == [{"text": "컴포넌트 목록 2행 · '담당 부서' — 모르는 칸: 읽지 않음, 확인 필요", "cat": "warn"}]

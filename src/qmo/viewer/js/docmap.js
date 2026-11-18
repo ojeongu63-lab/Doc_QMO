@@ -286,6 +286,35 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       return rows;
     }
 
+    // 역할 표에서 읽지 않는 칸에 이름표. 설정 skip 의 칸은 '검토에 쓰지 않아 읽지 않음'(회색),
+    // 그 밖의 칸은 '모르는 칸 — 확인 필요'(경고). 양식이 바뀌어 읽을 칸을 놓친 것을 사람이 알아보게.
+    function markUnreadCols(role, t, cols, name) {
+      var skip = (CFG.tables[role].skip || []).map(K);
+      var used = Object.keys(cols).map(function (k) { return cols[k]; });
+      var entry = m.tables[role];
+      entry.skip_cols = []; entry.unknown_cols = [];
+      var groups = {};
+      for (var r = 1; r < t.rows; r++) if (isGroupRow(t, r)) groups[r] = true;
+      rowCells(t, 0).forEach(function (h) {
+        if (used.indexOf(h.c) >= 0) return;
+        var body = t.cells.filter(function (x) { return x.c === h.c && x.r >= 1 && !groups[x.r] && x.text.trim(); });
+        var hk = K(h.text);
+        var text = h.text.split(/\s+/).filter(function (w) { return w; }).join(' ');
+        if (!text && !body.length) return;
+        var shown = (text.length > 20 ? text.slice(0, 20) + '…' : text) || '(빈 머리글)';
+        var isSkip = !!hk && skip.some(function (w) { return w === hk || hk.indexOf(w) >= 0; });
+        entry[isSkip ? 'skip_cols' : 'unknown_cols'].push({ c: h.c, header: shown });
+        var why = isSkip ? '검토에 쓰지 않아 읽지 않음' : '모르는 칸: 읽지 않음, 확인 필요';
+        var cat = isSkip ? 'skip' : 'warn';
+        label(cellLoc(t, h), name + "의 '" + shown + "' 칸 머리글 — " + why, cat);
+        body.forEach(function (x) {
+          var last = Math.min(x.r + x.rs, t.rows) - 1;
+          var where = last > x.r ? (x.r + 1) + '~' + (last + 1) + '행' : (x.r + 1) + '행';
+          label(cellLoc(t, x), name + ' ' + where + " · '" + shown + "' — " + why, cat);
+        });
+      });
+    }
+
     function assign(role, t, cols, how, sec) {
       var name = roleLabel(role);
       if (m.tables[role]) { label(t.loc, name + '로 보이는 표가 또 있음 — 첫 표만 씀', 'warn'); return; }
@@ -297,6 +326,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         label(cellLoc(t, cellAt(t, 0, cols[key])), name + "의 '" + colName(CFG, key) + "' 칸 머리글", 'head');
       });
       m.lists[role] = readRows(role, t, cols, name, CFG.tables[role].cite || []);
+      markUnreadCols(role, t, cols, name);
     }
 
     // 표 역할

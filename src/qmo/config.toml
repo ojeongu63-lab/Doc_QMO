@@ -12,6 +12,9 @@
 #
 # cite: 위 문서를 가리키는 칸(인용). 뷰어에서 항목 표의 출처 칸과 같이 주황으로 보인다.
 #   기본설계서는 위 문서(연구개발계획서 등)를 가리키는 '출처', 상세설계서는 요구사항을 가리키는 '관련 요구사항'.
+#
+# skip: 검토에 쓰지 않아 일부러 읽지 않는 칸의 머리글 낱말(같거나 들어 있으면). 뷰어에서 회색.
+#   cols 에도 skip 에도 없는 칸은 '모르는 칸 — 확인 필요'(빨강)로 보인다. 양식이 바뀌어 칸을 놓친 것을 드러내려고.
 
 [kind]
 # 문서 종류마다 그 문서가 부여하는 식별자의 앞글자
@@ -56,6 +59,7 @@ cols.date = ["날짜", "일자", "개정일자"]
 cols.version = ["버전"]
 cols.content = ["내용", "개정 내용"]
 cols.author = ["작성자"]
+skip = ["비고"]
 
 [tables.item_list]
 docs = ["AN", "DS"]
@@ -65,6 +69,7 @@ header_words = []
 need = ["id", "name"]
 cols.id = ["요구사항 ID", "식별자", "ID"]
 cols.name = ["요구사항명", "명칭", "이름", "제목"]
+skip = ["비고", "설명"]
 
 [tables.an_trace]
 docs = ["AN"]
@@ -76,6 +81,7 @@ cols.rq = ["식별자", "요구사항 ID"]
 cols.rq_name = ["식별자명", "요구사항명"]
 cols.source = ["출처"]
 cite = ["source"]
+skip = ["비고", "설명"]
 
 [tables.ds_components]
 docs = ["DS"]
@@ -87,6 +93,7 @@ cols.name = ["컴포넌트명", "컴포넌트"]
 cols.func = ["함수", "함수명"]
 cols.rq = ["관련 요구사항", "요구사항"]
 cite = ["rq"]
+skip = ["설명", "비고"]
 
 [tables.ds_sequences]
 docs = ["DS"]
@@ -98,6 +105,7 @@ cols.id = ["식별자", "ID"]
 cols.name = ["시퀀스명", "명칭", "이름"]
 cols.rq = ["관련 요구사항"]
 cite = ["rq"]
+skip = ["설명", "비고"]
 
 [tables.ds_interfaces]
 docs = ["DS"]
@@ -109,6 +117,7 @@ cols.id = ["식별자", "ID"]
 cols.name = ["인터페이스명", "명칭", "이름"]
 cols.rq = ["관련 요구사항"]
 cite = ["rq"]
+skip = ["연계 방식", "발생 빈도", "설명", "비고"]
 
 [tables.ds_tables]
 docs = ["DS"]
@@ -121,6 +130,7 @@ cols.name_en = ["테이블명(영문)", "영문"]
 cols.name_ko = ["테이블명(국문)", "국문"]
 cols.rq = ["관련 요구사항"]
 cite = ["rq"]
+skip = ["테이블 설명", "설명", "비고"]
 
 [tables.ds_appendix]
 docs = ["DS"]
@@ -132,6 +142,7 @@ cols.ds = ["상세설계서 식별자", "상세설계 식별자", "설계 식별
 cols.rq = ["기본설계서 식별자", "요구사항 식별자", "요구사항 ID"]
 cols.rq_name = ["기본설계서 식별자명", "식별자명", "요구사항명"]
 cite = ["rq"]
+skip = ["상세설계서 식별자명", "상세설계 항목명", "비고"]
 
 [column_names]
 # 화면에 보일 칸 이름

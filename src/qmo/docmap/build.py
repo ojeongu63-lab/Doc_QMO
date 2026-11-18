@@ -308,6 +308,33 @@ class MapBuilder:
             x = cell_at(t, 0, c)
             self.label(cell_loc(t, x), f"{name}의 '{CFG['column_names'].get(key, key)}' 칸 머리글", "head")
         self.m["lists"][role] = self.read_rows(role, t, cols, name, CFG["tables"][role].get("cite", []))
+        self.mark_unread_cols(role, t, cols, name)
+
+    def mark_unread_cols(self, role, t, cols, name):
+        """역할 표에서 읽지 않는 칸에 이름표. 설정 skip 의 칸은 '검토에 쓰지 않아 읽지 않음'(회색),
+        그 밖의 칸은 '모르는 칸 — 확인 필요'(경고). 양식이 바뀌어 읽을 칸을 놓친 것을 사람이 알아보게."""
+        skip = [K(w) for w in CFG["tables"][role].get("skip", [])]
+        used = set(cols.values())
+        entry = self.m["tables"][role]
+        entry["skip_cols"], entry["unknown_cols"] = [], []
+        groups = {r for r in range(1, t["rows"]) if is_group_row(t, r)}
+        for h in row_cells(t, 0):
+            if h["c"] in used:
+                continue
+            body = [x for x in t["cells"] if x["c"] == h["c"] and x["r"] >= 1 and x["r"] not in groups and x["text"].strip()]
+            hk = K(h["text"])
+            text = " ".join(h["text"].split())
+            if not text and not body:
+                continue                          # 머리글도 칸 글도 없는 빈 칸
+            shown = (text[:20] + "…" if len(text) > 20 else text) or "(빈 머리글)"
+            is_skip = bool(hk) and any(w == hk or w in hk for w in skip)
+            entry["skip_cols" if is_skip else "unknown_cols"].append(OrderedDict(c=h["c"], header=shown))
+            why, cat = ("검토에 쓰지 않아 읽지 않음", "skip") if is_skip else ("모르는 칸: 읽지 않음, 확인 필요", "warn")
+            self.label(cell_loc(t, h), f"{name}의 '{shown}' 칸 머리글 — {why}", cat)
+            for x in body:
+                last = min(x["r"] + x["rs"], t["rows"]) - 1
+                where = f"{x['r'] + 1}~{last + 1}행" if last > x["r"] else f"{x['r'] + 1}행"
+                self.label(cell_loc(t, x), f"{name} {where} · '{shown}' — {why}", cat)
 
     def read_rows(self, role, t, cols, name, cite=()):
         """역할 표의 행들. cite 에 든 칸(위 문서를 가리키는 칸)은 'cite' 이름표, 나머지는 'list' 이름표"""
