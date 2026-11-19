@@ -147,7 +147,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
-      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], color_marks: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
+      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], color_marks: [], terms: null, tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
       unknown_tables: [], labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
@@ -263,7 +263,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       for (var r = 1; r < t.rows; r++) {
         if (isGroupRow(t, r)) {
           var g = rowCells(t, r)[0];
-          rows.push({ row: r + 1, group: g.text });
+          rows.push({ row: r + 1, group: g.text, loc: cellLoc(t, g) });
           label(cellLoc(t, g), name + ' ' + (r + 1) + '행 — 구분행', 'list');
           continue;
         }
@@ -505,6 +505,68 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         }
       });
       m.id_marks = order.map(function (x) { return ids[x]; });
+    })();
+
+    // 용어 훑기(공통-13) — 표기가 갈린 영문 낱말, 숫자 단위 띄어쓰기, 동의어. 목차 표는 뺀다
+    (function () {
+      var spec = CFG.terms, units = spec.units;
+      var esc = function (u) { return u.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); };
+      var reUnit = new RegExp('(?<![0-9.])([0-9]+(?:\\.[0-9]+)?)( ?)(' + units.map(esc).join('|') + ')(?![A-Za-z가-힣])', 'g');
+      var reRun = /(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[ \-][A-Za-z0-9]+)*/g;
+      var reIdFull = /^(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-\d{3}$/;
+      var variants = new Map(), sec = '';
+      var ustore = new Map();
+      units.forEach(function (u) { ustore.set(u, { unit: u, attached: { n: 0, sample: '', places: [] }, spaced: { n: 0, sample: '', places: [] } }); });
+      var syn = spec.synonyms.map(function (g) { return g.map(function (w) { return { text: w, n: 0, places: [] }; }); });
+      function add(x, loc, n) {
+        x.n += n === undefined ? 1 : n;
+        if (x.places.length < spec.places && x.places.every(function (p) { return p.loc !== loc; })) x.places.push({ loc: loc, section: sec });
+      }
+      function see(text, loc) {
+        var mm;
+        reRun.lastIndex = 0;
+        while ((mm = reRun.exec(text))) {
+          var run = mm[0], words = run.split(' ');
+          (words.length > 1 ? [run].concat(words) : [run]).forEach(function (w) {
+            var key = w.replace(/[ -]/g, '').toLowerCase();
+            if (key.length >= spec.min_len && !reIdFull.test(w)) {
+              if (!variants.has(key)) variants.set(key, new Map());
+              var forms = variants.get(key);
+              if (!forms.has(w)) forms.set(w, { text: w, n: 0, places: [] });
+              add(forms.get(w), loc);
+            }
+          });
+        }
+        reUnit.lastIndex = 0;
+        while ((mm = reUnit.exec(text))) {
+          var u = ustore.get(mm[3])[mm[2] ? 'spaced' : 'attached'];
+          u.sample = u.sample || mm[0];
+          add(u, loc);
+        }
+        syn.forEach(function (g) {
+          g.forEach(function (x) { var c = text.split(x.text).length - 1; if (c) add(x, loc, c); });
+        });
+      }
+      function table(t) {
+        t.cells.forEach(function (x) {
+          see(x.text, cellLoc(t, x));
+          x.children.forEach(function (ch) { if (ch.type === 'table') table(ch); });
+        });
+      }
+      blocks.forEach(function (b) {
+        if (b.type === 'heading') { sec = b.number; see(b.text, b.loc); }
+        else if (b.type === 'paragraph') see(b.text, b.loc);
+        else if (b.type === 'table' && roleOf[b.loc] !== 'toc') table(b);
+      });
+      var vs = [];
+      variants.forEach(function (forms, key) { if (forms.size > 1) vs.push({ key: key, forms: Array.from(forms.values()) }); });
+      m.terms = {
+        words: variants.size,
+        variants: vs,
+        units: Array.from(ustore.values()).filter(function (u) { return u.attached.n || u.spaced.n; }),
+        synonyms: syn.filter(function (g) { return g.some(function (x) { return x.n; }); })
+          .map(function (g) { return { terms: g.filter(function (x) { return x.n; }) }; })
+      };
     })();
 
     // 개정이력

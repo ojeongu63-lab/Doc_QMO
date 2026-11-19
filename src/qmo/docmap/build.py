@@ -17,6 +17,7 @@
 - id_format : 식별자 형식 표의 형식 글(예: RQ-종류코드-구성코드-분류코드-일련번호(3자리))(공통-07)
 - tbd, template_marks, id_marks : 문서 전체를 훑어 모은 TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글(공통-06·07)
 - color_marks : 양식 안내 글자색(파란 글씨)이 남은 자리와 그 까닭(공통-18)
+- terms     : 표기가 갈린 영문 낱말·숫자 단위 띄어쓰기·동의어(공통-13 이 후보로 낸다)
 - other_tables : '관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)와 그 행들 — 목록 표처럼 행마다 요구사항을 읽는다
 - unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
@@ -34,6 +35,8 @@ from .. import ids as iu
 from ..config import CFG
 
 K = iu.k
+RE_ENG_RUN = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[ \-][A-Za-z0-9]+)*")   # 영문 낱말열(공백·하이픈으로 이어짐)
+RE_ID_FULL = re.compile(iu.ID_BODY)
 
 
 # ---------------------------------------------------------------- 표 다루기
@@ -122,7 +125,7 @@ class MapBuilder:
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
-            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], color_marks=[], tables=OrderedDict(),
+            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], color_marks=[], terms=None, tables=OrderedDict(),
             missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], unknown_tables=[],
             labels=OrderedDict(), summary=OrderedDict())
 
@@ -139,6 +142,7 @@ class MapBuilder:
         self.read_toc()
         self.read_refs()
         self.scan_text()
+        self.scan_terms()
         self.read_revision()
         self.read_items()
         self.read_kind_sections()
@@ -351,7 +355,7 @@ class MapBuilder:
         for r in range(1, t["rows"]):
             if is_group_row(t, r):
                 x = row_cells(t, r)[0]
-                rows.append(OrderedDict(row=r + 1, group=x["text"]))
+                rows.append(OrderedDict(row=r + 1, group=x["text"], loc=cell_loc(t, x)))
                 self.label(cell_loc(t, x), f"{name} {r + 1}행 — 구분행", "list")
                 continue
             row = OrderedDict(row=r + 1, locs=OrderedDict())    # locs: 칸 열쇠 → 그 칸 자리(체크가 근거 자리로 쓴다)
@@ -674,6 +678,67 @@ class MapBuilder:
                     continue
                 table(b, st["front"] or role == "revision")
         self.m["id_marks"] = list(ids.values())
+
+    # 용어 훑기 -----------------------------------------------------------
+    def scan_terms(self):
+        """공통-13 이 후보로 낼 재료. 장절 제목·본문 문단·표 칸(목차 표는 장절 제목과 겹쳐 뺌)을 훑는다.
+        variants  영문 낱말열(과 그 안의 낱말 하나하나)을 공백·하이픈을 지우고 소문자로 만든 꼴이 같은데 원래 표기가 둘 이상인 묶음
+                  [{key, forms: [{text, n, places}]}] — 식별자와 min_len 글자 미만은 뺀다
+        units     숫자 단위마다 붙여 쓴 것(3초)·띄어 쓴 것(3 초) [{unit, attached: {n, sample, places}, spaced: {...}}]
+        synonyms  설정 동의어 묶음마다 문서에 나온 말 [{terms: [{text, n, places}]}]
+        words     살펴본 영문 낱말 꼴(공백·하이픈·대소문자 무시) 수
+        places 는 [{loc, section}] — 처음 나온 자리부터 places 개까지(같은 자리는 한 번)"""
+        spec = CFG["terms"]
+        units = spec["units"]
+        re_unit = re.compile(r"(?<![0-9.])([0-9]+(?:\.[0-9]+)?)( ?)(" + "|".join(re.escape(u) for u in units) + r")(?![A-Za-z가-힣])")
+        variants = OrderedDict()
+        ustore = OrderedDict((u, OrderedDict(unit=u, attached=OrderedDict(n=0, sample="", places=[]),
+                                            spaced=OrderedDict(n=0, sample="", places=[]))) for u in units)
+        syn = [[OrderedDict(text=w, n=0, places=[]) for w in g] for g in spec["synonyms"]]
+        st = {"sec": ""}
+
+        def add(x, loc, n=1):
+            x["n"] += n
+            if len(x["places"]) < spec["places"] and all(p["loc"] != loc for p in x["places"]):
+                x["places"].append(OrderedDict(loc=loc, section=st["sec"]))
+
+        def see(text, loc):
+            for mm in RE_ENG_RUN.finditer(text):
+                run = mm.group(0)
+                words = run.split(" ")
+                for s in ([run] + words) if len(words) > 1 else [run]:
+                    key = re.sub(r"[ -]", "", s).lower()
+                    if len(key) >= spec["min_len"] and not RE_ID_FULL.fullmatch(s):
+                        add(variants.setdefault(key, OrderedDict()).setdefault(s, OrderedDict(text=s, n=0, places=[])), loc)
+            for mm in re_unit.finditer(text):
+                u = ustore[mm.group(3)]["spaced" if mm.group(2) else "attached"]
+                u["sample"] = u["sample"] or mm.group(0)
+                add(u, loc)
+            for g in syn:
+                for x in g:
+                    c = text.count(x["text"])
+                    if c:
+                        add(x, loc, c)
+
+        def table(t):
+            for x in t["cells"]:
+                see(x["text"], cell_loc(t, x))
+                for ch in x["children"]:
+                    if ch["type"] == "table":
+                        table(ch)
+        for b in self.blocks:
+            if b["type"] == "heading":
+                st["sec"] = b["number"]
+                see(b["text"], b["loc"])
+            elif b["type"] == "paragraph":
+                see(b["text"], b["loc"])
+            elif b["type"] == "table" and self.role_of.get(b["loc"]) != "toc":
+                table(b)
+        self.m["terms"] = OrderedDict(
+            words=len(variants),
+            variants=[OrderedDict(key=k_, forms=list(fs.values())) for k_, fs in variants.items() if len(fs) > 1],
+            units=[u for u in ustore.values() if u["attached"]["n"] or u["spaced"]["n"]],
+            synonyms=[OrderedDict(terms=[x for x in g if x["n"]]) for g in syn if any(x["n"] for x in g)])
 
     # 종류별 장 -----------------------------------------------------------
     def read_kind_sections(self):

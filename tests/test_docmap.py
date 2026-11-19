@@ -12,7 +12,7 @@ def test_basic_kind_and_roles(an):
 def test_basic_requirement_list_rows(an):
     _, m = an
     rows = m["lists"]["item_list"]
-    assert rows[0] == {"row": 2, "group": "기능 요구사항(FR)"}
+    assert rows[0] == {"row": 2, "group": "기능 요구사항(FR)", "loc": "s0/p14/tbl0/r1c0"}   # 구분행은 칸 자리도(공통-10)
     assert [r["id"] for r in rows[1:]] == ["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-002", "RQ-FR-RS-BK-003"]
 
 

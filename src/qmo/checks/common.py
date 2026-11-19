@@ -1,4 +1,4 @@
-"""공통-01~09, 18 — 기본설계서·상세설계서 각각에 돈다(공통-10~17 은 다음에).
+"""공통-01~13, 18 — 기본설계서·상세설계서 각각에 돈다(공통-14~17 은 다음에).
 
 로직은 reference/09_체크별_로직.md 4장.
     공통-01 문서번호: 파일 이름 ↔ 표지
@@ -10,16 +10,20 @@
     공통-07 식별자 형식 준수: 식별자 형식 표의 형식(자릿수) ↔ 문서의 식별자처럼 보이는 글
     공통-08 장절 제목 ID 표기 형식: '이름 [ID: 식별자]'
     공통-09 코드 정의 ↔ 사용: 코드표 셋 ↔ 그 문서가 부여한 ID 의 코드
+    공통-10 목록 구분행 ↔ 장 구성: 목록의 구분행마다 짝 장, 항목이 자기 종류의 장 안·보통 단계에 있는지
+    공통-11 목차 ↔ 본문 장절 제목: 목차 줄마다 같은 제목(공백 무시)의 본문 장절
+    공통-12 장절번호 연속성, 쪽번호 순서: 장절 단계 건너뜀, 목차 번호 ↔ 본문 번호, 목차 쪽 번호
+    공통-13 용어·단위·약어 표기 통일(반자동): 표기가 갈린 곳을 지적이 아니라 후보로 낸다 → 확인 필요
     공통-18 양식 글자색(파란 글씨) 남음: 옛 체크리스트에 없는 항목(사용자 결정, 2026-11-19). 양식의 파란 글씨는
             '채우거나 바꾸라'는 안내 색이라 제출 문서에서는 모두 검은색이어야 한다
 파일 이름은 문서 밖이라 칠할 자리가 없다(자리 loc 없음 — 목록에만 보인다).
 """
 import re
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, defaultdict
 
 from .. import ids as iu
 from ..config import CFG
-from .base import K, check, clip, ev_row, evidence, finding, is_tbd, place, result
+from .base import K, check, clip, ev_row, evidence, finding, form_diff, is_tbd, place, result
 from .places import own_id_locs, table_label, unavailable
 
 GROUP = "공통사항"
@@ -551,6 +555,260 @@ def c09(m):
 
 def ids_count(ids):
     return f"그 코드를 쓴 식별자 {len(ids)}개: " + ", ".join(ids[:6]) + (f" 외 {len(ids) - 6}개" if len(ids) > 6 else "")
+
+
+# ---------------------------------------------------------------- 공통-10 목록 구분행 ↔ 장 구성
+OPTIONAL_WORDS = [K(w) for w in CFG["common_10"]["optional_words"]]
+
+
+def group_key(title):
+    """구분행·장 제목의 비교 꼴 — 끝의 '(FR)' 와 있어도 없어도 되는 낱말('요구사항')을 떼고 공백 없이"""
+    x = K(iu.RE_GROUP_CODE.sub("", title or ""))
+    for w in OPTIONAL_WORDS:
+        x = x.replace(w, "")
+    return x
+
+
+@check("공통-10", GROUP, "구조", "목록 구분행 ↔ 장 구성", "both")
+def c10(m):
+    why = unavailable(m, "item_list")
+    if why:
+        return result("공통-10", summary=why, skipped=[why], performed=False)
+    secs = m["sections"]
+    by_num = {s_["number"]: s_ for s_ in secs}
+    tn = table_label(m, "item_list")
+    G, S, P = "목록 구분행", "짝지은 본문 장", "항목이 놓인 장절"
+    fs, ev, notes = [], [], []
+    group_sec, group_text, n = OrderedDict(), {}, Counter()
+
+    # 1 구분행 ↔ 장 — 같은 제목(코드·'요구사항' 떼고)의 ID 없는 장절, 없으면 제목 끝 코드가 같은 장절·그 종류 항목이 든 장(제목 불일치)
+    groups = [r for r in m["lists"]["item_list"] if "group" in r]
+    for g in groups:
+        gt = " ".join(g["group"].split())
+        mm = iu.RE_GROUP_CODE.search(g["group"])
+        code, want = (mm.group(1) if mm else ""), group_key(g["group"])
+        group_text[code or want] = gt
+        gp = place(f"{tn} {g['row']}행 구분행", g.get("loc"), gt, True)
+        hit = next((x for x in secs if want and not x["id"] and group_key(x["title"]) == want), None)
+        if hit:
+            group_sec[code or want] = hit
+            n["같음"] += 1
+            ev.append(ev_row(gt, {G: gt, S: sec_title(m, hit["number"]), P: "—"}, {G: g.get("loc"), S: hit["loc"]}, "같음"))
+            continue
+        cand, how = None, ""
+        if code:
+            cand, how = next((x for x in secs if x["group"] == code), None), "장 제목 끝의 코드로"
+            if cand is None and code in m["kind_sections"]:
+                cand, how = by_num.get(m["kind_sections"][code]["number"]), f"{code} 항목이 든 장으로"
+        if cand:
+            group_sec[code or want] = cand
+            n["제목 불일치"] += 1
+            fs.append(finding(f"목록 구분행 '{gt}'", f"제목 불일치 — 본문 '{sec_title(m, cand['number'])}'",
+                              [gp, place("짝지은 본문 장", cand["loc"], cand["title"], True)]))
+            ev.append(ev_row(gt, {G: gt, S: f"{sec_title(m, cand['number'])} ({how} 짝지음)", P: "—"},
+                             {G: g.get("loc"), S: cand["loc"]}, "제목 불일치", [G, S]))
+        else:
+            n["장 없음"] += 1
+            fs.append(finding(f"목록 구분행 '{gt}'", "대응하는 장이 없음", [gp]))
+            ev.append(ev_row(gt, {G: gt, S: "(없음)", P: "—"}, {G: g.get("loc")}, "대응하는 장이 없음", [S]))
+    if not groups:
+        notes.append(f"{tn}에 구분행이 없어 구분행 ↔ 장은 건너뜀")
+
+    # 2 맞는 칸 — 짝지은 장 아래에는 그 종류 항목만, 그 종류 항목은 그 장 안에, 항목 제목은 그 종류의 보통 단계
+    own = CFG["kind"]["own_prefix"].get(m["kind"] or "", "")
+    items = [x for x in m["items"].values() if own and x["id"].startswith(own + "-")]
+    level = {x["id"]: by_num[x["number"]]["level"] if x["number"] in by_num else x["number"].count(".") + 1 for x in items}
+    bad = defaultdict(list)
+    for code, sec in group_sec.items():
+        if not re.fullmatch(r"[A-Z]{2,3}", code):
+            continue
+        for x in items:
+            inside = x["number"].startswith(sec["number"] + ".")
+            if inside and x["kind"] != code and x["kind"] in group_sec:
+                bad[x["id"]].append(f"'{sec_title(m, sec['number'])}' 아래에 {x['kind']} 항목")
+            elif not inside and x["kind"] == code:
+                bad[x["id"]].append(f"{code} 항목이 '{sec_title(m, sec['number'])}' 밖에 있음")
+    lv = defaultdict(Counter)
+    for x in items:
+        lv[x["kind"]][level[x["id"]]] += 1
+    for x in items:
+        normal = lv[x["kind"]].most_common(1)[0][0]
+        if level[x["id"]] < normal:
+            bad[x["id"]].append(f"항목 제목이 묶음 단계({level[x['id']]}단계)에 있음 — 이 종류는 보통 {normal}단계")
+    for x in items:
+        sec = group_sec.get(x["kind"])
+        if x["id"] in bad:
+            fs.append(finding(x["id"], "맞는 칸: " + "; ".join(bad[x["id"]]),
+                              [place("항목 장절 제목", x["section_loc"], f"{x['number']} {x['name']}", True)]))
+        ev.append(ev_row(x["id"], {G: group_text.get(x["kind"], "(구분행 없음)"), S: sec_title(m, sec["number"]) if sec else "(없음)",
+                                   P: f"{sec_title(m, x['number'])} ({level[x['id']]}단계)"},
+                         {**({S: sec["loc"]} if sec else {}), P: x["section_loc"]},
+                         "; ".join(bad.get(x["id"], [])) or "맞음", [P] if x["id"] in bad else []))
+    gsum = ", ".join(f"{k_} {v}" for k_, v in n.items()) if groups else "없음"
+    return result("공통-10", fs, summary=f"구분행 {len(groups)}개({gsum}) · 항목 {len(items)}개 가운데 맞는 칸을 벗어난 것 {len(bad)}개",
+                  notes=notes,
+                  evidence=evidence((G, S, P), ev, f"{tn}의 구분행(칸이 하나뿐인 행)마다 같은 제목(끝의 코드와 "
+                                                   f"'{'·'.join(CFG['common_10']['optional_words'])}' 를 떼고 공백 무시)의 ID 없는 장절을 찾고, "
+                                                   "없으면 장 제목 끝 코드·그 종류 항목이 든 장으로 짝지어 '제목 불일치'로 봄. "
+                                                   "항목(장절 제목에 그 문서가 부여한 ID)마다 자기 종류의 장 안에, 그 종류의 가장 흔한 단계보다 얕지 않게 놓였는지 봄"))
+
+
+# ---------------------------------------------------------------- 공통-11·12 목차 ↔ 본문
+def toc_match(m):
+    """목차 줄을 차례대로 본문 장절 제목에 맞춘다(공백 무시). 앞선 짝 뒤에서 먼저 찾고, 없으면 처음부터(차례가 어긋난 경우)
+    → [(목차 줄, 장절 또는 None)]"""
+    secs, out, start = m["sections"], [], 0
+    for e in (m.get("toc") or {}).get("entries", []):
+        want = K(e["title"])
+        hit = next((i for i in range(start, len(secs)) if K(secs[i]["title"]) == want), None)
+        if hit is None:
+            hit = next((i for i, x in enumerate(secs) if K(x["title"]) == want), None)
+        else:
+            start = hit + 1
+        out.append((e, secs[hit] if hit is not None else None))
+    return out
+
+
+def toc_line(e):
+    return f"{e['number']} {' '.join(e['title'].split())}"
+
+
+def no_toc(m):
+    toc = m.get("toc")
+    return "목차 없음" if not toc else "목차 표에 제목 줄이 없음" if not toc["entries"] else None
+
+
+@check("공통-11", GROUP, "구조", "목차 ↔ 본문 장절 제목", "both")
+def c11(m):
+    why = no_toc(m)
+    if why:
+        return result("공통-11", summary=why, skipped=[why], performed=False)
+    T, B = "목차", "본문 장절 제목"
+    fs, ev, n = [], [], Counter()
+    for e, x in toc_match(m):
+        line = toc_line(e)
+        tp = place("목차 줄", e["loc"], line, True)
+        tv = f"{line} ({e['page']}쪽)"
+        if x is None:
+            n["없음"] += 1
+            fs.append(finding(f"목차 '{clip(line, 40)}'", "본문에 같은 제목의 장절이 없음", [tp]))
+            ev.append(ev_row(e["number"], {T: tv, B: "(없음)"}, {T: e["loc"]}, "본문에 같은 제목 없음", [B]))
+        elif form_diff(e["title"], x["title"]):
+            n["표기"] += 1
+            fs.append(finding(f"목차 '{clip(line, 40)}'", f"표기 차이 — 본문 '{clip(x['title'], 50)}'",
+                              [tp, place("본문 장절 제목", x["loc"], x["title"], True)], view="형식"))
+            ev.append(ev_row(e["number"], {T: tv, B: f"{x['number']} {x['title']}"}, {T: e["loc"], B: x["loc"]}, "표기 차이", [T, B]))
+        else:
+            ev.append(ev_row(e["number"], {T: tv, B: f"{x['number']} {x['title']}"}, {T: e["loc"], B: x["loc"]}, "같음"))
+    toc = m["toc"]
+    return result("공통-11", fs, summary=f"목차 {len(toc['entries'])}줄(깊이 {toc['depth']}단계) — 본문에 없음 {n['없음']}, 표기 차이 {n['표기']}",
+                  evidence=evidence((T, B), ev, "목차 줄마다 본문에서 같은 제목(공백 무시)의 장절을 차례대로 찾아 짝지음(앞선 짝 뒤에 없으면 처음부터). "
+                                                "공백만 다르면 표기 차이. 번호·쪽은 공통-12 가 봄"))
+
+
+@check("공통-12", GROUP, "구조", "장절번호 연속성, 쪽번호 순서", "both")
+def c12(m):
+    A, B = "목차 번호·쪽", "본문 장절 번호"
+    fs, ev, skipped = [], [], []
+    # 1 장절 단계 건너뜀(공통-04 와 같은 곳 — 겹쳐도 됨)
+    skips = level_skips(m)
+    for x, prev in skips:
+        fs.append(finding(f"{x['number']} {x['title']}", f"장절 단계 건너뜀: {prev}단계 다음에 {x['level']}단계",
+                          [place("장절 제목", x["loc"], x["title"], True)]))
+    ev.append(ev_row("장절 단계", {A: "—", B: ", ".join(f"{x['number']} {x['title']}" for x, _ in skips[:5]) or f"장절 {len(m['sections'])}개 — 두 단계 이상 깊어진 곳 없음"},
+                     {B: skips[0][0]["loc"]} if skips else {}, f"건너뜀 {len(skips)}곳" if skips else "건너뜀 없음", [B] if skips else []))
+    runs_n = down_n = 0
+    why = no_toc(m)
+    if why:
+        skipped.append(f"{why} — 목차 번호·쪽 번호는 못 봄")
+    else:
+        # 2 목차 번호 ↔ 본문 번호 — 한 곳이 어긋나면 뒤가 줄줄이 밀리므로 이어서 어긋난 묶음을 1건으로
+        pairs = toc_match(m)
+        run = []
+
+        def flush():
+            if run:
+                e0, x0 = run[0]
+                fs.append(finding(f"목차 '{clip(toc_line(e0), 40)}'",
+                                  f"목차 번호와 본문 번호가 다름 — 여기서부터 {len(run)}줄 (목차 {e0['number']} / 본문 {x0['number']})",
+                                  [place("목차 줄", e0["loc"], toc_line(e0), True)]
+                                  + [place(f"본문 {x['number']} (목차 {e['number']})", x["loc"], x["title"], True) for e, x in run[:20]]))
+                run.clear()
+        for e, x in pairs:
+            if x is not None and e["number"] != x["number"]:
+                run.append((e, x))
+            elif x is not None:
+                runs_n += bool(run)
+                flush()
+        runs_n += bool(run)
+        flush()
+        # 3 쪽 번호 — 앞 줄보다 줄어든 곳
+        down = set()
+        for i in range(1, len(pairs)):
+            a, b = pairs[i - 1][0]["page"], pairs[i][0]["page"]
+            if b < a:
+                down.add(i)
+                e = pairs[i][0]
+                fs.append(finding(f"목차 '{clip(toc_line(e), 40)}'", f"쪽 번호가 줄어듦: {a} → {b}",
+                                  [place("앞 줄", pairs[i - 1][0]["loc"], toc_line(pairs[i - 1][0])), place("목차 줄", e["loc"], toc_line(e), True)]))
+        down_n = len(down)
+        for i, (e, x) in enumerate(pairs):
+            tv = f"{e['number']} · {e['page']}쪽"
+            why_ = (["번호 다름"] if x is not None and e["number"] != x["number"] else []) \
+                + ([f"쪽 줄어듦: {pairs[i - 1][0]['page']} → {e['page']}"] if i in down else [])
+            ev.append(ev_row(toc_line(e), {A: tv, B: x["number"] if x is not None else "(본문에 같은 제목 없음 — 공통-11)"},
+                             {A: e["loc"], **({B: x["loc"]} if x is not None else {})},
+                             " · ".join(why_) or ("같음" if x is not None else "비교 안 함"),
+                             ([A, B] if "번호 다름" in why_ else [A] if why_ else [])))
+    return result("공통-12", fs, summary=f"장절 단계 건너뜀 {len(skips)}곳" + ("" if why else f" · 목차 번호 어긋남 {runs_n}묶음 · 쪽 번호 줄어듦 {down_n}곳"),
+                  skipped=skipped,
+                  evidence=evidence((A, B), ev, "본문 장절이 두 단계 이상 깊어진 곳, 목차 줄마다 짝지은 본문 장절(공통-11 과 같은 짝)과 번호가 같은지 "
+                                                "(이어서 어긋난 줄은 한 묶음), 목차의 쪽 번호가 앞 줄보다 줄어든 곳"))
+
+
+# ---------------------------------------------------------------- 공통-13 용어·단위·약어 표기 통일 (반자동)
+def form_places(forms, label):
+    """표기마다 자리 → 자리 목록. 적게 쓴 표기는 칠하고(bad), 가장 많이 쓴 표기는 견준 쪽"""
+    top = max(f["n"] for f in forms)
+    return [place(f"{label(f)} · {f['n']}곳" + (f" · {p['section']}" if p["section"] else ""), p["loc"], f.get("sample") or f["text"],
+                  f["n"] < top or all(g["n"] == top for g in forms))
+            for f in forms for p in f["places"]]
+
+
+@check("공통-13", GROUP, "형식", "용어·단위·약어 표기 통일", "both")
+def c13(m):
+    t = m.get("terms") or {}
+    fs, ev = [], []
+    A, B = "갈래", "표기"
+    q = lambda f: f"'{f['text']}'"
+    for g in t.get("variants", []):
+        forms = g["forms"]
+        if len({re.sub(r"[ -]", "", f["text"]) for f in forms}) == len(forms):     # 대소문자만 다름 — 후보 아님
+            continue
+        shown = ", ".join(f"{q(f)} {f['n']}곳" for f in forms)
+        fs.append(finding(" / ".join(f["text"] for f in forms), f"표기 변형 — {shown}", form_places(forms, q), candidate=True))
+        ev.append(ev_row(fs[-1]["title"], {A: "표기 변형", B: shown}, {B: forms[0]["places"][0]["loc"]}, "후보", [B]))
+    for g in t.get("synonyms", []):
+        if len(g["terms"]) > 1:
+            shown = ", ".join(f"{q(f)} {f['n']}곳" for f in g["terms"])
+            fs.append(finding(" / ".join(f["text"] for f in g["terms"]), f"동의어 — {shown}", form_places(g["terms"], q), candidate=True))
+            ev.append(ev_row(fs[-1]["title"], {A: "동의어", B: shown}, {B: g["terms"][0]["places"][0]["loc"]}, "후보", [B]))
+    for u in t.get("units", []):
+        if u["attached"]["n"] and u["spaced"]["n"]:
+            forms = [dict(u["attached"], text=f"숫자{u['unit']}"), dict(u["spaced"], text=f"숫자 {u['unit']}")]
+            shown = f"붙여 씀 {u['attached']['n']}곳(예: {u['attached']['sample']}), 띄어 씀 {u['spaced']['n']}곳(예: {u['spaced']['sample']})"
+            fs.append(finding(f"숫자 + {u['unit']}", f"숫자 단위 띄어쓰기 — {shown}",
+                              form_places(forms, lambda f: "붙여 씀" if f["text"] == f"숫자{u['unit']}" else "띄어 씀"), candidate=True))
+            ev.append(ev_row(fs[-1]["title"], {A: "숫자 단위 띄어쓰기", B: shown}, {B: u["attached"]["places"][0]["loc"]}, "후보", [B]))
+    kinds = Counter(x["message"].split(" — ")[0] for x in fs)
+    if not ev:
+        ev.append(ev_row("문서 전체", {A: "—", B: f"영문 낱말 {t.get('words', 0)}가지 · 숫자 단위 {len(t.get('units', []))}가지 살펴봄"}, {}, "갈림 없음"))
+    return result("공통-13", fs, summary=(f"후보 {len(fs)}묶음(" + ", ".join(f"{k_} {v}" for k_, v in kinds.items()) + ") — 하나로 맞출지 검토자가 고름")
+                  if fs else "후보 없음",
+                  evidence=evidence((A, B), ev, "장절 제목·본문 문단·표 칸(목차 표 뺌)에서 ① 영문 낱말열과 그 안 낱말을 공백·하이픈을 지우고 소문자로 만든 꼴이 "
+                                                f"같은데 공백·하이픈이 다르게 쓰인 것({CFG['terms']['min_len']}글자 미만·식별자·대소문자만 다른 것은 뺌), "
+                                                "② 설정의 동의어 묶음이 둘 이상 나온 것, ③ 같은 단위를 숫자와 붙여 쓰기도 띄어 쓰기도 한 것. "
+                                                "지적이 아니라 후보 — 적게 쓴 표기를 칠함"))
 
 
 # ---------------------------------------------------------------- 공통-18 양식 글자색(파란 글씨) 남음

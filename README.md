@@ -32,7 +32,7 @@ scripts/server.sh start                        # 뷰어 서버 → http://사내
 uv run qmo viewer                              # 빈 뷰어 → out/문서지도뷰어.html (HWPX 를 끌어다 놓아 본다)
 uv run qmo sample                              # 가짜 견본 한 쌍 → documents/샘플/
 uv run qmo map documents/샘플/*.hwpx           # 문서 지도 → out/지도/문서지도뷰어.html (결과가 미리 들어 있음)
-uv run qmo check -v documents/샘플/*.hwpx      # 검토 체크 판정·지적을 찍는다 (지금은 기본-01~04, 상세-01~06, 추적-01~05, 공통-01~09·18)
+uv run qmo check -v documents/샘플/*.hwpx      # 검토 체크 판정·지적을 찍는다 (지금은 기본-01~04, 상세-01~06, 추적-01~05, 공통-01~13·18)
 uv run pytest                                  # 시험
 ```
 

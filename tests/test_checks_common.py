@@ -1,4 +1,4 @@
-"""공통-01~09, 18 — 가짜 기본설계서로 판정을 확인한다(실제 회사 문서는 쓰지 않음)."""
+"""공통-01~13, 18 — 가짜 기본설계서로 판정을 확인한다(실제 회사 문서는 쓰지 않음)."""
 from qmo.checks import run_checks
 from qmo.docmap import build_map
 from qmo.hwpx import convert
@@ -129,3 +129,63 @@ def test_c18_blue_text_and_c06_blue_only_table(tmp_path):
         ("1.1 데이터", "미작성 2곳(TBD 1, 양식 그대로 1) — 입력, 양식 안내 글"),
         ("1.2 테이블", "미작성 2곳(TBD 1, 양식 그대로 1) — TB_PORTS, 양식 예시 표"),
         ("1.3 안 채운 표", "TBD 2곳 — 출처, 표")]
+
+
+def run(tmp_path, els, name="ABC-AN-100_가짜_기본설계서_v1.0.hwpx"):
+    p = build_hwpx(tmp_path / name, els)
+    return {r["id"]: r for r in run_checks(build_map(convert(p), p.name)) if r["id"].startswith("공통-")}
+
+
+def test_c10_group_rows_and_item_places(tmp_path):
+    rs = run(tmp_path, [
+        ("h", 1, "개요"), ("h", 1, "요구사항 목록"),
+        ("t", [[L("요구사항 ID"), L("요구사항명")], [{"text": "기능 요구사항 (FR)", "cs": 2}], ["RQ-FR-RS-BK-001", "가"], ["RQ-FR-RS-BK-003", "다"],
+               [{"text": "성능 요구사항 (PR)", "cs": 2}], ["RQ-PR-RS-BK-001", "라"], ["RQ-PR-RS-BK-002", "마"],
+               [{"text": "통신 요구사항 (CR)", "cs": 2}]]),
+        ("h", 1, "기능 요구사항 (FR)"), ("h", 2, "가 [ID: RQ-FR-RS-BK-001]"), ("h", 2, "라 [ID: RQ-PR-RS-BK-001]"),   # PR 항목이 FR 장 아래
+        ("h", 1, "성능 기준 (PR)"), ("h", 2, "마 [ID: RQ-PR-RS-BK-002]"),                                        # 구분행과 제목이 다름
+        ("h", 1, "다 [ID: RQ-FR-RS-BK-003]")])                                                                  # FR 장 밖, 묶음 단계
+    r = rs["공통-10"]
+    assert r["verdict"] == "부적합"
+    assert r["summary"] == "구분행 3개(같음 1, 제목 불일치 1, 장 없음 1) · 항목 4개 가운데 맞는 칸을 벗어난 것 2개"
+    assert [(x["title"], x["message"]) for x in r["findings"]] == [
+        ("목록 구분행 '성능 요구사항 (PR)'", "제목 불일치 — 본문 '4 성능 기준 (PR)'"),
+        ("목록 구분행 '통신 요구사항 (CR)'", "대응하는 장이 없음"),
+        ("RQ-PR-RS-BK-001", "맞는 칸: '3 기능 요구사항 (FR)' 아래에 PR 항목; PR 항목이 '4 성능 기준 (PR)' 밖에 있음"),
+        ("RQ-FR-RS-BK-003", "맞는 칸: FR 항목이 '3 기능 요구사항 (FR)' 밖에 있음; 항목 제목이 묶음 단계(1단계)에 있음 — 이 종류는 보통 2단계")]
+    assert r["findings"][1]["places"][0]["loc"]                                          # 구분행 칸 자리를 칠한다
+    assert run(tmp_path, [("h", 1, "개요"), ("h", 2, "가 [ID: RQ-FR-RS-BK-001]")])["공통-10"]["verdict"] == "미수행"   # 목록 표 없음
+
+
+TOC = "<제목 차례>\n1. 개요\t3\n1.1. 목 적\t3\n1.3. 범위\t4\n2. 요구사항\t3\n3. 없는 장\t5"
+
+
+def test_c11_c12_toc_against_body(tmp_path):
+    body = [("h", 1, "개요"), ("h", 2, "목적"), ("h", 2, "범위"), ("h", 1, "요구사항"), ("h", 3, "깊은 장절 [ID: RQ-FR-RS-BK-001]")]
+    rs = run(tmp_path, [("t", [[""], [L("목     차")], [TOC]]), *body])
+    r11, r12 = rs["공통-11"], rs["공통-12"]
+    assert r11["summary"] == "목차 5줄(깊이 2단계) — 본문에 없음 1, 표기 차이 1"
+    assert [(x["title"], x["message"], x["view"]) for x in r11["findings"]] == [
+        ("목차 '1.1 목 적'", "표기 차이 — 본문 '목적'", "형식"), ("목차 '3 없는 장'", "본문에 같은 제목의 장절이 없음", "구조")]
+    assert r12["summary"] == "장절 단계 건너뜀 1곳 · 목차 번호 어긋남 1묶음 · 쪽 번호 줄어듦 1곳"
+    assert [(x["title"], x["message"]) for x in r12["findings"]] == [
+        ("2.0.1 깊은 장절 [ID: RQ-FR-RS-BK-001]", "장절 단계 건너뜀: 1단계 다음에 3단계"),
+        ("목차 '1.3 범위'", "목차 번호와 본문 번호가 다름 — 여기서부터 1줄 (목차 1.3 / 본문 1.2)"),
+        ("목차 '2 요구사항'", "쪽 번호가 줄어듦: 4 → 3")]
+    rs = run(tmp_path, body)                                                              # 목차 없음
+    assert rs["공통-11"]["verdict"] == "미수행"
+    assert rs["공통-12"]["verdict"] == "부적합" and rs["공통-12"]["skipped"] == ["목차 없음 — 목차 번호·쪽 번호는 못 봄"]
+
+
+def test_c13_candidates_need_review(tmp_path):
+    rs = run(tmp_path, [("h", 1, "개요"), ("p", "Data Input 처리와 DataInput 모듈, Retry 와 RETRY"), ("p", "DataInput 하나 더 — API G/W 와 API Gateway"),
+                        ("t", [[L("항목"), L("값")], ["지연", "300ms 이내"], ["주기", "500 ms"]])])
+    r = rs["공통-13"]
+    assert r["verdict"] == "확인 필요"                                                    # 지적이 아니라 후보
+    assert r["summary"] == "후보 3묶음(표기 변형 1, 동의어 1, 숫자 단위 띄어쓰기 1) — 하나로 맞출지 검토자가 고름"
+    assert [(x["title"], x["message"], x["candidate"]) for x in r["findings"]] == [
+        ("Data Input / DataInput", "표기 변형 — 'Data Input' 1곳, 'DataInput' 2곳", True),     # Retry/RETRY 는 대소문자만 달라 뺌
+        ("API G/W / API Gateway", "동의어 — 'API G/W' 1곳, 'API Gateway' 1곳", True),
+        ("숫자 + ms", "숫자 단위 띄어쓰기 — 붙여 씀 1곳(예: 300ms), 띄어 씀 1곳(예: 500 ms)", True)]
+    assert [(p["text"], p["bad"]) for p in r["findings"][0]["places"]] == [("Data Input", True), ("DataInput", False), ("DataInput", False)]  # 적게 쓴 쪽을 칠함
+    assert run(tmp_path, [("h", 1, "개요"), ("p", "표기가 하나뿐인 DataInput")])["공통-13"]["verdict"] == "적합"
