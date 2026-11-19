@@ -58,14 +58,14 @@ def test_api_review_builds_maps_and_checks(base):
     assert d["errors"] == []
     an, ds = d["docs"]
     assert an["map"]["kind"] == "AN" and an["map"]["pair"]["name"] == sample.DS_NAME and an["blocks"]
-    common = [*((f"공통-0{n}", "미수행" if n in (7, 9) else "적합") for n in range(1, 10)), ("공통-18", "적합")]   # 견본에는 식별자 형식 표·코드표·파란 글씨가 없음
+    common = [(f"공통-{n:02d}", "미수행" if n in (7, 9) else "적합") for n in (*range(1, 14), 18)]   # 견본에는 식별자 형식 표·코드표·파란 글씨가 없음
     assert [(r["id"], r["verdict"]) for r in an["checks"]] == [("기본-01", "적합"), ("기본-02", "적합"),
                                                                ("기본-03", "적합"), ("기본-04", "적합"), *common]
     # 견본 상세설계서는 시퀀스 출처를 일부러 TBD 로 적었다 → 상세-04·05·06, 추적-03 부적합.
     # 짝 기본설계서가 함께 열렸으니 상세설계서 뒤에 쌍 체크(추적-01~05)가 붙는다
     assert [(r["id"], r["verdict"]) for r in ds["checks"]] == [("상세-01", "적합"), ("상세-02", "적합"), ("상세-03", "적합"),
                                                                ("상세-04", "부적합"), ("상세-05", "부적합"), ("상세-06", "부적합"),
-                                                               *[(i, "부적합" if i == "공통-06" else v) for i, v in common],   # TBD
+                                                               *[(i, "부적합" if i in ("공통-06", "공통-10") else v) for i, v in common],   # TBD, 목록 구분행 '테이블 설계(SBD)' ↔ 장 '데이터베이스 설계'
                                                                ("추적-01", "적합"), ("추적-02", "부적합"), ("추적-03", "부적합"),
                                                                ("추적-04", "적합"), ("추적-05", "적합")]
 

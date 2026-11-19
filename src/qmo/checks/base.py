@@ -47,8 +47,12 @@ def place(where, loc, text="", bad=False, doc=None):
     return p
 
 
-def finding(title, message, places=(), view=None):
-    return OrderedDict(title=title, message=message, view=view, places=list(places))
+def finding(title, message, places=(), view=None, candidate=False):
+    """지적 하나. candidate=True 면 지적이 아니라 후보(반자동 체크 — 검토자가 맞는지 고른다)"""
+    f = OrderedDict(title=title, message=message, view=view, places=list(places))
+    if candidate:
+        f["candidate"] = True
+    return f
 
 
 def ev_row(key, values, locs, verdict, bad=()):
@@ -64,14 +68,15 @@ def evidence(cols, rows, how, docs=None):
     return ev
 
 
-def result(cid, findings=(), summary="", skipped=(), notes=(), performed=True, evidence=None, candidates=""):
+def result(cid, findings=(), summary="", skipped=(), notes=(), performed=True, evidence=None):
+    """판정: 지적이 하나라도 있으면 부적합, 후보뿐이면 확인 필요, 검사한 부분이 없으면 미수행, 그 밖은 적합"""
     spec = CHECKS[cid]
     findings = list(findings)
     for f in findings:
         f["view"] = f["view"] or spec["view"]
-    if findings:
+    if any(not f.get("candidate") for f in findings):
         verdict = "부적합"
-    elif candidates:
+    elif findings:
         verdict = "확인 필요"
     elif not performed:
         verdict = "미수행"

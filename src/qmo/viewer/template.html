@@ -381,7 +381,7 @@ function drawChecks(){
         +`<div class="w">${esc(r.summary)}</div>`
         +(r.skipped||[]).map(x=>`<div class="w">⚠ 못 한 부분: ${esc(x)}</div>`).join('')
         +(r.notes||[]).map(x=>`<div class="w">참고: ${esc(x)}</div>`).join('')
-        +fs.map((f,fi)=>`<div class="fd${curF&&curF.join(':')===[gi,ci,fi].join(':')?' on':''}" data-f="${gi}:${ci}:${fi}"><b>${esc(f.title)}</b>${f.view&&f.view!==r.view?` <span class="vw">[${esc(f.view)}]</span>`:''}<div>${esc(f.message)}</div></div>`).join('')
+        +fs.map((f,fi)=>`<div class="fd${curF&&curF.join(':')===[gi,ci,fi].join(':')?' on':''}" data-f="${gi}:${ci}:${fi}">${f.candidate?'<span class="st">후보</span> ':''}<b>${esc(f.title)}</b>${f.view&&f.view!==r.view?` <span class="vw">[${esc(f.view)}]</span>`:''}<div>${esc(f.message)}</div></div>`).join('')
         +(r.evidence?`<a class="evb" data-ev="${gi}:${ci}">근거 ${r.evidence.rows.length}줄 보기</a>`:'')
         +'</div>'}).join('');
   });
@@ -402,10 +402,10 @@ function showFinding(gi,ci,fi){
   curF=[gi,ci,fi];const g=GROUPS[gi],r=g.checks[ci],f=r.findings[fi];
   document.querySelectorAll('.fd').forEach(e=>e.classList.toggle('on',e.dataset.f===curF.join(':')));
   Object.values(applyHits()).forEach(x=>x.e.scrollIntoView({block:'center'}));   // 쌍 보기면 두 칸이 각자 제 자리로
-  $('#insp').innerHTML=`<h3 class="sub" style="margin-top:0">${esc(r.id)} ${esc(r.name)} — 지적</h3>`
+  $('#insp').innerHTML=`<h3 class="sub" style="margin-top:0">${esc(r.id)} ${esc(r.name)} — ${f.candidate?'후보 (지적이 아니라 검토자가 고름)':'지적'}</h3>`
     +kv({'위치':f.title,'현상':f.message,'관점':f.view||r.view})
-    +'<h3 class="sub">자리 — 누르면 그 자리로 (본문 빨강 = 다른 쪽, 초록 점선 = 견준 쪽)</h3>'
-    +f.places.map(pl=>{const p=paneOf(g,pl);return `<div class="res"${pl.loc&&p>=0?` data-to="${esc(pl.loc)}" data-p="${p}"`:''}><div>${pl.bad?'<span class="st no">다름</span> ':''}${p>=0?paneName(p):''}<b>${esc(pl.where)}</b> ${esc(pl.text)}</div><div class="w">${pl.loc?esc(pl.loc):'문서에 없음'}</div></div>`}).join('');
+    +`<h3 class="sub">자리 — 누르면 그 자리로 (본문 빨강 = ${f.candidate?'적게 쓴 표기, 초록 점선 = 많이 쓴 표기':'다른 쪽, 초록 점선 = 견준 쪽'})</h3>`
+    +f.places.map(pl=>{const p=paneOf(g,pl);return `<div class="res"${pl.loc&&p>=0?` data-to="${esc(pl.loc)}" data-p="${p}"`:''}><div>${pl.bad?`<span class="st no">${f.candidate?'적게 씀':'다름'}</span> `:''}${p>=0?paneName(p):''}<b>${esc(pl.where)}</b> ${esc(pl.text)}</div><div class="w">${pl.loc?esc(pl.loc):'문서에 없음'}</div></div>`}).join('');
 }
 function drawEvidence(){
   const g=GROUPS[evG],r=g.checks[evCi],ev=r.evidence,nb=ev.rows.filter(x=>x.bad.length).length;
