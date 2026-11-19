@@ -14,7 +14,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .checks import run_checks
+from .checks import run_all
 from .docmap import build_map, link_pairs
 from .hwpx import convert
 from .viewer import build_html
@@ -63,8 +63,8 @@ def review(root, rels):
         used.add(name)
         docs.append({"name": name, "path": rel, "blocks": tree["blocks"], "map": m})
     link_pairs([d["map"] for d in docs])
-    for d in docs:
-        d["checks"] = run_checks(d["map"])
+    for d, rs in zip(docs, run_all([d["map"] for d in docs])):
+        d["checks"] = rs
     return {"docs": docs, "errors": errors}
 
 
