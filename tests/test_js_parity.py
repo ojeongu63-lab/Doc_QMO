@@ -47,6 +47,8 @@ def edge_elements():
                 '<hp:tab/>탭 뒤 &amp; &lt;특수&gt; &#xAC00;</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t> 굵게</hp:t></hp:run></hp:p>'),
         ("raw", nested_table_xml()),
         ("p", "[01] 참고 문서 하나"), ("p", " [03] 번호를 건너뛴 참고 문서"),
+        ("p", "예) 작성 — 제출시 삭제. 붙은 xRQ-FR-RS-BK-001, 꼴이 틀린 RQ-FR-RS-BK-01, 문서번호 ABC-DS-006"),
+        ("t", [[L("테이블"), L("설명")], ["Users", "TBD"], ["Orders", "-"]]),
         ("h", 1, "기능 요구사항"),
         ("h", 2, "합친 칸 [ID: RQ-FR-RS-BK-009]"),
         ("t", [[L("구분"), L("값")], [{"text": "세로\n합침", "rs": 2}, "가"], [None, "나"]]),

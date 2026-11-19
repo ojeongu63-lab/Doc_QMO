@@ -14,6 +14,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var RE_DATE = /(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/;
   var RE_VER_NUM = /(\d+)\s*\.\s*(\d+)/;
   var RE_KIND_WORD = /(기본|상세)\s*설계서/g;
+  var RE_CAND = /(?<![A-Za-z0-9-])((?:RQ|DS)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)/g;
+  var RE_GLUED = /[A-Za-z]+(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-[0-9]{3}(?![0-9])/g;
   var RE_REF = /^\s*\[(\d{2})\]/;
   var RE_COVER = /^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$/;
   var RE_GROUP_CODE = /\(\s*([A-Z]{2,3})\s*\)\s*$/;
@@ -145,7 +147,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
-      sections: [], kind_sections: {}, toc: null, refs: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
+      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
       unknown_tables: [], labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
@@ -366,6 +368,27 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           + ' 칸이 있는 표를 찾지 못함' });
     });
 
+    // 식별자 형식 표 — '식별자 부여' 장절 아래 표에서 '식별자 형식' 칸 옆 칸의 글(공통-07)
+    (function () {
+      var spec = CFG.id_format, labs = spec.labels.map(K), list = tablesWithContext();
+      for (var i = 0; i < list.length; i++) {
+        var t = list[i][0], sec = list[i][1];
+        if (roleOf[t.loc] || !sec || !spec.section_words.some(function (w) { return wordsHit(w, K(sec.text)); })) continue;
+        for (var r = 0; r < t.rows; r++) {
+          var cells = rowCells(t, r);
+          for (var j = 0; j < cells.length - 1; j++) {
+            if (labs.indexOf(K(cells[j].text)) < 0) continue;
+            var v = cells[j + 1];
+            roleOf[t.loc] = 'id_format';
+            m.id_format = { loc: t.loc, section: sec.number, text: v.text, text_loc: cellLoc(t, v) };
+            label(t.loc, '표 역할: 식별자 형식 표', 'role');
+            label(cellLoc(t, v), '식별자 형식 → ' + v.text.split(/\s+/).filter(function (w) { return w; }).join(' '), 'info');
+            return;
+          }
+        }
+      }
+    })();
+
     // 목차
     (function () {
       var labs = CFG.toc.labels.map(K), marks = CFG.toc.heading_marks.map(K);
@@ -398,6 +421,62 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       m.refs.push({ num: parseInt(mm[1], 10), loc: b.loc, text: b.text });
       label(b.loc, '참고문헌 번호 [' + mm[1] + ']', 'info');
     });
+
+    // 문서 전체 훑기(공통-06·07) — TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글
+    (function () {
+      var marks = CFG.scan.unwritten_marks.map(function (x) { return new RegExp(x); });
+      var examples = CFG.scan.example_words.map(function (w) { return w.toLowerCase(); });
+      var ids = {}, order = [], sec = '', front = true;
+      function markOf(text) {
+        for (var i = 0; i < marks.length; i++) { var mm = marks[i].exec(text || ''); if (mm) return mm[0]; }
+        return '';
+      }
+      function note(x, loc, glued) {
+        if (Object.prototype.hasOwnProperty.call(ids, x)) ids[x].n += 1;
+        else { ids[x] = { text: x, loc: loc, n: 1, glued: glued }; order.push(x); }
+      }
+      function see(text, loc) {
+        var mm, re = new RegExp(RE_CAND.source, 'g');
+        while ((mm = re.exec(text))) note(mm[1], loc, false);
+        re = new RegExp(RE_GLUED.source, 'g');
+        while ((mm = re.exec(text))) note(mm[0], loc, true);
+      }
+      function tbd(text, loc, where) {
+        var mm, re = new RegExp(RE_TBD.source, 'g');
+        while ((mm = re.exec(text))) m.tbd.push({ loc: loc, section: sec, where: where, text: mm[0] });
+      }
+      function table(t, form) {
+        var mk = null;
+        t.cells.forEach(function (x) {
+          var loc = cellLoc(t, x);
+          see(x.text, loc);
+          if (!form) {
+            var lab = x.c > 0 ? cellText(t, x.r, 0) : cellText(t, 0, x.c);
+            tbd(x.text, loc, lab.split(/\s+/).filter(function (w) { return w; }).join(' ').slice(0, 20) || '표');
+          }
+          if (mk === null) { var w = markOf(x.text); if (w) mk = [loc, w]; }
+          x.children.forEach(function (ch) { if (ch.type === 'table') table(ch, form); });
+        });
+        if (mk) { m.template_marks.push({ loc: mk[0], section: sec, where: '양식 안내 글', text: mk[1] }); return; }
+        var seen = {};
+        t.cells.forEach(function (x) { var w = x.text.trim().toLowerCase(); if (examples.indexOf(w) >= 0) seen[w] = true; });
+        var hit = Object.keys(seen).sort();
+        if (hit.length >= CFG.scan.example_min) m.template_marks.push({ loc: t.loc, section: sec, where: '양식 예시 표', text: hit.join(', ') });
+      }
+      blocks.forEach(function (b) {
+        if (b.type === 'heading') { sec = b.number; front = false; tbd(b.text, b.loc, '장절 제목'); see(b.text, b.loc); }
+        else if (b.type === 'paragraph') {
+          tbd(b.text, b.loc, '본문'); see(b.text, b.loc);
+          var w = markOf(b.text);
+          if (w) m.template_marks.push({ loc: b.loc, section: sec, where: '양식 안내 글', text: w });
+        } else if (b.type === 'table') {
+          var role = roleOf[b.loc];
+          if (role === 'toc') { b.cells.forEach(function (x) { see(x.text, cellLoc(b, x)); }); return; }
+          table(b, front || role === 'revision');
+        }
+      });
+      m.id_marks = order.map(function (x) { return ids[x]; });
+    })();
 
     // 개정이력
     if (m.tables.revision) {

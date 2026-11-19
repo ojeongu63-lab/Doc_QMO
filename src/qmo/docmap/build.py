@@ -14,6 +14,8 @@
 - kind_sections : 종류별 장 — 종류코드(FR, SCD …)마다 그 종류 항목을 묶는 장절
 - toc       : 목차(목차 표의 '번호 제목 쪽' 줄들)
 - refs      : 참고문헌 번호 — 첫머리가 '[01]' 꼴인 본문 문단들(공통-04)
+- id_format : 식별자 형식 표의 형식 글(예: RQ-종류코드-구성코드-분류코드-일련번호(3자리))(공통-07)
+- tbd, template_marks, id_marks : 문서 전체를 훑어 모은 TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글(공통-06·07)
 - other_tables : '관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)와 그 행들 — 목록 표처럼 행마다 요구사항을 읽는다
 - unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
@@ -24,6 +26,7 @@
 - labels    : 자리(loc)마다 붙인 이름표 — 뷰어가 이것을 보여 준다
 - summary   : 숫자 요약
 """
+import re
 from collections import OrderedDict
 
 from .. import ids as iu
@@ -118,7 +121,7 @@ class MapBuilder:
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
-            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], tables=OrderedDict(),
+            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], tables=OrderedDict(),
             missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], unknown_tables=[],
             labels=OrderedDict(), summary=OrderedDict())
 
@@ -131,8 +134,10 @@ class MapBuilder:
         self.decide_kind()
         self.read_cover()
         self.find_roles()
+        self.read_id_format()
         self.read_toc()
         self.read_refs()
+        self.scan_text()
         self.read_revision()
         self.read_items()
         self.read_kind_sections()
@@ -536,6 +541,98 @@ class MapBuilder:
             if mm:
                 self.m["refs"].append(OrderedDict(num=int(mm.group(1)), loc=b["loc"], text=b["text"]))
                 self.label(b["loc"], f"참고문헌 번호 [{mm.group(1)}]", "info")
+
+    # 식별자 형식 표 --------------------------------------------------------
+    def read_id_format(self):
+        """'식별자 부여' 장절 아래 표에서 '식별자 형식' 칸 옆 칸의 글(공통-07). 키-값 표라 역할 표처럼 머리글로 찾지 않는다"""
+        spec = CFG["id_format"]
+        labels = [K(w) for w in spec["labels"]]
+        for t, sec, _, _ in self.tables_with_context():
+            if t["loc"] in self.role_of or not sec or not any(words_hit(w, K(sec["text"])) for w in spec["section_words"]):
+                continue
+            for r in range(t["rows"]):
+                cells = row_cells(t, r)
+                for j, x in enumerate(cells[:-1]):
+                    if K(x["text"]) in labels:
+                        v = cells[j + 1]
+                        self.role_of[t["loc"]] = "id_format"
+                        self.m["id_format"] = OrderedDict(loc=t["loc"], section=sec["number"], text=v["text"], text_loc=cell_loc(t, v))
+                        self.label(t["loc"], "표 역할: 식별자 형식 표", "role")
+                        self.label(cell_loc(t, v), "식별자 형식 → " + " ".join(v["text"].split()), "info")
+                        return
+
+    # 문서 전체 훑기 -------------------------------------------------------
+    def scan_text(self):
+        """문서 전체 글을 훑어 공통-06·07 이 쓸 자리를 모은다(체크는 문서 지도만 보므로).
+        tbd            TBD 표시 [{loc, section, where, text}] — 장절 제목·본문 문단·표 칸. 첫 장절 앞 표·목차 표·개정이력은 뺀다
+                       where 는 '장절 제목' / '본문' / 표 칸이면 그 행 첫 칸(첫 열이면 머리글)의 글
+        template_marks 양식 그대로인 곳 [{loc, section, where, text}] — 양식 안내 글귀가 남은 문단·표(표마다 첫 곳), 양식 예시 표
+        id_marks       식별자처럼 보이는 글 [{text, loc, n, glued}] — 서로 다른 글마다 처음 자리와 나온 수. glued = 앞에 영문자가 붙음
+        section 은 가장 가까운 앞 장절 번호(첫 장절 앞이면 '')."""
+        marks = [re.compile(x) for x in CFG["scan"]["unwritten_marks"]]
+        examples = {w.lower() for w in CFG["scan"]["example_words"]}
+        ids = OrderedDict()
+        st = {"sec": "", "front": True}
+
+        def mark_of(text):
+            return next((mm.group(0) for p in marks for mm in [p.search(text or "")] if mm), "")
+
+        def see(text, loc):
+            for mm in iu.RE_CAND.finditer(text):
+                note(mm.group(1), loc, False)
+            for mm in iu.RE_GLUED.finditer(text):
+                note(mm.group(0), loc, True)
+
+        def note(x, loc, glued):
+            if x in ids:
+                ids[x]["n"] += 1
+            else:
+                ids[x] = OrderedDict(text=x, loc=loc, n=1, glued=glued)
+
+        def tbd(text, loc, where):
+            for mm in iu.RE_TBD.finditer(text):
+                self.m["tbd"].append(OrderedDict(loc=loc, section=st["sec"], where=where, text=mm.group(0)))
+
+        def table(t, form):
+            mk = None
+            for x in t["cells"]:
+                loc = cell_loc(t, x)
+                see(x["text"], loc)
+                if not form:
+                    lab = cell_text(t, x["r"], 0) if x["c"] > 0 else cell_text(t, 0, x["c"])
+                    tbd(x["text"], loc, " ".join(lab.split())[:20] or "표")
+                if mk is None:
+                    w = mark_of(x["text"])
+                    if w:
+                        mk = (loc, w)
+                for ch in x["children"]:
+                    if ch["type"] == "table":
+                        table(ch, form)
+            if mk:
+                self.m["template_marks"].append(OrderedDict(loc=mk[0], section=st["sec"], where="양식 안내 글", text=mk[1]))
+            else:
+                hit = sorted({x["text"].strip().lower() for x in t["cells"]} & examples)
+                if len(hit) >= CFG["scan"]["example_min"]:
+                    self.m["template_marks"].append(OrderedDict(loc=t["loc"], section=st["sec"], where="양식 예시 표", text=", ".join(hit)))
+        for b in self.blocks:
+            if b["type"] == "heading":
+                st["sec"], st["front"] = b["number"], False
+                tbd(b["text"], b["loc"], "장절 제목")
+                see(b["text"], b["loc"])
+            elif b["type"] == "paragraph":
+                tbd(b["text"], b["loc"], "본문")
+                see(b["text"], b["loc"])
+                w = mark_of(b["text"])
+                if w:
+                    self.m["template_marks"].append(OrderedDict(loc=b["loc"], section=st["sec"], where="양식 안내 글", text=w))
+            elif b["type"] == "table":
+                role = self.role_of.get(b["loc"])
+                if role == "toc":
+                    for x in b["cells"]:
+                        see(x["text"], cell_loc(b, x))
+                    continue
+                table(b, st["front"] or role == "revision")
+        self.m["id_marks"] = list(ids.values())
 
     # 종류별 장 -----------------------------------------------------------
     def read_kind_sections(self):
