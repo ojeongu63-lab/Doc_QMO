@@ -4,17 +4,24 @@
 - `/api/docs`      문서 폴더(기본 `documents/`)의 HWPX 목록
 - `/api/review?f=…&f=…`  고른 문서를 이 서버(파이썬)가 읽어 문서 지도와 검토 체크를 만들어 돌려준다(11-18 사용자 결정).
                    문서 내용은 이 서버와 사용자 브라우저 사이(사내망)에서만 오간다. 서버는 받은 결과를 저장하지 않는다.
+- `/api/typos?f=…`  공통-14 오탈자 — 그 문서를 사내 LLM 으로 뒤에서 검사한다(11-19 사용자 결정: 버튼으로 따로).
+                   처음 부르면 시작하고, 다시 부르면 진행(묶음 몇 개 끝남)이나 결과(공통-14 체크)를 돌려준다.
+                   결과는 서버 메모리에만 잠깐 둔다(디스크에 남기지 않음). LLM 주소는 환경 변수 QMO_LLM_URL.
 - 브라우저에 HWPX 를 끌어다 놓는 문서 지도 보기는 그대로 브라우저 안에서만 처리한다(서버로 보내지 않음).
 """
 import argparse
 import json
 import sys
+import threading
+from collections import OrderedDict
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
-from .checks import run_all
+from . import typos
+from .checks import CHECKS, run_all
+from .checks.base import _run
 from .docmap import build_map, link_pairs
 from .hwpx import convert
 from .viewer import build_html
@@ -68,6 +75,42 @@ def review(root, rels):
     return {"docs": docs, "errors": errors}
 
 
+JOBS, JOBS_LOCK = OrderedDict(), threading.Lock()    # (파일, 고친 시각) → 오탈자 검사 진행·결과 (메모리에만, 최근 20개)
+
+
+def typos_job(root, rel):
+    """오탈자 검사(공통-14) — 문서마다 한 번 뒤에서 돌리고, 부를 때마다 지금 상태를 돌려준다.
+    {state: running, done, total} / {state: done, check} / {state: error, error} — 실패한 일은 지우므로 다시 부르면 새로 시작"""
+    p = safe_path(root, rel)
+    if p is None:
+        return 400, {"error": f"{rel}: 문서 폴더 안의 HWPX 파일이 아닙니다"}
+    key = (str(p), p.stat().st_mtime_ns)
+    with JOBS_LOCK:
+        job = JOBS.get(key)
+        if job is None:
+            job = {"state": "running", "done": 0, "total": 0}
+            JOBS[key] = job
+            while len(JOBS) > 20:
+                JOBS.popitem(last=False)
+            threading.Thread(target=_typos, args=(p, job), daemon=True).start()
+        snap = dict(job)
+        if job["state"] == "error":
+            JOBS.pop(key, None)
+    return 200, snap
+
+
+def _typos(p, job):
+    try:
+        tree = convert(p)
+        m = build_map(tree, p.name)
+        m["typos"] = typos.run(tree, m, progress=lambda d, t: job.update(done=d, total=t))
+        job.update(check=_run(CHECKS["공통-14"], m), state="done")
+    except typos.LLMError as e:
+        job.update(state="error", error=str(e))
+    except Exception as e:                       # 버그 — 화면에 그대로 보여 고친다
+        job.update(state="error", error=f"{type(e).__name__}: {e}")
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "qmo-viewer"
     docs_root = DEFAULT_DOCS
@@ -104,6 +147,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(200, review(self.docs_root, rels))
             except Exception as e:
                 self._json(500, {"error": f"{type(e).__name__}: {e}"})
+        elif path == "/api/typos":
+            rels = parse_qs(url.query).get("f", [])
+            if not rels:
+                self._json(400, {"error": "f= 로 문서를 하나 고르세요"})
+                return
+            self._json(*typos_job(self.docs_root, rels[0]))
         elif path == "/healthz":
             self._send(200, "ok", "text/plain; charset=utf-8")
         else:

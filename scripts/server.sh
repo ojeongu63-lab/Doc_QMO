@@ -6,6 +6,8 @@
 #   scripts/server.sh restart 다시 켜기 (파이썬 코드를 고쳤을 때. 뷰어·설정만 고쳤으면 새로고침으로 충분)
 set -u
 cd "$(dirname "$0")/.."
+# 저장소에 넣지 않는 서버 설정(예: 사내 LLM 주소 QMO_LLM_URL — 공통-14 오탈자). 없으면 오탈자 검사만 안 된다
+if [ -f .qmo.env ]; then set -a; . ./.qmo.env; set +a; fi
 PORT="${QMO_PORT:-8600}"
 LOG=out/serve.log
 pids() { pgrep -f "qmo serve --port $PORT" ; }

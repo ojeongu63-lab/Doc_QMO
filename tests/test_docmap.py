@@ -6,7 +6,7 @@ def test_basic_kind_and_roles(an):
     _, m = an
     assert m["kind"] == "AN" and m["target"] is True
     assert set(m["tables"]) == {"revision", "priority_def", "item_list", "an_trace"}
-    assert m["missing"] == []
+    assert [x["role"] for x in m["missing"]] == ["kind_codes", "comp_codes", "class_codes"]     # 견본에는 코드표가 없음
 
 
 def test_basic_requirement_list_rows(an):
@@ -38,7 +38,7 @@ def test_detail_kind_roles_and_missing(ds):
                                 "ds_tables", "ds_appendix"}
     assert m["tables"]["ds_sequences"]["how"].startswith("앞 장절 '시퀀스 설계 목록'의 낱말 '시퀀스 목록'")
     assert m["tables"]["ds_appendix"]["cols"] == {"ds": 0, "ds_name": 1, "rq": 2, "rq_name": 3}
-    assert m["missing"] == []
+    assert [x["role"] for x in m["missing"]] == ["kind_codes", "comp_codes", "class_codes"]     # 견본에는 코드표가 없음
 
 
 def test_detail_item_sources(ds):

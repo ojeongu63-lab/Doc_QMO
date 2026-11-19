@@ -48,6 +48,7 @@ def edge_elements():
         ("raw", nested_table_xml()),
         ("p", "[01] 참고 문서 하나"), ("p", " [03] 번호를 건너뛴 참고 문서"),
         ("p", "예) 작성 — 제출시 삭제. 붙은 xRQ-FR-RS-BK-001, 꼴이 틀린 RQ-FR-RS-BK-01, 문서번호 ABC-DS-006"),
+        ("p", "이어진 RQ-FR-RS-BK-001RQ-FR-RS-BK-002 와 범위 끝 뒤 RQ-FR-RS-BK-001~003RQ-FR-RS-BK-009, 셋 DS-SCD-RS-BK-001DS-SCD-RS-BK-002DS-SCD-RS-BK-003"),
         ("t", [[L("테이블"), L("설명")], ["Users", "TBD"], ["Orders", "-"]]),
         ("h", 1, "기능 요구사항"),
         ("h", 2, "합친 칸 [ID: RQ-FR-RS-BK-009]"),

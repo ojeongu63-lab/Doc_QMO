@@ -17,6 +17,7 @@
 - id_format : 식별자 형식 표의 형식 글(예: RQ-종류코드-구성코드-분류코드-일련번호(3자리))(공통-07)
 - tbd, template_marks, id_marks : 문서 전체를 훑어 모은 TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글(공통-06·07)
 - color_marks : 양식 안내 글자색(파란 글씨)이 남은 자리와 그 까닭(공통-18)
+- id_concat : 식별자가 구분자 없이 이어진 곳(공통-15) — 다른 곳에서는 갈라 읽는다
 - terms     : 표기가 갈린 영문 낱말·숫자 단위 띄어쓰기·동의어(공통-13 이 후보로 낸다)
 - other_tables : '관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)와 그 행들 — 목록 표처럼 행마다 요구사항을 읽는다
 - unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
@@ -37,6 +38,7 @@ from ..config import CFG
 K = iu.k
 RE_ENG_RUN = re.compile(r"(?<![A-Za-z0-9])[A-Za-z][A-Za-z0-9]*(?:[ \-][A-Za-z0-9]+)*")   # 영문 낱말열(공백·하이픈으로 이어짐)
 RE_ID_FULL = re.compile(iu.ID_BODY)
+RE_ID_PART = re.compile(iu.ID_BODY.replace(r"\d", "[0-9]") + r"(?:~[0-9]{3})?")   # 이어진 식별자의 한 조각(범위 끝 포함)
 
 
 # ---------------------------------------------------------------- 표 다루기
@@ -125,7 +127,7 @@ class MapBuilder:
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
-            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], color_marks=[], terms=None, tables=OrderedDict(),
+            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], color_marks=[], id_concat=[], terms=None, tables=OrderedDict(),
             missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], unknown_tables=[],
             labels=OrderedDict(), summary=OrderedDict())
 
@@ -577,6 +579,7 @@ class MapBuilder:
         color_marks    양식 안내 글자색(파란 글씨) [{loc, section, where, why, text}] — 문서 전체(표지·목차·개정이력 포함).
                        text 는 파란 글씨만. why 는 'TBD' / '양식 안내 글' / '양식 예시 표'(표 하나로 셈) / '그 밖'.
                        where 는 tbd 와 같되 라벨 칸이면 '라벨 칸', 파란 글씨뿐인 표는 '표 전체'
+        id_concat      식별자가 구분자 없이 이어진 곳 [{loc, section, where, text, parts}] — 목차 표는 뺀다(장절 제목과 겹침)
         section 은 가장 가까운 앞 장절 번호(첫 장절 앞이면 '')."""
         marks = [re.compile(x) for x in CFG["scan"]["unwritten_marks"]]
         examples = {w.lower() for w in CFG["scan"]["example_words"]}
@@ -602,6 +605,11 @@ class MapBuilder:
         def tbd(text, loc, where):
             for mm in iu.RE_TBD.finditer(text):
                 self.m["tbd"].append(OrderedDict(loc=loc, section=st["sec"], where=where, text=mm.group(0)))
+
+        def concat(text, loc, where):
+            for mm in iu.RE_CONCAT.finditer(text):
+                self.m["id_concat"].append(OrderedDict(loc=loc, section=st["sec"], where=where, text=mm.group(0),
+                                                       parts=RE_ID_PART.findall(mm.group(0))))
 
         def blue_of(x):
             """블록·칸의 파란 글씨(공백 하나로 이음)"""
@@ -637,6 +645,7 @@ class MapBuilder:
                 loc = cell_loc(t, x)
                 lab = " ".join((cell_text(t, x["r"], 0) if x["c"] > 0 else cell_text(t, 0, x["c"])).split())[:20] or "표"
                 see(x["text"], loc)
+                concat(x["text"], loc, lab)
                 if not form:
                     tbd(x["text"], loc, lab)
                 if not blue:
@@ -661,10 +670,12 @@ class MapBuilder:
                 st["sec"], st["front"] = b["number"], False
                 tbd(b["text"], b["loc"], "장절 제목")
                 see(b["text"], b["loc"])
+                concat(b["text"], b["loc"], "장절 제목")
                 color(b, b["loc"], "장절 제목")
             elif b["type"] == "paragraph":
                 tbd(b["text"], b["loc"], "본문")
                 see(b["text"], b["loc"])
+                concat(b["text"], b["loc"], "본문")
                 color(b, b["loc"], "본문")
                 w = mark_of(b["text"])
                 if w:

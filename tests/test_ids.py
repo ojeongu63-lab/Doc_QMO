@@ -14,6 +14,13 @@ def test_ids_in_ignores_glued_prefix_letter():
     assert iu.ids_in("xRQ-FR-SV-RC-005") == []
 
 
+def test_ids_in_splits_concatenated_ids():
+    # 구분자 없이 이어진 식별자는 갈라 읽는다(공통-15 가 따로 지적) — 범위 끝 뒤도
+    assert iu.ids_in("RQ-PS-SV-RC-002RQ-CR-SV-RC-005") == ["RQ-PS-SV-RC-002", "RQ-CR-SV-RC-005"]
+    assert iu.ids_in("RQ-FR-SV-RC-001~002RQ-FR-SV-RD-001") == ["RQ-FR-SV-RC-001", "RQ-FR-SV-RC-002", "RQ-FR-SV-RD-001"]
+    assert [m.group(0) for m in iu.RE_CONCAT.finditer("RQ-FR-SV-RC-001, RQ-PS-SV-RC-002RQ-CR-SV-RC-005")] == ["RQ-PS-SV-RC-002RQ-CR-SV-RC-005"]
+
+
 def test_rq_list_keeps_only_requirements():
     assert iu.rq_list("DS-SCD-RS-BK-001 RQ-FR-RS-BK-002") == ["RQ-FR-RS-BK-002"]
 

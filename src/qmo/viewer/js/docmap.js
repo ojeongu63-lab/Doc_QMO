@@ -35,10 +35,14 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return out;
   }
 
+  // 구분자 없이 이어진 식별자 사이에 띄어쓰기를 넣는다 — '…-002RQ-…' → '…-002 RQ-…' (공통-15 가 지적)
+  var RE_UNGLUE = /([0-9]{3})(?=(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-[0-9]{3})/g;
+  var RE_CONCAT = /(?<![A-Za-z0-9])(?:(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-[0-9]{3}(?:~[0-9]{3})?){2,}/g;
+  var unglue = function (text) { return (text || '').replace(RE_UNGLUE, '$1 '); };
   function idsIn(text) {
-    var out = [], m;
+    var out = [], m, t = unglue(text);
     RE_ID.lastIndex = 0;
-    while ((m = RE_ID.exec(text || ''))) out = out.concat(m[2] ? span(m[1], m[2]) : [m[1]]);
+    while ((m = RE_ID.exec(t))) out = out.concat(m[2] ? span(m[1], m[2]) : [m[1]]);
     return out.filter(function (x, i) { return out.indexOf(x) === i; });
   }
   var rqList = function (text) { return idsIn(text).filter(function (i) { return i.indexOf('RQ-') === 0; }); };
@@ -147,7 +151,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
-      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], color_marks: [], terms: null, tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
+      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], color_marks: [], id_concat: [], terms: null, tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
       unknown_tables: [], labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
@@ -448,6 +452,13 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var mm, re = new RegExp(RE_TBD.source, 'g');
         while ((mm = re.exec(text))) m.tbd.push({ loc: loc, section: sec, where: where, text: mm[0] });
       }
+      // 식별자가 구분자 없이 이어진 곳(공통-15)
+      var RE_PART = /(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-[0-9]{3}(?:~[0-9]{3})?/g;
+      function concat(text, loc, where) {
+        var mm;
+        RE_CONCAT.lastIndex = 0;
+        while ((mm = RE_CONCAT.exec(text))) m.id_concat.push({ loc: loc, section: sec, where: where, text: mm[0], parts: mm[0].match(RE_PART) });
+      }
       // 블록·칸의 파란 글씨(공백 하나로 이음)
       function blueOf(x) {
         return words((x.colors || []).filter(function (y) { return isT(y[1]); }).map(function (y) { return y[0]; }).join(' '));
@@ -480,6 +491,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
           var loc = cellLoc(t, x);
           var lab = words(x.c > 0 ? cellText(t, x.r, 0) : cellText(t, 0, x.c)).slice(0, 20) || '표';
           see(x.text, loc);
+          concat(x.text, loc, lab);
           if (!form) tbd(x.text, loc, lab);
           if (!blue) color(x, loc, isLabelCell(x, CFG) ? '라벨 칸' : lab);
           if (mk === null) { var w = markOf(x.text); if (w) mk = [loc, w]; }
@@ -493,9 +505,9 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         else if (blue) m.template_marks.push({ loc: t.loc, section: sec, where: '양식 예시 표', text: '파란 글씨뿐: ' + blue.slice(0, 30) });
       }
       blocks.forEach(function (b) {
-        if (b.type === 'heading') { sec = b.number; front = false; tbd(b.text, b.loc, '장절 제목'); see(b.text, b.loc); color(b, b.loc, '장절 제목'); }
+        if (b.type === 'heading') { sec = b.number; front = false; tbd(b.text, b.loc, '장절 제목'); see(b.text, b.loc); concat(b.text, b.loc, '장절 제목'); color(b, b.loc, '장절 제목'); }
         else if (b.type === 'paragraph') {
-          tbd(b.text, b.loc, '본문'); see(b.text, b.loc); color(b, b.loc, '본문');
+          tbd(b.text, b.loc, '본문'); see(b.text, b.loc); concat(b.text, b.loc, '본문'); color(b, b.loc, '본문');
           var w = markOf(b.text);
           if (w) m.template_marks.push({ loc: b.loc, section: sec, where: '양식 안내 글', text: w });
         } else if (b.type === 'table') {

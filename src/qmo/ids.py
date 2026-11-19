@@ -3,6 +3,7 @@
 규칙은 reference/09_체크별_로직.md 0장을 따른다.
 - 식별자 꼴: `RQ|DS - 종류(2~3자) - 구성(2자) - 분류(2자) - 번호(3자리)`. 예: RQ-FR-SV-RC-005
 - 범위: `…-005~007` 은 005·006·007 로 펼쳐 읽는다.
+- 붙은 식별자: `…-002RQ-…` 처럼 구분자 없이 이어진 식별자는 갈라 읽는다(공통-15 가 지적한다).
 - TBD 로 보는 글: TBD, TODO, 미정, 추후 작성 (`미정의` 는 아님)
 """
 import re
@@ -24,6 +25,8 @@ RE_TOC_LINE = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s+(.+?)(?:\s*\t\s*|\s*[.·…]
 RE_TOC_MARK = re.compile(r"^\s*<\s*(.+?)\s*>\s*$")               # '<제목 차례>'
 RE_CAND = re.compile(r"(?<![A-Za-z0-9-])((?:RQ|DS)-[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*)")      # 식별자처럼 보이는 글(꼴이 틀려도)
 RE_GLUED = re.compile(r"[A-Za-z]+(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-[0-9]{3}(?![0-9])")   # 앞에 영문자가 붙은 식별자
+RE_CONCAT = re.compile(r"(?<![A-Za-z0-9])(?:" + ID_BODY.replace(r"\d", "[0-9]") + r"(?:~[0-9]{3})?){2,}")   # 구분자 없이 이어진 식별자 둘 이상(범위 끝 뒤 포함)
+RE_UNGLUE = re.compile(r"([0-9]{3})(?=(?:RQ|DS)-[A-Z]{2,3}-[A-Z]{2}-[A-Z]{2}-[0-9]{3})")       # 이어진 곳(번호 바로 뒤 식별자)
 RE_REF = re.compile(r"^\s*\[(\d{2})\]")                     # 참고문헌 번호 '[01] …'
 RE_COVER = re.compile(r"^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$")  # 표지의 '라벨: 값'
 
@@ -46,17 +49,22 @@ def _span(first, end):
     return [f"{head}{n:03d}" for n in range(start, stop + 1)], None
 
 
+def unglue(text):
+    """구분자 없이 이어진 식별자 사이에 띄어쓰기를 넣는다 — '…-002RQ-…' → '…-002 RQ-…'"""
+    return RE_UNGLUE.sub(r"\1 ", text or "")
+
+
 def ids_in(text):
-    """글 안의 식별자를 나온 차례대로. 범위(~)는 펼치고, 같은 것은 한 번만."""
+    """글 안의 식별자를 나온 차례대로. 범위(~)는 펼치고, 같은 것은 한 번만. 붙은 식별자는 갈라 읽는다."""
     out = []
-    for m in RE_ID.finditer(text or ""):
+    for m in RE_ID.finditer(unglue(text)):
         out += _span(m.group(1), m.group(2))[0] if m.group(2) else [m.group(1)]
     return list(dict.fromkeys(out))
 
 
 def ranges(text):
     """글 안의 범위(~) 표기들 → [(적은 글, 오류 글 또는 None)] (상세-04 범위 오류, 상세-05 범위 표기)"""
-    return [(m.group(0), _span(m.group(1), m.group(2))[1]) for m in RE_ID.finditer(text or "") if m.group(2)]
+    return [(m.group(0), _span(m.group(1), m.group(2))[1]) for m in RE_ID.finditer(unglue(text)) if m.group(2)]
 
 
 def rq_list(text):
