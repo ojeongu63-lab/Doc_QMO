@@ -31,6 +31,7 @@ HEADER = f"""<?xml version="1.0" encoding="UTF-8"?>
   <hh:charProperties>
    <hh:charPr id="0" height="1000"/>
    <hh:charPr id="1" height="1000"><hh:bold/></hh:charPr>
+   <hh:charPr id="2" height="1000" textColor="#0000FF"/>
   </hh:charProperties>
   <hh:paraProperties>
    <hh:paraPr id="0"/>
@@ -58,8 +59,8 @@ CONTENT_HPF = f"""<?xml version="1.0" encoding="UTF-8"?>
 """
 
 
-def _p(text, para=0, bold=False):
-    run = f'<hp:run charPrIDRef="{1 if bold else 0}"><hp:t>{escape(text)}</hp:t></hp:run>'
+def _p(text, para=0, bold=False, blue=False):
+    run = f'<hp:run charPrIDRef="{2 if blue else 1 if bold else 0}"><hp:t>{escape(text)}</hp:t></hp:run>'
     return f'<hp:p paraPrIDRef="{para}" styleIDRef="{para}">{run}</hp:p>'
 
 
@@ -68,7 +69,7 @@ def _cell(spec, r, c):
         spec = {"text": spec}
     label = spec.get("label", False)
     rs, cs = spec.get("rs", 1), spec.get("cs", 1)
-    paras = "".join(_p(line, bold=label) for line in (spec.get("text") or "").split("\n"))
+    paras = "".join(_p(line, bold=label, blue=spec.get("blue", False)) for line in (spec.get("text") or "").split("\n"))
     if spec.get("table"):                         # 칸 안에 든 표
         paras += _table(spec["table"])
     return (f'<hp:tc borderFillIDRef="{2 if label else 1}"><hp:subList>{paras}</hp:subList>'
@@ -76,7 +77,7 @@ def _cell(spec, r, c):
 
 
 def _table(rows):
-    """rows: 행마다 칸 목록. 칸은 글 또는 {'text','label','rs','cs'}. 병합으로 덮인 자리는 None."""
+    """rows: 행마다 칸 목록. 칸은 글 또는 {'text','label','blue','rs','cs'}. 병합으로 덮인 자리는 None."""
     ncol = max(sum((x.get("cs", 1) if isinstance(x, dict) else 1) for x in row if x is not None) for row in rows)
     trs = []
     for r, row in enumerate(rows):
@@ -116,6 +117,11 @@ def build_hwpx(path, elements):
 def L(text):
     """라벨 칸(회색 배경 + 굵게)"""
     return {"text": text, "label": True}
+
+
+def B(text):
+    """파란 글씨 칸(양식 안내 색 #0000FF)"""
+    return {"text": text, "blue": True}
 
 
 AN_NAME = "XYZ-AN-001_가상 예약 기능_기본설계서_v1.0.hwpx"

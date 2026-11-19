@@ -1,8 +1,10 @@
 """HWPX → 블록 목록 (제목·문단·표·그림).
 
-`hwpx_viewer.py` 의 읽기 부분을 그대로 옮겨 왔다. 바뀐 것은 하나뿐이다.
+`hwpx_viewer.py` 의 읽기 부분을 옮겨 왔다. 바뀐 것은 둘이다.
 - 블록마다 문서 안 차례 번호 `seq` 를 붙인다. `loc` 의 tbl/pic 번호는 run 안 차례라서
   한 문단에 표가 여럿이면 겹칠 수 있기 때문이다(docs/01_체크_분석.md 5.2).
+- 글자색: 검은색이 아닌 글자가 있으면 문단·칸에 `colors` 를 붙인다(공통-18 파란 글씨, 뷰어가 색으로 보임).
+  `colors` 는 글을 색마다 나눈 조각 [[글, 색 또는 None], ...] 이고 조각을 이으면 `text` 와 같다.
 """
 import re
 import zipfile
@@ -17,10 +19,57 @@ NS = {
 HP = "{%s}" % NS["hp"]
 HH = "{%s}" % NS["hh"]
 HC = "{%s}" % NS["hc"]
+RE_HEX = re.compile(r"#[0-9A-F]{6}")
+
+
+def color_of(value):
+    """글자색 → '#RRGGBB'(대문자). 검은색·없음·알 수 없는 꼴은 None"""
+    c = (value or "").upper()
+    return c if RE_HEX.fullmatch(c) and c != "#000000" else None
+
+
+def merge(pieces):
+    """이웃한 같은 색 조각을 합친다"""
+    out = []
+    for t, c in pieces:
+        if out and out[-1][1] == c:
+            out[-1][0] += t
+        else:
+            out.append([t, c])
+    return out
+
+
+def trim_pieces(pieces):
+    """글 조각들 → 앞뒤 공백을 뗀 글(strip)의 조각들. 공백뿐인 조각은 색 없음으로 본다.
+    색 있는 조각이 하나도 없으면 None"""
+    raw = "".join(t for t, _ in pieces)
+    lead, end = len(raw) - len(raw.lstrip()), len(raw.rstrip())
+    out, pos = [], 0
+    for t, c in pieces:
+        a, b = max(lead, pos), min(end, pos + len(t))
+        if a < b:
+            s = t[a - pos:b - pos]
+            out.append([s, c if s.strip() else None])
+        pos += len(t)
+    out = merge(out)
+    return out if any(c for _, c in out) else None
+
+
+def join_colors(blocks):
+    """칸 안 문단들의 조각 → 칸 글(문단을 줄바꿈으로 이은 글)의 조각. 색 있는 문단이 없으면 None"""
+    texted = [b for b in blocks if b.get("text")]
+    if not any(b.get("colors") for b in texted):
+        return None
+    pieces = []
+    for i, b in enumerate(texted):
+        if i:
+            pieces.append(["\n", None])
+        pieces += [list(x) for x in (b.get("colors") or [[b["text"], None]])]
+    return merge(pieces)
 
 
 def load_header(z):
-    """header.xml -> 스타일 이름, 문단모양별 개요수준, 글자모양(굵기/크기), 배경색"""
+    """header.xml -> 스타일 이름, 문단모양별 개요수준, 글자모양(굵기/크기/글자색), 배경색"""
     h = ET.fromstring(z.read("Contents/header.xml"))
     styles = {s.get("id"): s.get("name") for s in h.iter(HH + "style")}
     outline = {}
@@ -33,6 +82,7 @@ def load_header(z):
         chars[cp.get("id")] = {
             "size": int(cp.get("height", "1000")) / 100,
             "bold": cp.find(HH + "bold") is not None,
+            "color": color_of(cp.get("textColor")),
         }
     fills = {}
     for bf in h.iter(HH + "borderFill"):
@@ -60,9 +110,11 @@ class Builder:
         self.seq += 1
         return self.seq
 
-    def para_text(self, p):
-        out = []
+    def para_pieces(self, p):
+        """문단 → run 마다 [글, 글자색]"""
+        pieces = []
         for r in p.findall(HP + "run"):
+            out = []
             for t in r.findall(HP + "t"):
                 out.append(t.text or "")
                 for ch in t:  # 문단 안 강제 줄바꿈/탭을 보존
@@ -73,7 +125,8 @@ class Builder:
                     else:
                         out.append("".join(ch.itertext()))
                     out.append(ch.tail or "")
-        return "".join(out)
+            pieces.append(["".join(out), self.chars.get(r.get("charPrIDRef"), {}).get("color")])
+        return pieces
 
     def para_fmt(self, p):
         cps = [self.chars.get(r.get("charPrIDRef"), {}) for r in p.findall(HP + "run")]
@@ -87,11 +140,15 @@ class Builder:
         out = []
         for i, p in enumerate(plist):
             ploc = f"{loc}/p{i}"
-            text = self.para_text(p).strip()
+            pieces = self.para_pieces(p)
+            text = "".join(t for t, _ in pieces).strip()
             lvl = self.outline.get(p.get("paraPrIDRef"))
             if text:
                 blk = {"loc": ploc, "seq": self.next_seq(), "text": text,
                        "style": self.styles.get(p.get("styleIDRef")), **self.para_fmt(p)}
+                colors = trim_pieces(pieces)
+                if colors:
+                    blk["colors"] = colors
                 if lvl and "/" not in loc:  # 본문 최상위 문단만 제목 후보
                     self.counter[lvl - 1] += 1
                     self.counter[lvl:] = [0] * (len(self.counter) - lvl)
@@ -130,6 +187,9 @@ class Builder:
                     "bold": any(b.get("bold") for b in blocks),
                     "children": [b for b in blocks if b["type"] != "paragraph"],  # 중첩 표/그림
                 })
+                colors = join_colors(blocks)
+                if colors:
+                    cells[-1]["colors"] = colors
                 for rr in range(r, min(r + rs, R)):
                     for cc in range(c, min(c + cs, C)):
                         grid[rr][cc] = k  # 병합 셀은 같은 셀 번호로 채움

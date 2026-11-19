@@ -147,7 +147,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
-      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
+      sections: [], kind_sections: {}, toc: null, refs: [], id_format: null, tbd: [], template_marks: [], id_marks: [], color_marks: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
       unknown_tables: [], labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
@@ -422,10 +422,13 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       label(b.loc, '참고문헌 번호 [' + mm[1] + ']', 'info');
     });
 
-    // 문서 전체 훑기(공통-06·07) — TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글
+    // 문서 전체 훑기(공통-06·07·18) — TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글, 파란 글씨
     (function () {
       var marks = CFG.scan.unwritten_marks.map(function (x) { return new RegExp(x); });
       var examples = CFG.scan.example_words.map(function (w) { return w.toLowerCase(); });
+      var tcolors = CFG.scan.template_colors.map(function (c) { return c.toUpperCase(); });
+      var isT = function (c) { return c !== null && tcolors.indexOf(c) >= 0; };
+      var words = function (s) { return s.split(/\s+/).filter(function (w) { return w; }).join(' '); };
       var ids = {}, order = [], sec = '', front = true;
       function markOf(text) {
         for (var i = 0; i < marks.length; i++) { var mm = marks[i].exec(text || ''); if (mm) return mm[0]; }
@@ -445,15 +448,40 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var mm, re = new RegExp(RE_TBD.source, 'g');
         while ((mm = re.exec(text))) m.tbd.push({ loc: loc, section: sec, where: where, text: mm[0] });
       }
+      // 블록·칸의 파란 글씨(공백 하나로 이음)
+      function blueOf(x) {
+        return words((x.colors || []).filter(function (y) { return isT(y[1]); }).map(function (y) { return y[0]; }).join(' '));
+      }
+      function color(x, loc, where) {
+        var blue = blueOf(x);
+        if (!blue) return;
+        var why = hasTbd(blue) ? 'TBD' : markOf(blue) ? '양식 안내 글' : '그 밖';
+        m.color_marks.push({ loc: loc, section: sec, where: where, why: why, text: blue });
+      }
+      // 둘째 행부터의 칸(라벨 칸 뺌)에 파란 글씨가 있고 그 밖 글은 TBD 뿐인 표 → 그 칸들의 파란 글씨(100자까지), 아니면 ''
+      function blueOnly(t) {
+        var blue = [];
+        for (var i = 0; i < t.cells.length; i++) {
+          var x = t.cells[i];
+          if (x.r < 1 || isLabelCell(x, CFG)) continue;
+          var rest = (x.colors || [[x.text, null]]).filter(function (y) { return !isT(y[1]); }).map(function (y) { return y[0]; }).join('');
+          if (rest.replace(new RegExp(RE_TBD.source, 'g'), '').trim()) return '';
+          if (blueOf(x)) blue.push(blueOf(x));
+        }
+        // 파란 글씨도 TBD 뿐이면 예시가 아니라 안 채운 칸 (칸마다 TBD 로 센다)
+        if (!blue.join(' ').replace(new RegExp(RE_TBD.source, 'g'), '').replace(/[\s()\[\]\-.,:·/]+/g, '')) return '';
+        return blue.join(' ').slice(0, 100);
+      }
       function table(t, form) {
         var mk = null;
+        var blue = blueOnly(t);
+        if (blue) m.color_marks.push({ loc: t.loc, section: sec, where: '표 전체', why: '양식 예시 표', text: blue });
         t.cells.forEach(function (x) {
           var loc = cellLoc(t, x);
+          var lab = words(x.c > 0 ? cellText(t, x.r, 0) : cellText(t, 0, x.c)).slice(0, 20) || '표';
           see(x.text, loc);
-          if (!form) {
-            var lab = x.c > 0 ? cellText(t, x.r, 0) : cellText(t, 0, x.c);
-            tbd(x.text, loc, lab.split(/\s+/).filter(function (w) { return w; }).join(' ').slice(0, 20) || '표');
-          }
+          if (!form) tbd(x.text, loc, lab);
+          if (!blue) color(x, loc, isLabelCell(x, CFG) ? '라벨 칸' : lab);
           if (mk === null) { var w = markOf(x.text); if (w) mk = [loc, w]; }
           x.children.forEach(function (ch) { if (ch.type === 'table') table(ch, form); });
         });
@@ -462,16 +490,17 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         t.cells.forEach(function (x) { var w = x.text.trim().toLowerCase(); if (examples.indexOf(w) >= 0) seen[w] = true; });
         var hit = Object.keys(seen).sort();
         if (hit.length >= CFG.scan.example_min) m.template_marks.push({ loc: t.loc, section: sec, where: '양식 예시 표', text: hit.join(', ') });
+        else if (blue) m.template_marks.push({ loc: t.loc, section: sec, where: '양식 예시 표', text: '파란 글씨뿐: ' + blue.slice(0, 30) });
       }
       blocks.forEach(function (b) {
-        if (b.type === 'heading') { sec = b.number; front = false; tbd(b.text, b.loc, '장절 제목'); see(b.text, b.loc); }
+        if (b.type === 'heading') { sec = b.number; front = false; tbd(b.text, b.loc, '장절 제목'); see(b.text, b.loc); color(b, b.loc, '장절 제목'); }
         else if (b.type === 'paragraph') {
-          tbd(b.text, b.loc, '본문'); see(b.text, b.loc);
+          tbd(b.text, b.loc, '본문'); see(b.text, b.loc); color(b, b.loc, '본문');
           var w = markOf(b.text);
           if (w) m.template_marks.push({ loc: b.loc, section: sec, where: '양식 안내 글', text: w });
         } else if (b.type === 'table') {
           var role = roleOf[b.loc];
-          if (role === 'toc') { b.cells.forEach(function (x) { see(x.text, cellLoc(b, x)); }); return; }
+          if (role === 'toc') { b.cells.forEach(function (x) { see(x.text, cellLoc(b, x)); color(x, cellLoc(b, x), '목차'); }); return; }
           table(b, front || role === 'revision');
         }
       });

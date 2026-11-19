@@ -14,7 +14,7 @@ from qmo import sample
 from qmo.config import CFG
 from qmo.docmap import build_map, link_pairs
 from qmo.hwpx import convert
-from qmo.sample import L, _p, _table, build_hwpx
+from qmo.sample import B, L, _p, _table, build_hwpx
 
 ROOT = Path(__file__).resolve().parents[1]
 JS_DIR = ROOT / "src" / "qmo" / "viewer" / "js"
@@ -65,6 +65,13 @@ def edge_elements():
                ["RQ-FR-RS-BK-010", "꾸밈 없음", None, "", None]]),
         ("h", 1, "요구사항 목록 둘째"),
         ("t", [[L("요구사항 ID"), L("요구사항명")], ["RQ-FR-RS-BK-010", "꾸밈 없음"]]),
+        ("raw", '<hp:p paraPrIDRef="1" styleIDRef="1"><hp:run charPrIDRef="2"><hp:t> 파란 장절 </hp:t></hp:run></hp:p>'),
+        ("raw", '<hp:p paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="2"><hp:t>  </hp:t></hp:run><hp:run charPrIDRef="0">'
+                '<hp:t>앞 </hp:t></hp:run><hp:run charPrIDRef="2"><hp:t>TBD<hp:tab/>파란</hp:t></hp:run><hp:run charPrIDRef="2"><hp:t> 이어짐 </hp:t></hp:run></hp:p>'),
+        ("raw", _p("작성 예시: 파란 안내", blue=True)),
+        ("t", [[L("테이블"), L("설명")], [B("TB_EXAMPLE"), B("예시\n설명")], ["", "TBD"]]),
+        ("t", [[L("항목"), L("값")], ["출처", B("2026. 05. 15. 출처 보완")], ["비고", "검은 글"]]),
+        ("t", [[L("항목"), L("값")], [{"text": "출처", "label": True, "blue": True}, B("(TBD)")], ["", B("TBD")]]),
     ]
 
 

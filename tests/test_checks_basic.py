@@ -96,7 +96,7 @@ def test_not_performed_without_tables(tmp_path):
 
 
 def test_checks_only_for_basic_design(an, ds, tmp_path):
-    common = [f"공통-0{n}" for n in range(1, 10)]                           # 공통은 두 문서에 각각
+    common = [*(f"공통-0{n}" for n in range(1, 10)), "공통-18"]              # 공통은 두 문서에 각각
     assert [r["id"] for r in run_checks(an[1])] == ["기본-01", "기본-02", "기본-03", "기본-04", *common]
     # 가짜 견본은 문제 없음 — 식별자 형식 표·코드표가 없어 공통-07·09 만 미수행
     assert {r["id"]: r["verdict"] for r in run_checks(an[1]) if r["verdict"] != "적합"} == {"공통-07": "미수행", "공통-09": "미수행"}

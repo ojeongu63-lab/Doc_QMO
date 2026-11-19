@@ -16,6 +16,7 @@
 - refs      : 참고문헌 번호 — 첫머리가 '[01]' 꼴인 본문 문단들(공통-04)
 - id_format : 식별자 형식 표의 형식 글(예: RQ-종류코드-구성코드-분류코드-일련번호(3자리))(공통-07)
 - tbd, template_marks, id_marks : 문서 전체를 훑어 모은 TBD 자리, 양식 안내 글귀·예시 표, 식별자처럼 보이는 글(공통-06·07)
+- color_marks : 양식 안내 글자색(파란 글씨)이 남은 자리와 그 까닭(공통-18)
 - other_tables : '관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)와 그 행들 — 목록 표처럼 행마다 요구사항을 읽는다
 - unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
@@ -121,7 +122,7 @@ class MapBuilder:
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
-            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], tables=OrderedDict(),
+            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], id_format=None, tbd=[], template_marks=[], id_marks=[], color_marks=[], tables=OrderedDict(),
             missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], unknown_tables=[],
             labels=OrderedDict(), summary=OrderedDict())
 
@@ -563,14 +564,19 @@ class MapBuilder:
 
     # 문서 전체 훑기 -------------------------------------------------------
     def scan_text(self):
-        """문서 전체 글을 훑어 공통-06·07 이 쓸 자리를 모은다(체크는 문서 지도만 보므로).
+        """문서 전체 글을 훑어 공통-06·07·18 이 쓸 자리를 모은다(체크는 문서 지도만 보므로).
         tbd            TBD 표시 [{loc, section, where, text}] — 장절 제목·본문 문단·표 칸. 첫 장절 앞 표·목차 표·개정이력은 뺀다
                        where 는 '장절 제목' / '본문' / 표 칸이면 그 행 첫 칸(첫 열이면 머리글)의 글
         template_marks 양식 그대로인 곳 [{loc, section, where, text}] — 양식 안내 글귀가 남은 문단·표(표마다 첫 곳), 양식 예시 표
+                       (예시 낱말이 든 표, 본문 칸이 파란 글씨뿐인 표)
         id_marks       식별자처럼 보이는 글 [{text, loc, n, glued}] — 서로 다른 글마다 처음 자리와 나온 수. glued = 앞에 영문자가 붙음
+        color_marks    양식 안내 글자색(파란 글씨) [{loc, section, where, why, text}] — 문서 전체(표지·목차·개정이력 포함).
+                       text 는 파란 글씨만. why 는 'TBD' / '양식 안내 글' / '양식 예시 표'(표 하나로 셈) / '그 밖'.
+                       where 는 tbd 와 같되 라벨 칸이면 '라벨 칸', 파란 글씨뿐인 표는 '표 전체'
         section 은 가장 가까운 앞 장절 번호(첫 장절 앞이면 '')."""
         marks = [re.compile(x) for x in CFG["scan"]["unwritten_marks"]]
         examples = {w.lower() for w in CFG["scan"]["example_words"]}
+        tcolors = {c.upper() for c in CFG["scan"]["template_colors"]}
         ids = OrderedDict()
         st = {"sec": "", "front": True}
 
@@ -593,14 +599,44 @@ class MapBuilder:
             for mm in iu.RE_TBD.finditer(text):
                 self.m["tbd"].append(OrderedDict(loc=loc, section=st["sec"], where=where, text=mm.group(0)))
 
+        def blue_of(x):
+            """블록·칸의 파란 글씨(공백 하나로 이음)"""
+            return " ".join(" ".join(t for t, c in x.get("colors") or [] if c in tcolors).split())
+
+        def color(x, loc, where):
+            blue = blue_of(x)
+            if blue:
+                why = "TBD" if iu.has_tbd(blue) else "양식 안내 글" if mark_of(blue) else "그 밖"
+                self.m["color_marks"].append(OrderedDict(loc=loc, section=st["sec"], where=where, why=why, text=blue))
+
+        def blue_only(t):
+            """둘째 행부터의 칸(라벨 칸 뺌)에 파란 글씨가 있고 그 밖 글은 TBD 뿐인 표 → 그 칸들의 파란 글씨(100자까지), 아니면 ''.
+            파란 글씨도 TBD 뿐이면 예시가 아니라 안 채운 칸이므로 '' (칸마다 TBD 로 센다)"""
+            blue = []
+            for x in t["cells"]:
+                if x["r"] < 1 or is_label_cell(x):
+                    continue
+                rest = "".join(s for s, c in x.get("colors") or [[x["text"], None]] if c not in tcolors)
+                if iu.RE_TBD.sub("", rest).strip():
+                    return ""
+                blue += [blue_of(x)] if blue_of(x) else []
+            if not re.sub(r"[\s()\[\]\-.,:·/]+", "", iu.RE_TBD.sub("", " ".join(blue))):
+                return ""
+            return " ".join(blue)[:100]
+
         def table(t, form):
             mk = None
+            blue = blue_only(t)
+            if blue:
+                self.m["color_marks"].append(OrderedDict(loc=t["loc"], section=st["sec"], where="표 전체", why="양식 예시 표", text=blue))
             for x in t["cells"]:
                 loc = cell_loc(t, x)
+                lab = " ".join((cell_text(t, x["r"], 0) if x["c"] > 0 else cell_text(t, 0, x["c"])).split())[:20] or "표"
                 see(x["text"], loc)
                 if not form:
-                    lab = cell_text(t, x["r"], 0) if x["c"] > 0 else cell_text(t, 0, x["c"])
-                    tbd(x["text"], loc, " ".join(lab.split())[:20] or "표")
+                    tbd(x["text"], loc, lab)
+                if not blue:
+                    color(x, loc, "라벨 칸" if is_label_cell(x) else lab)
                 if mk is None:
                     w = mark_of(x["text"])
                     if w:
@@ -610,18 +646,22 @@ class MapBuilder:
                         table(ch, form)
             if mk:
                 self.m["template_marks"].append(OrderedDict(loc=mk[0], section=st["sec"], where="양식 안내 글", text=mk[1]))
-            else:
-                hit = sorted({x["text"].strip().lower() for x in t["cells"]} & examples)
-                if len(hit) >= CFG["scan"]["example_min"]:
-                    self.m["template_marks"].append(OrderedDict(loc=t["loc"], section=st["sec"], where="양식 예시 표", text=", ".join(hit)))
+                return
+            hit = sorted({x["text"].strip().lower() for x in t["cells"]} & examples)
+            if len(hit) >= CFG["scan"]["example_min"]:
+                self.m["template_marks"].append(OrderedDict(loc=t["loc"], section=st["sec"], where="양식 예시 표", text=", ".join(hit)))
+            elif blue:
+                self.m["template_marks"].append(OrderedDict(loc=t["loc"], section=st["sec"], where="양식 예시 표", text="파란 글씨뿐: " + blue[:30]))
         for b in self.blocks:
             if b["type"] == "heading":
                 st["sec"], st["front"] = b["number"], False
                 tbd(b["text"], b["loc"], "장절 제목")
                 see(b["text"], b["loc"])
+                color(b, b["loc"], "장절 제목")
             elif b["type"] == "paragraph":
                 tbd(b["text"], b["loc"], "본문")
                 see(b["text"], b["loc"])
+                color(b, b["loc"], "본문")
                 w = mark_of(b["text"])
                 if w:
                     self.m["template_marks"].append(OrderedDict(loc=b["loc"], section=st["sec"], where="양식 안내 글", text=w))
@@ -630,6 +670,7 @@ class MapBuilder:
                 if role == "toc":
                     for x in b["cells"]:
                         see(x["text"], cell_loc(b, x))
+                        color(x, cell_loc(b, x), "목차")
                     continue
                 table(b, st["front"] or role == "revision")
         self.m["id_marks"] = list(ids.values())
