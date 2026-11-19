@@ -84,14 +84,13 @@ def cmd_serve(a):
 
 def cmd_check(a):
     """HWPX 를 읽어 문서 지도를 만들고 검토 체크를 돌려 판정을 찍는다(-v 면 지적까지)"""
-    from .checks import run_checks
+    from .checks import run_all
     maps = []
     for f in a.files:
         m = build_map(convert(f), os.path.basename(f))
         maps.append((f, m))
     link_pairs([m for _, m in maps])
-    for f, m in maps:
-        rs = run_checks(m)
+    for (f, m), rs in zip(maps, run_all([m for _, m in maps])):
         print(f"■ {os.path.basename(f)} — {m['kind'] or '검토 대상 아님'}")
         if not rs:
             print("   (돌릴 체크 없음)")

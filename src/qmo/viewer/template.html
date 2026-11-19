@@ -403,10 +403,11 @@ function showFinding(gi,ci,fi){
 function drawEvidence(){
   const g=GROUPS[evG],r=g.checks[evCi],ev=r.evidence,nb=ev.rows.filter(x=>x.bad.length).length;
   const rows=ev.rows.filter(x=>!evOnly||x.bad.length);
+  const pc=c=>{const dn=ev.docs&&ev.docs[c];return dn?paneOf(g,{doc:dn}):g.p};   // 쌍 체크는 칸마다 자리가 있는 문서가 다르다
   $('#evm').innerHTML=`<h3>${esc(r.id)} ${esc(r.name)} — 근거</h3><div class="w">${esc(ev.how)}</div>`
     +`<div class="bar"><label><input type="checkbox" id="evonly"${evOnly?' checked':''}> 다른 줄만 보기 (${nb} / ${ev.rows.length}줄)</label><span class="w">칸을 누르면 그 자리로 가요</span><button id="evx" style="margin-left:auto">닫기</button></div>`
     +`<table class="ev"><tr><th>ID</th>${ev.cols.map(c=>`<th>${esc(c)}</th>`).join('')}<th>견줌</th></tr>`
-    +rows.map(x=>`<tr><td>${esc(x.key)}</td>${ev.cols.map(c=>{const loc=x.locs[c];return `<td class="${x.bad.indexOf(c)>=0?'bad':''}"${loc?` data-to="${esc(loc)}" data-p="${g.p}"`:''}>${esc(x.values[c]==null?'':x.values[c])}</td>`}).join('')}<td>${esc(x.verdict)}</td></tr>`).join('')
+    +rows.map(x=>`<tr><td>${esc(x.key)}</td>${ev.cols.map(c=>{const loc=x.locs[c];return `<td class="${x.bad.indexOf(c)>=0?'bad':''}"${loc&&pc(c)>=0?` data-to="${esc(loc)}" data-p="${pc(c)}"`:''}>${esc(x.values[c]==null?'':x.values[c])}</td>`}).join('')}<td>${esc(x.verdict)}</td></tr>`).join('')
     +'</table>';
   $('#evid').hidden=false;
 }

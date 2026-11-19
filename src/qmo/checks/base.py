@@ -11,10 +11,11 @@
     summary    무엇을 몇 개 견줬나
     skipped    못 한 부분과 까닭(일부만 못 했으면 판정은 남은 부분으로)
     notes      판정에 영향 없는 참고
-    findings   지적들 [{title, message, view, places: [{where, loc, text, bad}]}]
+    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}]}]
                loc 이 None 이면 문서에 없는 자리('목차에 없음' 같은) — 칠할 곳 없이 목록에만 보인다
+               doc = 그 자리가 있는 문서의 파일 이름(쌍 체크 추적-01~05 만) — 뷰어가 기본·상세 칸을 고른다
     evidence   근거 표 {how, cols, rows: [{key, values: {칸: 글}, locs: {칸: 자리}, verdict, bad: [칸…]}]}
-               적합인 체크도 어디서 무엇을 읽고 판정했는지 남긴다
+               적합인 체크도 어디서 무엇을 읽고 판정했는지 남긴다. 쌍 체크는 docs = {칸: 그 칸 자리가 있는 문서의 파일 이름}
 """
 import re
 from collections import OrderedDict
@@ -26,7 +27,7 @@ CHECKS = OrderedDict()          # 체크 ID → {id, group, view, name, target, 
 
 
 def check(cid, group, view, name, target):
-    """체크 등록. target: 'AN'(기본설계서) / 'DS'(상세설계서) — 쌍·공통은 그 체크를 만들 때 더한다"""
+    """체크 등록. target: 'AN'(기본설계서) / 'DS'(상세설계서) / 'pair'(문서 쌍 — fn(기본설계서 지도, 상세설계서 지도))"""
     def deco(fn):
         CHECKS[cid] = dict(id=cid, group=group, view=view, name=name, target=target, fn=fn)
         return fn
@@ -39,8 +40,11 @@ def clip(x, n=80):
     return x if len(x) <= n else x[:n] + "…"
 
 
-def place(where, loc, text="", bad=False):
-    return OrderedDict(where=where, loc=loc, text=clip(text), bad=bool(bad))
+def place(where, loc, text="", bad=False, doc=None):
+    p = OrderedDict(where=where, loc=loc, text=clip(text), bad=bool(bad))
+    if doc:
+        p["doc"] = doc
+    return p
 
 
 def finding(title, message, places=(), view=None):
@@ -53,8 +57,11 @@ def ev_row(key, values, locs, verdict, bad=()):
                        locs=OrderedDict(locs), verdict=verdict, bad=bad)
 
 
-def evidence(cols, rows, how):
-    return OrderedDict(how=how, cols=list(cols), rows=list(rows))
+def evidence(cols, rows, how, docs=None):
+    ev = OrderedDict(how=how, cols=list(cols), rows=list(rows))
+    if docs:
+        ev["docs"] = OrderedDict(docs)
+    return ev
 
 
 def result(cid, findings=(), summary="", skipped=(), notes=(), performed=True, evidence=None, candidates=""):
@@ -77,20 +84,38 @@ def result(cid, findings=(), summary="", skipped=(), notes=(), performed=True, e
     return out
 
 
+def _run(spec, *maps):
+    try:
+        return spec["fn"](*maps)
+    except Exception as e:                        # 버그 — 화면에 그대로 보여 고친다
+        r = OrderedDict((k, spec[k]) for k in ("id", "group", "view", "name", "target"))
+        r.update(verdict="오류", summary=f"체크가 멈춤: {type(e).__name__}: {e}", skipped=[], notes=[], findings=[])
+        return r
+
+
 def run_checks(m):
     """문서 지도 하나에 그 문서 종류의 체크를 모두 돌린다. 체크가 멈추면 '오류' 결과로 남기고 다음 체크로 간다."""
-    out = []
     if not m.get("target"):
-        return out
-    for spec in CHECKS.values():
-        if spec["target"] != m["kind"]:
-            continue
-        try:
-            out.append(spec["fn"](m))
-        except Exception as e:                    # 버그 — 화면에 그대로 보여 고친다
-            r = OrderedDict((k, spec[k]) for k in ("id", "group", "view", "name", "target"))
-            r.update(verdict="오류", summary=f"체크가 멈춤: {type(e).__name__}: {e}", skipped=[], notes=[], findings=[])
-            out.append(r)
+        return []
+    return [_run(spec, m) for spec in CHECKS.values() if spec["target"] == m["kind"]]
+
+
+def run_pair_checks(an, ds):
+    """기본설계서 ↔ 그 짝 상세설계서에 쌍 체크(추적-01~05)를 모두 돌린다."""
+    return [_run(spec, an, ds) for spec in CHECKS.values() if spec["target"] == "pair"]
+
+
+def run_all(maps):
+    """함께 연 문서 지도들(짝은 link_pairs 로 이미 이어 둠) → 문서마다 체크 결과 목록.
+    상세설계서는 자기 체크 뒤에, 짝 기본설계서가 함께 열려 있으면 쌍 체크(추적-01~05)를 붙인다."""
+    by_name = {m["file"]["name"]: m for m in maps if m.get("kind") == "AN"}
+    out = []
+    for m in maps:
+        rs = run_checks(m)
+        an = by_name.get((m.get("pair") or {}).get("name")) if m.get("kind") == "DS" and m.get("target") else None
+        if an is not None:
+            rs += run_pair_checks(an, m)
+        out.append(rs)
     return out
 
 
