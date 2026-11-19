@@ -96,10 +96,10 @@ def test_not_performed_without_tables(tmp_path):
 
 
 def test_checks_only_for_basic_design(an, ds, tmp_path):
-    common = [f"공통-{n:02d}" for n in (*range(1, 14), 18)]                    # 공통은 두 문서에 각각
+    common = [f"공통-{n:02d}" for n in (*range(1, 14), *range(15, 19))]        # 공통은 두 문서에 각각(14 오탈자는 아직)
     assert [r["id"] for r in run_checks(an[1])] == ["기본-01", "기본-02", "기본-03", "기본-04", *common]
-    # 가짜 견본은 문제 없음 — 식별자 형식 표·코드표가 없어 공통-07·09 만 미수행
-    assert {r["id"]: r["verdict"] for r in run_checks(an[1]) if r["verdict"] != "적합"} == {"공통-07": "미수행", "공통-09": "미수행"}
+    # 가짜 견본에는 식별자 형식 표·코드표가 없음 — 공통-07·09 는 미수행, 공통-17(필수 표)은 그 넷을 지적. 그 밖은 문제 없음
+    assert {r["id"]: r["verdict"] for r in run_checks(an[1]) if r["verdict"] != "적합"} == {"공통-07": "미수행", "공통-09": "미수행", "공통-17": "부적합"}
     assert [r["id"] for r in run_checks(ds[1])] == [*(f"상세-0{n}" for n in range(1, 7)), *common]   # 상세설계서에는 상세·공통 체크만
 
 

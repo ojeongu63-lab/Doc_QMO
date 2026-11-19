@@ -39,9 +39,10 @@ labels = ["목차"]
 heading_marks = ["제목 차례"]
 
 [expected]
-# 문서 종류마다 있어야 하는 표 역할 (못 찾으면 '못 찾음'으로 보인다)
-AN = ["revision", "priority_def", "item_list", "an_trace"]
-DS = ["revision", "item_list", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"]
+# 문서 종류마다 있어야 하는 표 역할 (못 찾으면 '못 찾음'으로 보인다 · 공통-17 필수 표 존재가 지적한다)
+# 코드표 셋은 공통-17 을 만들며 더함(11-19). 식별자 형식 표는 역할 표가 아니라 따로 본다(id_format)
+AN = ["revision", "kind_codes", "comp_codes", "class_codes", "priority_def", "item_list", "an_trace"]
+DS = ["revision", "kind_codes", "comp_codes", "class_codes", "item_list", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "ds_appendix"]
 # 없어도 되는 표
 optional = ["ds_tables"]
 

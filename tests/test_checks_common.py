@@ -1,4 +1,4 @@
-"""공통-01~13, 18 — 가짜 기본설계서로 판정을 확인한다(실제 회사 문서는 쓰지 않음)."""
+"""공통-01~13, 15~18 — 가짜 기본설계서로 판정을 확인한다(실제 회사 문서는 쓰지 않음)."""
 from qmo.checks import run_checks
 from qmo.docmap import build_map
 from qmo.hwpx import convert
@@ -189,3 +189,25 @@ def test_c13_candidates_need_review(tmp_path):
         ("숫자 + ms", "숫자 단위 띄어쓰기 — 붙여 씀 1곳(예: 300ms), 띄어 씀 1곳(예: 500 ms)", True)]
     assert [(p["text"], p["bad"]) for p in r["findings"][0]["places"]] == [("Data Input", True), ("DataInput", False), ("DataInput", False)]  # 적게 쓴 쪽을 칠함
     assert run(tmp_path, [("h", 1, "개요"), ("p", "표기가 하나뿐인 DataInput")])["공통-13"]["verdict"] == "적합"
+
+
+def test_c15_c16_c17(tmp_path):
+    rs = doc(tmp_path, rules=id_rules(), body=[("h", 2, "참고"), ("p", "RQ-FR-RS-BK-001RQ-FR-RS-BK-002, 범위 RQ-FR-RS-BK-001~002RQ-FR-RS-BK-004"),
+                                               ("h", 2, "다른 분류 [ID: RQ-FR-RS-XX-001]")])
+    assert [(x["title"], x["message"]) for x in rs["공통-15"]["findings"]] == [
+        ("1.2 참고", "RQ-FR-RS-BK-001 + RQ-FR-RS-BK-002 — 원문 'RQ-FR-RS-BK-001RQ-FR-RS-BK-002'"),
+        ("1.2 참고", "RQ-FR-RS-BK-001~002 + RQ-FR-RS-BK-004 — 원문 'RQ-FR-RS-BK-001~002RQ-FR-RS-BK-004'")]
+    r16 = rs["공통-16"]
+    assert r16["summary"] == "주 분류코드 BK · 다른 분류코드 XX"
+    assert [(x["title"], x["message"]) for x in r16["findings"]] == [("분류코드 XX", "분류코드가 XX인 식별자 1개 — 주 분류코드는 BK: RQ-FR-RS-XX-001")]
+    # 공통-17: 식별자 형식 표·코드표는 있음. 견본 기본설계서에는 우선순위 정의표·추적성 표가 없음
+    r17 = rs["공통-17"]
+    assert r17["summary"] == "필수 표 8개 가운데 없거나 빈 표 2개"
+    assert [x["title"] for x in r17["findings"]] == ["우선순위 정의표", "요구사항 추적성 표"]
+    assert r17["findings"][0]["message"].startswith("표 없음 — 앞 장절 제목에")
+    r17 = doc(tmp_path, list_ids=[])["공통-17"]                                         # 머리글만 있는 목록 표, 식별자 형식 표 없음
+    assert [(x["title"], x["message"]) for x in r17["findings"]][:2] == [
+        ("식별자 형식 표", "표 없음 — '식별자 부여' 장절 아래에 '식별자 형식' 칸이 있는 표를 찾지 못함"),
+        ("종류코드 표", "표 없음 — 앞 장절 제목에 '종류 코드'의 낱말이 차례대로 들어 있고 머리글에 '코드', '코드 이름' 칸이 있는 표를 찾지 못함")]
+    assert ("요구사항 목록", "내용 행 없음: 요구사항 목록") in [(x["title"], x["message"]) for x in r17["findings"]]
+    assert doc(tmp_path, body=[("p", "식별자 없음")], list_ids=[])["공통-15"]["verdict"] == "적합"

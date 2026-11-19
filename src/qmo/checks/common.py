@@ -1,4 +1,4 @@
-"""공통-01~13, 18 — 기본설계서·상세설계서 각각에 돈다(공통-14~17 은 다음에).
+"""공통-01~13, 15~18 — 기본설계서·상세설계서 각각에 돈다(공통-14 오탈자는 사내 LLM — 다음에).
 
 로직은 reference/09_체크별_로직.md 4장.
     공통-01 문서번호: 파일 이름 ↔ 표지
@@ -14,6 +14,9 @@
     공통-11 목차 ↔ 본문 장절 제목: 목차 줄마다 같은 제목(공백 무시)의 본문 장절
     공통-12 장절번호 연속성, 쪽번호 순서: 장절 단계 건너뜀, 목차 번호 ↔ 본문 번호, 목차 쪽 번호
     공통-13 용어·단위·약어 표기 통일(반자동): 표기가 갈린 곳을 지적이 아니라 후보로 낸다 → 확인 필요
+    공통-15 식별자 연접: 식별자 바로 뒤에 다른 식별자가 구분자 없이 붙은 곳(다른 체크는 갈라 읽는다)
+    공통-16 분류코드 혼용: 그 문서가 부여한 ID 의 분류코드(넷째 자리)별 수 — 가장 많은 것이 주 분류코드
+    공통-17 필수 표 존재: 문서 종류마다 있어야 하는 표(설정 [expected])와 식별자 형식 표
     공통-18 양식 글자색(파란 글씨) 남음: 옛 체크리스트에 없는 항목(사용자 결정, 2026-11-19). 양식의 파란 글씨는
             '채우거나 바꾸라'는 안내 색이라 제출 문서에서는 모두 검은색이어야 한다
 파일 이름은 문서 밖이라 칠할 자리가 없다(자리 loc 없음 — 목록에만 보인다).
@@ -809,6 +812,92 @@ def c13(m):
                                                 f"같은데 공백·하이픈이 다르게 쓰인 것({CFG['terms']['min_len']}글자 미만·식별자·대소문자만 다른 것은 뺌), "
                                                 "② 설정의 동의어 묶음이 둘 이상 나온 것, ③ 같은 단위를 숫자와 붙여 쓰기도 띄어 쓰기도 한 것. "
                                                 "지적이 아니라 후보 — 적게 쓴 표기를 칠함"))
+
+
+# ---------------------------------------------------------------- 공통-15 식별자 연접
+@check("공통-15", GROUP, "형식", "식별자 연접 (구분자 누락)", "both")
+def c15(m):
+    A, B = "읽은 글", "판별"
+    xs = m.get("id_concat", [])
+    fs, ev = [], []
+    for x in xs:
+        parts = " + ".join(x["parts"])
+        fs.append(finding(sec_title(m, x["section"]), f"{parts} — 원문 '{x['text']}'", [place(x["where"], x["loc"], x["text"], True)]))
+        ev.append(ev_row(f"{sec_title(m, x['section'])} · {x['where']}", {A: x["text"], B: "구분자 없이 붙음: " + parts}, {A: x["loc"]}, "붙음", [A, B]))
+    n_ids = sum(x["n"] for x in m.get("id_marks", []))
+    ev.insert(0, ev_row("문서 전체", {A: f"식별자처럼 보이는 글 {n_ids}곳(목차 포함)", B: f"구분자 없이 붙은 곳 {len(xs)}곳" if xs else "붙은 곳 없음"},
+                        {}, f"붙음 {len(xs)}곳" if xs else "붙은 곳 없음", [B] if xs else []))
+    return result("공통-15", fs, summary=f"붙은 곳 {len(xs)}곳" if xs else "붙은 곳 없음",
+                  evidence=evidence((A, B), ev, "장절 제목·본문 문단·표 칸(목차 표 뺌)마다 식별자 바로 뒤에 다른 식별자가 구분자(띄어쓰기·쉼표·줄바꿈·/ 등) 없이 "
+                                                "이어진 곳(…-002RQ-… 꼴, 범위 끝 '~003' 뒤 포함). 다른 체크는 이런 곳을 갈라 읽는다"))
+
+
+# ---------------------------------------------------------------- 공통-16 분류코드 혼용
+@check("공통-16", GROUP, "형식", "분류코드 혼용", "both")
+def c16(m):
+    own = CFG["kind"]["own_prefix"].get(m["kind"] or "", "")
+    by = OrderedDict()                       # 분류코드 → {식별자: 처음 자리}
+    for x in m.get("id_marks", []):
+        if own and x["text"].startswith(own + "-") and RE_FULL_ID.fullmatch(x["text"]):
+            by.setdefault(x["text"].split("-")[3], OrderedDict()).setdefault(x["text"], x["loc"])
+    if not by:
+        why = "그 문서가 부여한 식별자가 없음"
+        return result("공통-16", summary=why, skipped=[why], performed=False)
+    codes = list(by)
+    main = max(codes, key=lambda c: (len(by[c]), -codes.index(c)))
+    A, B = "쓴 식별자 수", "식별자"
+    fs, ev = [], []
+    for c, xs in by.items():
+        ids = sorted(xs)
+        shown = ", ".join(ids[:8]) + (f" 외 {len(ids) - 8}개" if len(ids) > 8 else "")
+        if c != main:
+            fs.append(finding(f"분류코드 {c}", f"분류코드가 {c}인 식별자 {len(ids)}개 — 주 분류코드는 {main}: {shown}",
+                              [place("식별자", xs[i], i, True) for i in ids[:20]]))
+        ev.append(ev_row(f"분류코드 {c}", {A: f"{len(ids)}개", B: shown}, {B: xs[ids[0]]},
+                         "주 분류코드" if c == main else f"다른 분류코드 — 주 분류코드는 {main}", [] if c == main else [A, B]))
+    return result("공통-16", fs, summary=f"주 분류코드 {main}" + (f" · 다른 분류코드 {', '.join(c for c in codes if c != main)}" if len(codes) > 1 else ""),
+                  evidence=evidence((A, B), ev, f"문서 전체(목차 포함)에서 그 문서가 부여한 식별자({own}-…)를 모아 분류코드(넷째 자리)별로 "
+                                                "서로 다른 식별자 수를 셈 — 가장 많은 것(같으면 먼저 나온 것)이 주 분류코드. 공통-09 와 겹쳐도 둘 다 지적"))
+
+
+# ---------------------------------------------------------------- 공통-17 필수 표 존재
+@check("공통-17", GROUP, "구조", "필수 표 존재", "both")
+def c17(m):
+    roles = list(CFG["expected"].get(m["kind"] or "", []))
+    roles.insert(1 if roles[:1] == ["revision"] else 0, "id_format")
+    optional = set(CFG["expected"]["optional"])
+    missing = {x["role"]: x for x in m.get("missing", [])}
+    A, B = "표", "상태"
+    fs, ev, notes = [], [], []
+    for role in roles:
+        if role == "id_format":
+            f = m.get("id_format")
+            lab = "식별자 형식 표"
+            if f:
+                ev.append(ev_row(lab, {A: f"{sec_title(m, f['section'])}의 표", B: "있음 — " + clip(f["text"], 60)}, {A: f["loc"]}, "있음"))
+            else:
+                why = "'식별자 부여' 장절 아래에 '식별자 형식' 칸이 있는 표를 찾지 못함"
+                fs.append(finding(lab, f"표 없음 — {why}"))
+                ev.append(ev_row(lab, {A: "(없음)", B: why}, {}, "표 없음", [A]))
+            continue
+        lab = table_label(m, role)
+        t = m["tables"].get(role)
+        why = unavailable(m, role)
+        if why is None:
+            n = len([r for r in m["lists"].get(role, []) if "group" not in r])
+            ev.append(ev_row(lab, {A: f"{sec_title(m, t['section'])}의 표" if t["section"] else "표", B: f"있음 — 내용 {n}행"}, {A: t["loc"]}, "있음"))
+            continue
+        detail = missing[role]["why"] if t is None and role in missing else why
+        if role in optional:
+            notes.append(f"{lab}: {why.split(':')[0]} — 없어도 되는 표")
+            ev.append(ev_row(lab, {A: "(없음)" if t is None else "표", B: detail}, {A: t["loc"]} if t else {}, "없음(없어도 됨)"))
+            continue
+        fs.append(finding(lab, f"{why.split(':')[0]} — {detail}" if t is None else why, [place(lab, t["loc"], lab, True)] if t else []))
+        ev.append(ev_row(lab, {A: "(없음)" if t is None else "표", B: detail}, {A: t["loc"]} if t else {}, why.split(":")[0], [A] if t is None else [B]))
+    return result("공통-17", fs, summary=f"필수 표 {len(roles) - len([r for r in roles if r in optional])}개 가운데 없거나 빈 표 {len(fs)}개", notes=notes,
+                  evidence=evidence((A, B), ev, "문서 종류마다 있어야 하는 표(설정 [expected] — 없어도 되는 표는 참고)와 식별자 형식 표를 찾음. "
+                                                "역할 표는 앞 장절 제목 낱말과 머리글의 필요한 칸으로 알아보므로, 필요한 칸이 없는 표도 '표 없음'으로 나온다(까닭에 필요한 칸을 적음). "
+                                                "머리글만 있고 내용 행이 없으면 '내용 행 없음'"))
 
 
 # ---------------------------------------------------------------- 공통-18 양식 글자색(파란 글씨) 남음
