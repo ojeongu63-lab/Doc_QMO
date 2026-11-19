@@ -147,6 +147,26 @@ def collect(m):
     return places, skipped, notes
 
 
+def own_id_locs(m):
+    """그 문서가 부여한 ID(기본 RQ, 상세 DS) → 처음 나온 자리. 위치 다섯 곳(목록·장절 제목·본문 표·추적성 표/부록 A·목차)과
+    역할 표의 행들(시퀀스·인터페이스·테이블 목록 등, 범위는 펼침)에서 모은다.
+    옛 로직은 문서 전체 글에서 모았다 — 문서 지도에는 전체 글이 없어 이것으로 대신한다(그 문서의 ID 는 거의 다 여기 있다)."""
+    pfx = own(m)
+    places, _, _ = collect(m)
+    seen = OrderedDict()
+    for p in places:
+        for i in p["seq"]:
+            seen.setdefault(i, p["id_locs"][i])
+    for rows in m["lists"].values():
+        for r in rows:
+            for key, v in r.items():
+                if key.endswith("_ids"):
+                    for i in v:
+                        if i.startswith(pfx):
+                            seen.setdefault(i, r["locs"].get(key[:-4]))
+    return seen
+
+
 def what(m):
     return CFG["kind"]["item_name"][m["kind"]]
 

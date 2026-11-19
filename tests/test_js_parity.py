@@ -46,6 +46,7 @@ def edge_elements():
         ("raw", '<hp:p paraPrIDRef="0" styleIDRef="0"><hp:run charPrIDRef="0"><hp:t>첫 줄<hp:lineBreak/>둘째 줄'
                 '<hp:tab/>탭 뒤 &amp; &lt;특수&gt; &#xAC00;</hp:t></hp:run><hp:run charPrIDRef="1"><hp:t> 굵게</hp:t></hp:run></hp:p>'),
         ("raw", nested_table_xml()),
+        ("p", "[01] 참고 문서 하나"), ("p", " [03] 번호를 건너뛴 참고 문서"),
         ("h", 1, "기능 요구사항"),
         ("h", 2, "합친 칸 [ID: RQ-FR-RS-BK-009]"),
         ("t", [[L("구분"), L("값")], [{"text": "세로\n합침", "rs": 2}, "가"], [None, "나"]]),

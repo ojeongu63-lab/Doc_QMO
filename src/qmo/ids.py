@@ -22,6 +22,7 @@ RE_KIND_WORD = re.compile(r"(기본|상세)\s*설계서")
 RE_GROUP_CODE = re.compile(r"\(\s*([A-Z]{2,3})\s*\)\s*$")       # 종류별 장 제목 끝의 '(FR)'
 RE_TOC_LINE = re.compile(r"^\s*(\d+(?:\.\d+)*)\.?\s+(.+?)(?:\s*\t\s*|\s*[.·…]{2,}\s*|\s+)(\d+)\s*$")  # '1.1. 목적<탭>7'
 RE_TOC_MARK = re.compile(r"^\s*<\s*(.+?)\s*>\s*$")               # '<제목 차례>'
+RE_REF = re.compile(r"^\s*\[(\d{2})\]")                     # 참고문헌 번호 '[01] …'
 RE_COVER = re.compile(r"^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$")  # 표지의 '라벨: 값'
 
 

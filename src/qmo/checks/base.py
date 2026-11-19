@@ -27,7 +27,7 @@ CHECKS = OrderedDict()          # 체크 ID → {id, group, view, name, target, 
 
 
 def check(cid, group, view, name, target):
-    """체크 등록. target: 'AN'(기본설계서) / 'DS'(상세설계서) / 'pair'(문서 쌍 — fn(기본설계서 지도, 상세설계서 지도))"""
+    """체크 등록. target: 'AN'(기본설계서) / 'DS'(상세설계서) / 'both'(둘 다 — 공통) / 'pair'(문서 쌍 — fn(기본설계서 지도, 상세설계서 지도))"""
     def deco(fn):
         CHECKS[cid] = dict(id=cid, group=group, view=view, name=name, target=target, fn=fn)
         return fn
@@ -97,7 +97,7 @@ def run_checks(m):
     """문서 지도 하나에 그 문서 종류의 체크를 모두 돌린다. 체크가 멈추면 '오류' 결과로 남기고 다음 체크로 간다."""
     if not m.get("target"):
         return []
-    return [_run(spec, m) for spec in CHECKS.values() if spec["target"] == m["kind"]]
+    return [_run(spec, m) for spec in CHECKS.values() if spec["target"] in (m["kind"], "both")]
 
 
 def run_pair_checks(an, ds):

@@ -32,7 +32,7 @@ def an_doc(tmp_path, *, list_names=None, table_names=None, trace_names=None, tra
         rows = trace_rows or [[tsrc[i], i, rn[i]] for i in RQ]
         els += [("h", 1, "요구사항 추적성"), ("t", [[L("출처"), L("기본설계서 식별자"), L("식별자 명")], *rows])]
     p = build_hwpx(tmp_path / "가짜_기본설계서.hwpx", els)
-    return {r["id"]: r for r in run_checks(build_map(convert(p), p.name))}
+    return {r["id"]: r for r in run_checks(build_map(convert(p), p.name)) if r["id"].startswith("기본-")}
 
 
 def test_all_pass_when_consistent(tmp_path):
@@ -96,9 +96,10 @@ def test_not_performed_without_tables(tmp_path):
 
 
 def test_checks_only_for_basic_design(an, ds, tmp_path):
-    assert [r["id"] for r in run_checks(an[1])] == ["기본-01", "기본-02", "기본-03", "기본-04"]
+    common = [f"공통-0{n}" for n in range(1, 5)]                            # 공통은 두 문서에 각각
+    assert [r["id"] for r in run_checks(an[1])] == ["기본-01", "기본-02", "기본-03", "기본-04", *common]
     assert all(r["verdict"] == "적합" for r in run_checks(an[1]))           # 가짜 견본은 문제 없음
-    assert [r["id"] for r in run_checks(ds[1])] == [f"상세-0{n}" for n in range(1, 7)]   # 상세설계서에는 상세 체크만
+    assert [r["id"] for r in run_checks(ds[1])] == [*(f"상세-0{n}" for n in range(1, 7)), *common]   # 상세설계서에는 상세·공통 체크만
 
 
 def test_helpers():
