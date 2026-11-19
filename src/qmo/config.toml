@@ -47,7 +47,42 @@ optional = ["ds_tables"]
 
 # 역할을 따져 보는 차례 — 좁은 것부터, 넓은 '목록'은 마지막
 [roles]
-order = ["revision", "priority_def", "ds_appendix", "an_trace", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "item_list"]
+order = ["kind_codes", "comp_codes", "class_codes", "revision", "priority_def", "ds_appendix", "an_trace", "ds_components", "ds_sequences", "ds_interfaces", "ds_tables", "item_list"]
+
+# 식별자 부여규칙 아래 코드표 셋 — 공통-07(자릿수)·09(정의 ↔ 사용)가 '코드' 칸을 읽는다(11-19 더함).
+# 이름 칸까지 있어야 코드표로 본다 — 식별자 형식 표 머리글('RQ-종류 코드-…')에도 '코드'가 들어 있어서(AN-017)
+[tables.kind_codes]
+docs = ["AN", "DS"]
+label = { AN = "종류코드 표", DS = "종류코드 표" }
+section_words = ["종류 코드"]
+header_words = []
+need = ["code", "code_name"]
+cols.code = ["코드", "ID 규칙"]
+cols.code_name = ["종류구분", "설계 항목"]
+cols.name_en = ["영문명"]
+skip = ["비고"]
+
+[tables.comp_codes]
+docs = ["AN", "DS"]
+label = { AN = "구성코드 표", DS = "구성코드 표" }
+section_words = ["구성 코드"]
+header_words = []
+need = ["code", "code_name"]
+cols.code = ["코드"]
+cols.code_name = ["구성", "하위구성 명"]
+cols.name_en = ["영문명"]
+skip = ["비고"]
+
+[tables.class_codes]
+docs = ["AN", "DS"]
+label = { AN = "분류코드 표", DS = "분류코드 표" }
+section_words = ["분류 코드"]
+header_words = []
+need = ["code", "code_name"]
+cols.code = ["코드"]
+cols.code_name = ["분류명"]
+cols.name_en = ["영문명"]
+skip = ["비고"]
 
 [tables.revision]
 docs = ["AN", "DS"]
@@ -173,6 +208,8 @@ date = "날짜"
 version = "버전"
 content = "내용"
 author = "작성자"
+code = "코드"
+code_name = "코드 이름"
 value = "우선순위 값"
 desc = "설명"
 
@@ -187,6 +224,17 @@ name_labels = { AN = ["요구사항명", "명칭", "제목", "이름"], SCD = ["
 name_en_labels = { SBD = ["테이블명(영문)"] }
 # 칸 이름으로 볼 글의 최대 길이
 label_max_len = 20
+
+[id_format]
+# 식별자 부여규칙 아래 '식별자 형식 | RQ-종류코드-…' 키-값 표 — 공통-07 이 형식 글을 읽는다(11-19 더함)
+section_words = ["식별자 부여"]
+labels = ["식별자 형식"]
+
+[scan]
+# 문서 전체 훑기(공통-06·07) — 양식 안내 글귀(정규식), 양식 예시 표의 낱말(한 표에 example_min 개 이상이면 예시 표)
+unwritten_marks = ["제출\\s*시\\s*삭제", "작성\\s*예시", "예\\)\\s*작성", "해당\\s*내용을\\s*작성하시오"]
+example_words = ["Users", "Products", "Orders", "Order_Items"]
+example_min = 2
 
 [trace]
 # 그 밖의 표에서 '관련 요구사항' 칸으로 볼 머리글 낱말 (추적-01·02 가 인용으로 읽는다)

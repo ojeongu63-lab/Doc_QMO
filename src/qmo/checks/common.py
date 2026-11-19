@@ -1,18 +1,23 @@
-"""공통-01~04 — 기본설계서·상세설계서 각각에 돈다(공통-05~17 은 다음에).
+"""공통-01~09 — 기본설계서·상세설계서 각각에 돈다(공통-10~17 은 다음에).
 
 로직은 reference/09_체크별_로직.md 4장.
     공통-01 문서번호: 파일 이름 ↔ 표지
     공통-02 버전: 파일 이름 ↔ 개정이력 최신(버전이 적힌 마지막 행)
     공통-03 제정·개정일자: 표지 ↔ 개정이력(날짜가 적힌 첫 행·마지막 행)
     공통-04 번호 순서 및 결번: ID 일련번호, 목록 차례, 장절 단계, (기본설계서) 참고문헌 번호
+    공통-05 고유성: 목록·장절 제목·추적성 표(부록 A 짝)의 ID 중복, (상세) 같은 종류 안 이름 중복
+    공통-06 TBD·미작성: 문서 지도가 훑어 둔 TBD 자리·양식 안내 글귀·예시 표를 장절마다
+    공통-07 식별자 형식 준수: 식별자 형식 표의 형식(자릿수) ↔ 문서의 식별자처럼 보이는 글
+    공통-08 장절 제목 ID 표기 형식: '이름 [ID: 식별자]'
+    공통-09 코드 정의 ↔ 사용: 코드표 셋 ↔ 그 문서가 부여한 ID 의 코드
 파일 이름은 문서 밖이라 칠할 자리가 없다(자리 loc 없음 — 목록에만 보인다).
 """
 import re
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 
 from .. import ids as iu
 from ..config import CFG
-from .base import K, check, ev_row, evidence, finding, place, result
+from .base import K, check, clip, ev_row, evidence, finding, is_tbd, place, result
 from .places import own_id_locs, table_label, unavailable
 
 GROUP = "공통사항"
@@ -235,3 +240,313 @@ def c04(m):
                   evidence=evidence((A, B), ev, "ID 일련번호는 같은 종류·구성·분류 묶음마다 001부터 빠짐없이 이어지는지, 목록 표는 같은 접두끼리 "
                                                 "번호가 커지는 차례인지, 장절은 두 단계 이상 깊어진 곳이 있는지, (기본설계서) 참고문헌 [nn] 번호가 "
                                                 "[01]부터 이어지는지"))
+
+
+# ---------------------------------------------------------------- 공통-05 고유성
+def sec_title(m, number):
+    s = next((x for x in m["sections"] if x["number"] == number), None)
+    return f"{number} {' '.join(s['title'].split())[:50]}" if s else "첫 장절 앞"
+
+
+@check("공통-05", GROUP, "구조", "고유성 (ID, 설계 항목 이름)", "both")
+def c05(m):
+    fs, ev = [], []
+    A, B = "읽은 것", "판별"
+
+    def dups(cnt):
+        return [(i, n) for i, n in sorted(cnt.items()) if n > 1]
+
+    def dup_text(d, unit="번"):
+        return ", ".join(f"{i} {n}{unit}" for i, n in d[:8]) + (f" 외 {len(d) - 8}개" if len(d) > 8 else "")
+
+    # 1 목록 ID 열 · 장절 제목 — 같은 ID 가 두 번 이상
+    tn = table_label(m, "item_list")
+    if m["tables"].get("item_list") is not None:
+        seq = list_seq(m, "item_list")
+        locs = OrderedDict()
+        for _, i, loc in seq:
+            locs.setdefault(i, []).append(loc)
+        d = dups({i: len(ls) for i, ls in locs.items()})
+        for i, n in d:
+            fs.append(finding(tn, f"{tn}에 {i} 가 {n}번", [place(f"{tn} {i}", loc, i, True) for loc in locs[i]]))
+        ev.append(ev_row(f"{tn} ID", {A: f"ID {len(seq)}행 (서로 다른 ID {len(locs)}개)", B: dup_text(d) or "겹친 ID 없음"},
+                         {A: locs[d[0][0]][0]} if d else {}, f"겹침 {len(d)}개" if d else "겹침 없음", [B] if d else []))
+    by_id = OrderedDict()
+    for s in m["sections"]:
+        if s["id"]:
+            by_id.setdefault(s["id"], []).append(s)
+    d = dups({i: len(ss) for i, ss in by_id.items()})
+    for i, n in d:
+        fs.append(finding(", ".join(s["number"] for s in by_id[i]), f"장절 제목에 {i} 가 {n}번",
+                          [place("장절 제목", s["loc"], s["title"], True) for s in by_id[i]]))
+    ev.append(ev_row("장절 제목 ID", {A: f"ID 가 적힌 장절 제목 {sum(len(x) for x in by_id.values())}개", B: dup_text(d) or "겹친 ID 없음"},
+                     {A: by_id[d[0][0]][0]["loc"]} if d else {}, f"겹침 {len(d)}개" if d else "겹침 없음", [B] if d else []))
+
+    # 2 기본: 추적성 표에 같은 요구사항이 두 행 이상 / 상세: 부록 A 에 같은 (설계 항목, 요구사항) 짝이 두 번 이상
+    def rows_once(key, cols):
+        """합친 칸이 줄마다 복사돼 같은 자리를 또 읽는 행은 뺀다"""
+        prev = None
+        for r in m["lists"].get(key, []):
+            if "group" in r:
+                continue
+            here = tuple(r["locs"].get(c) for c in cols)
+            if here == prev:
+                continue
+            prev = here
+            yield r
+    if m["kind"] == "AN" and m["tables"].get("an_trace") is not None and "rq" in m["tables"]["an_trace"]["cols"]:
+        tt = table_label(m, "an_trace")
+        locs = OrderedDict()
+        for r in rows_once("an_trace", ("rq",)):
+            for i in dict.fromkeys(r.get("rq_ids", [])):
+                locs.setdefault(i, []).append(r["locs"].get("rq"))
+        d = dups({i: len(ls) for i, ls in locs.items()})
+        for i, n in d:
+            fs.append(finding(tt, f"{tt}에 {i} 가 {n}행", [place(f"{tt} {i}", loc, i, True) for loc in locs[i]]))
+        ev.append(ev_row(f"{tt} ID", {A: f"요구사항 {sum(len(x) for x in locs.values())}행 (서로 다른 요구사항 {len(locs)}개)",
+                                      B: dup_text(d, "행") or "겹친 요구사항 없음"},
+                         {A: locs[d[0][0]][0]} if d else {}, f"겹침 {len(d)}개" if d else "겹침 없음", [B] if d else []))
+    if m["kind"] == "DS" and m["tables"].get("ds_appendix") is not None and {"ds", "rq"} <= set(m["tables"]["ds_appendix"]["cols"]):
+        ta = table_label(m, "ds_appendix")
+        locs = OrderedDict()
+        for r in rows_once("ds_appendix", ("ds", "rq")):
+            for x in dict.fromkeys(i for i in r.get("ds_ids", []) if i.startswith("DS-")):
+                for q in dict.fromkeys(r.get("rq_ids", [])):
+                    locs.setdefault((x, q), []).append(r["locs"].get("ds"))
+        d = [(k_, len(ls)) for k_, ls in locs.items() if len(ls) > 1]
+        for (x, q), n in d:
+            fs.append(finding(ta, f"{ta}에 {x} ↔ {q} 가 {n}번", [place(f"{ta} {x}", loc, f"{x} ↔ {q}", True) for loc in locs[(x, q)]]))
+        ev.append(ev_row(f"{ta} 짝", {A: f"(설계 항목, 요구사항) 짝 {sum(len(x) for x in locs.values())}개 (서로 다른 짝 {len(locs)}개)",
+                                     B: ", ".join(f"{x}↔{q} {n}번" for (x, q), n in d[:6]) or "겹친 짝 없음"},
+                         {A: locs[d[0][0]][0]} if d else {}, f"겹침 {len(d)}개" if d else "겹침 없음", [B] if d else []))
+
+    # 3 상세: 같은 종류 안에서 서로 다른 ID 가 같은 이름(장절 제목 이름·본문 표 이름, 공백·대소문자 무시, TBD 뺌)
+    if m["kind"] == "DS":
+        items = [it for i, it in m["items"].items() if i.startswith("DS-")]
+        for kd in sorted({it["kind"] for it in items}):
+            label = "함수명" if kd == "SCD" else f"{kd} 이름"
+            groups = OrderedDict()
+            mine = [it for it in items if it["kind"] == kd]
+            for it in mine:
+                for nm in (it.get("table_name") or "", it.get("name") or ""):
+                    if K(nm) and not is_tbd(nm):
+                        groups.setdefault(K(nm).lower(), [nm, OrderedDict()])[1][it["id"]] = it
+            done = []
+            for nm, its in sorted(groups.values(), key=lambda g: -len(g[1])):
+                ids = set(its)
+                if len(ids) < 2 or any(ids <= x for x in done):        # 이미 낸 묶음에 들면 다시 내지 않는다
+                    continue
+                done.append(ids)
+                fs.append(finding(f"{label} '{clip(nm, 40)}'", f"{label}이 같은 서로 다른 ID {len(ids)}개: {', '.join(sorted(ids))}",
+                                  [place(i, it["section_loc"], nm, True) for i, it in sorted(its.items())][:20]))
+            ev.append(ev_row(f"{kd} 이름", {A: f"{kd} 항목 {len(mine)}개의 장절 제목·본문 표 이름 (서로 다른 이름 {len(groups)}개)",
+                                           B: ", ".join(f"'{clip(next(iter(g)), 20)}' {len(g)}개" for g in done[:6]) or "같은 이름 없음"},
+                             {}, f"같은 이름 {len(done)}묶음" if done else "같은 이름 없음", [B] if done else []))
+    return result("공통-05", fs, summary=f"겹침 {len(fs)}건" if fs else "겹친 ID·이름 없음",
+                  evidence=evidence((A, B), ev, "ID 는 목록·장절 제목·추적성 표(상세는 부록 A 의 (설계 항목, 요구사항) 짝)마다 한 번씩만 나오는지, "
+                                                "(상세) 설계 항목 이름은 같은 종류 안에서 서로 다른 ID 가 같은 이름을 쓰지 않는지 셈"))
+
+
+# ---------------------------------------------------------------- 공통-06 TBD·미작성
+@check("공통-06", GROUP, "구조", "TBD·미작성", "both")
+def c06(m):
+    by = OrderedDict()
+    for x in m.get("tbd", []):
+        by.setdefault(x["section"], []).append(("TBD", x))
+    for x in m.get("template_marks", []):
+        by.setdefault(x["section"], []).append(("양식", x))
+    fs = []
+    for sec, xs in by.items():
+        n = Counter(k_ for k_, _ in xs)
+        fields = Counter(x["where"] for _, x in xs)
+        ftext = ", ".join(f"{f} {c}" if c > 1 else f for f, c in fields.items())
+        head = f"TBD {len(xs)}곳" if set(n) == {"TBD"} else f"미작성 {len(xs)}곳(TBD {n['TBD']}, 양식 그대로 {n['양식']})"
+        fs.append(finding(sec_title(m, sec), f"{head} — {ftext}",
+                          [place(x["where"], x["loc"], x["text"], True) for _, x in xs][:30]))
+    A, B = "TBD", "양식 그대로"
+    ev = []
+    for sec in ([""] if "" in by else []) + [s["number"] for s in m["sections"]]:
+        xs = by.get(sec, [])
+        t = [x for k_, x in xs if k_ == "TBD"]
+        f = [x for k_, x in xs if k_ == "양식"]
+        ev.append(ev_row(sec_title(m, sec), {A: f"{len(t)}곳", B: f"{len(f)}곳" + (f" ({', '.join(dict.fromkeys(x['text'] for x in f))})" if f else "")},
+                         {**({A: t[0]["loc"]} if t else {}), **({B: f[0]["loc"]} if f else {})},
+                         "있음" if xs else "없음", [c for c, w in ((A, t), (B, f)) if w]))
+    nt, nf = len(m.get("tbd", [])), len(m.get("template_marks", []))
+    return result("공통-06", fs, summary=f"TBD {nt}곳, 양식 그대로 {nf}곳 — 장절 {len(fs)}개",
+                  evidence=evidence((A, B), ev, "장절 제목·본문 문단·표 칸(첫 장절 앞 표·목차 표·개정이력은 뺌)의 TBD 표시와, 배포 양식을 그대로 둔 곳"
+                                                "(작성 안내 글귀가 남은 문단·표, 예시 낱말이 든 표)을 가장 가까운 앞 장절마다 셈. "
+                                                "파란 글씨만 남은 양식 표는 보지 않음(읽기가 글자 색을 읽지 않음)"))
+
+
+# ---------------------------------------------------------------- 공통-07 식별자 형식 준수
+CODE_TABLES = (("kind_codes", "종류코드"), ("comp_codes", "구성코드"), ("class_codes", "분류코드"))
+
+
+def codes_of(m, key):
+    """코드표 '코드' 칸의 코드(대문자 2~3자) → 행 자리"""
+    out = OrderedDict()
+    for r in m["lists"].get(key, []):
+        if "group" in r:
+            continue
+        c = K(r.get("code"))
+        if re.fullmatch(r"[A-Z]{2,3}", c):
+            out.setdefault(c, r["locs"].get("code"))
+    return out
+
+
+def strict_pattern(m):
+    """식별자 형식 글 → (엄격 정규식 또는 None, 형식 글). 자릿수는 괄호의 'n자리/n글자', 없으면 그 코드표 코드 길이 가운데 가장 흔한 것"""
+    fmt = (m.get("id_format") or {}).get("text", "")
+    parts = K(fmt).split("-")
+    if len(parts) != 5 or parts[0] not in ("RQ", "DS"):
+        return None, fmt
+    lens = []
+    for n, p in enumerate(parts[1:]):
+        mm = re.search(r"(\d+)(?:자리|글자)", p)
+        if mm:
+            lens.append(int(mm.group(1)))
+        elif n < 3 and codes_of(m, CODE_TABLES[n][0]):
+            lens.append(Counter(len(c) for c in codes_of(m, CODE_TABLES[n][0])).most_common(1)[0][0])
+        else:
+            lens.append(None)
+    if None in lens:
+        return None, fmt
+    return re.compile(parts[0] + "".join(f"-[A-Z]{{{n}}}" for n in lens[:3]) + f"-[0-9]{{{lens[3]}}}"), fmt
+
+
+@check("공통-07", GROUP, "형식", "식별자 형식 준수", "both")
+def c07(m):
+    if not m.get("id_format"):
+        return result("공통-07", skipped=["표 없음: 식별자 형식 표"], performed=False, summary="식별자 형식 표를 찾지 못해 견주지 못함")
+    rx, fmt = strict_pattern(m)
+    if rx is None:
+        return result("공통-07", skipped=[f"식별자 형식 글을 읽지 못함 ('{clip(fmt, 40)}')"], performed=False,
+                      summary="식별자 형식 글에서 자릿수를 정하지 못함")
+    own = "RQ" if m["kind"] == "AN" else "DS"
+    fs, ev, bad = [], [], 0
+    A, B = "어느 식별자", "판별"
+    for x in m.get("id_marks", []):
+        t = x["text"]
+        if x["glued"]:
+            kind, why = "글자가 붙은 식별자", "식별자 앞에 글자가 붙음"
+        elif t.startswith(own):
+            kind, why = "이 문서가 부여한 식별자", None if rx.fullmatch(t) else "형식과 다름"
+        else:
+            kind, why = "다른 문서 식별자(인용)", None if re.fullmatch(iu.ID_BODY, t) else "식별자 꼴이 아님"
+        if why:
+            bad += 1
+            fs.append(finding(t, why + (f" ({x['n']}곳)" if x["n"] > 1 else ""), [place("식별자", x["loc"], t, True)]))
+        ev.append(ev_row(t, {A: kind, B: why or ("형식에 맞음" if kind.startswith("이 문서") else "식별자 꼴에 맞음")},
+                         {A: x["loc"]}, why or "맞음", [B] if why else []))
+    ev.sort(key=lambda r: r["verdict"] == "맞음")
+    return result("공통-07", fs, summary=f"형식 '{' '.join(fmt.split())}' → {rx.pattern} · 식별자 {len(ev)}개 가운데 어긋남 {bad}개",
+                  evidence=evidence((A, B), ev, f"문서 전체 글(장절 제목·문단·표 칸)에서 식별자처럼 보이는 글을 모두 모아, 이 문서가 부여한 식별자({own}-…)는 "
+                                                f"식별자 형식 표의 형식({rx.pattern})에, 다른 문서 식별자는 식별자 꼴에 맞는지 봄. "
+                                                "앞에 영문자가 붙은 식별자도 지적"))
+
+
+# ---------------------------------------------------------------- 공통-08 장절 제목 ID 표기 형식
+RE_ID_TITLE = re.compile(r"^(?P<name>.*?)(?P<sp>\s*)\[(?P<in1>\s*)(?:(?P<idw>[Ii][Dd])(?P<sp2>\s*):(?P<sp3>\s*))?"
+                         r"(?P<id>(?:RQ|DS)-\S*?)(?P<in2>\s*)\]\s*$")
+
+
+def read_id_title(title):
+    """식별자가 든 장절 제목 → dict(ok, id, diffs, canonical), 식별자가 없으면 None. 기준 꼴은 '이름 [ID: 식별자]'"""
+    if not (iu.RE_CAND.search(title) or "[" in title and re.search(r"\[\s*ID", title, re.I)):
+        return None
+    mm = RE_ID_TITLE.match(title.strip())
+    if not mm:
+        found = iu.RE_CAND.search(title)
+        return dict(ok=False, id=found.group(1) if found else "", diffs=[], canonical="")
+    g = mm.groupdict()
+    name = g["name"].strip()
+    diffs = []
+    if not name:
+        diffs.append("이름 없음")
+    elif not g["sp"]:
+        diffs.append("'[' 앞 띄어쓰기 없음")
+    elif len(g["sp"]) > 1:
+        diffs.append("'[' 앞 띄어쓰기 2칸 이상")
+    if g["idw"] is None:
+        diffs.append("'ID:' 없음")
+    else:
+        if g["idw"] != "ID":
+            diffs.append("'ID' 가 대문자가 아님")
+        if g["sp2"]:
+            diffs.append("'ID :' 꼴(쌍점 앞 띄어쓰기)")
+        if not g["sp3"]:
+            diffs.append("'ID:' 뒤 띄어쓰기 없음")
+        elif len(g["sp3"]) > 1:
+            diffs.append("'ID:' 뒤 띄어쓰기 2칸 이상")
+    if g["in1"] or g["in2"]:
+        diffs.append("대괄호 안쪽 띄어쓰기")
+    return dict(ok=True, id=g["id"], diffs=diffs, canonical=f"{name} [ID: {g['id']}]")
+
+
+@check("공통-08", GROUP, "형식", "장절 제목 ID 표기 형식", "both")
+def c08(m):
+    fs, ev = [], []
+    A, B = "장절 제목", "판별"
+    for s in m["sections"]:
+        r = read_id_title(s["title"])
+        if not r:
+            continue
+        title = " ".join(s["title"].split())
+        key = r["id"] or s["number"]
+        if r["ok"] and not r["diffs"]:
+            ev.append(ev_row(key, {A: title, B: "'이름 [ID: 식별자]' 꼴에 맞음"}, {A: s["loc"]}, "맞음"))
+            continue
+        if not r["ok"]:
+            fs.append(finding(f"{s['number']} {clip(title, 50)}", "[ID: …] 표기가 깨짐 — 식별자를 읽을 수 없음",
+                              [place("장절 제목", s["loc"], title, True)], view="구조"))
+            ev.append(ev_row(key, {A: title, B: "[ID: …] 표기가 깨짐"}, {A: s["loc"]}, "깨짐", [A, B]))
+            continue
+        desc = "표기 차이: " + ", ".join(r["diffs"]) + f" — 기준 '{r['canonical']}'"
+        fs.append(finding(f"{s['number']} {r['id']}", desc, [place("장절 제목", s["loc"], title, True)]))
+        ev.append(ev_row(key, {A: title, B: desc}, {A: s["loc"]}, "표기 차이", [A, B]))
+    ev.sort(key=lambda r: r["verdict"] == "맞음")
+    return result("공통-08", fs, summary=f"식별자가 든 장절 제목 {len(ev)}개 가운데 어긋남 {len(fs)}개",
+                  evidence=evidence((A, B), ev, "식별자가 든 장절 제목마다 '이름 [ID: 식별자]' 꼴(대괄호·ID:·띄어쓰기)인지 봄"))
+
+
+# ---------------------------------------------------------------- 공통-09 코드 정의 ↔ 사용
+@check("공통-09", GROUP, "구조", "코드 정의 ↔ 사용", "both")
+def c09(m):
+    locs = own_id_locs(m)
+    fs, notes, skipped, ev, done = [], [], [], [], 0
+    A, B = "코드표", "쓴 식별자"
+    for n, (key, label) in enumerate(CODE_TABLES):
+        why = unavailable(m, key, ("code",))
+        if why:
+            skipped.append(why)
+            continue
+        done += 1
+        defined = codes_of(m, key)
+        used = OrderedDict()
+        for x in locs:
+            parts = x.split("-")
+            if len(parts) == 5:
+                used.setdefault(parts[n + 1], []).append(x)
+        undef = sorted(set(used) - set(defined))
+        if undef:
+            ids = sorted(x for c in undef for x in used[c])
+            fs.append(finding(table_label(m, key), f"{label}표에 없는 코드를 씀: {', '.join(undef)} — {ids_count(ids)}",
+                              [place("쓴 식별자", locs[x], x, True) for x in ids[:20]] + [place(table_label(m, key), m["tables"][key]["loc"], "")]))
+        unused = sorted(set(defined) - set(used))
+        if unused:
+            notes.append(f"{label}: 정의됐으나 이 문서에서 안 쓰는 코드 {', '.join(unused)}")
+        for c in sorted(set(defined) | set(used)):
+            xs = sorted(used.get(c, []))
+            ev.append(ev_row(f"{label} {c}", {A: "정의됨" if c in defined else "(없음)",
+                                              B: f"{len(xs)}개" + (f" — {', '.join(xs[:4])}" + (" …" if len(xs) > 4 else "") if xs else "")},
+                             {**({A: defined[c]} if c in defined else {}), **({B: locs[xs[0]]} if xs else {})},
+                             "정의·씀" if c in defined and xs else "정의 안 된 코드를 씀" if xs else "정의됐으나 안 씀(참고)",
+                             [A] if xs and c not in defined else []))
+    return result("공통-09", fs, summary=f"코드표 {done}개 견줌", skipped=skipped, notes=notes, performed=bool(done),
+                  evidence=evidence((A, B), ev, "그 문서가 부여한 식별자의 종류·구성·분류코드(둘째~넷째 자리)마다 종류코드·구성코드·분류코드 표의 "
+                                                "'코드' 칸에 정의된 코드인지 봄. 정의됐으나 안 쓰는 코드는 참고"))
+
+
+def ids_count(ids):
+    return f"그 코드를 쓴 식별자 {len(ids)}개: " + ", ".join(ids[:6]) + (f" 외 {len(ids) - 6}개" if len(ids) > 6 else "")
