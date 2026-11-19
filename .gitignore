@@ -10,6 +10,9 @@ out/
 *_지도뷰어.html
 문서지도뷰어.html
 
+# 서버 설정(사내 LLM 주소 등) — 저장소에 올리지 않는다
+.qmo.env
+
 # Python
 __pycache__/
 *.pyc

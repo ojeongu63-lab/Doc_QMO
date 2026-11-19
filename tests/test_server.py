@@ -58,7 +58,7 @@ def test_api_review_builds_maps_and_checks(base):
     assert d["errors"] == []
     an, ds = d["docs"]
     assert an["map"]["kind"] == "AN" and an["map"]["pair"]["name"] == sample.DS_NAME and an["blocks"]
-    common = [(f"공통-{n:02d}", "미수행" if n in (7, 9) else "부적합" if n == 17 else "적합") for n in (*range(1, 14), *range(15, 19))]   # 견본에는 식별자 형식 표·코드표·파란 글씨가 없음
+    common = [(f"공통-{n:02d}", "미수행" if n in (7, 9, 14) else "부적합" if n == 17 else "적합") for n in range(1, 19)]   # 견본에는 식별자 형식 표·코드표·파란 글씨가 없음, 14 는 LLM 버튼으로만
     assert [(r["id"], r["verdict"]) for r in an["checks"]] == [("기본-01", "적합"), ("기본-02", "적합"),
                                                                ("기본-03", "적합"), ("기본-04", "적합"), *common]
     # 견본 상세설계서는 시퀀스 출처를 일부러 TBD 로 적었다 → 상세-04·05·06, 추적-03 부적합.
