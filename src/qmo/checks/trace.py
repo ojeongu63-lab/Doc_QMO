@@ -14,7 +14,7 @@ from collections import Counter, OrderedDict
 from .. import ids as iu
 from .base import K, check, clip, ev_row, evidence, finding, form_diff, is_tbd, place, result
 from .detail import SUB_LISTS, appendix_map, blank_tbd, dedup, ids_text, read_source, real
-from .places import collect, table_label, unavailable
+from .places import collect, own_id_locs, table_label, unavailable
 
 GROUP = "추적성"
 BODY = "본문 출처"
@@ -206,17 +206,6 @@ def t03(an, ds):
 
 
 # ---------------------------------------------------------------- 추적-04 문서 간 구성·분류코드 일치
-def own_ids(m):
-    """그 문서가 부여한 ID(기본 RQ, 상세 DS) → 처음 나온 자리. 위치 다섯 곳(목록·장절 제목·본문 표·추적성 표/부록 A·목차)에서 모은다.
-    옛 로직은 문서 전체 글에서 모았다 — 문서 지도에는 전체 글이 없어 위치 다섯 곳으로 대신한다(그 문서의 ID 는 거의 다 여기 있다)."""
-    places, _, _ = collect(m)
-    seen = OrderedDict()
-    for p in places:
-        for i in p["seq"]:
-            seen.setdefault(i, p["id_locs"][i])
-    return seen
-
-
 def main_code(seen, pos):
     """pos 자리 코드(2 구성, 3 분류)의 최빈값(같으면 먼저 나온 것), 개수, 그 코드를 쓴 첫 ID"""
     codes = [i.split("-")[pos] for i in seen]
@@ -230,7 +219,7 @@ def main_code(seen, pos):
 @check("추적-04", GROUP, "형식", "문서 간 구성·분류코드 일치", "pair")
 def t04(an, ds):
     A, B = "기본설계서", "상세설계서"
-    sa, sd = own_ids(an), own_ids(ds)
+    sa, sd = own_id_locs(an), own_id_locs(ds)
     fs, ev, done = [], [], []
     for pos, label in ((2, "구성코드"), (3, "분류코드")):
         a, ca, ia = main_code(sa, pos)
@@ -248,7 +237,7 @@ def t04(an, ds):
     if not done:
         return result("추적-04", skipped=["그 문서가 부여한 식별자가 없음"], performed=False, summary="견줄 식별자가 없음")
     return result("추적-04", fs, summary="주 코드(기본/상세) " + ", ".join(done),
-                  evidence=evidence((A, B), ev, "두 문서가 각자 부여한 식별자(기본 RQ, 상세 DS)를 위치 다섯 곳에서 모아 "
+                  evidence=evidence((A, B), ev, "두 문서가 각자 부여한 식별자(기본 RQ, 상세 DS)를 위치 다섯 곳과 역할 표의 행들에서 모아 "
                                                 "구성코드(셋째 자리)·분류코드(넷째 자리)별로 세고, 가장 많은 코드(주 코드)끼리 견줌. "
                                                 "종류코드는 견주지 않음",
                                     docs={A: docname(an), B: docname(ds)}))

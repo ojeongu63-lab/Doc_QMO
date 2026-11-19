@@ -13,6 +13,7 @@
 - sections  : 장절 목록(번호·단계·제목·식별자, 위 장절, 부록인지, 제목 끝 종류 코드)
 - kind_sections : 종류별 장 — 종류코드(FR, SCD …)마다 그 종류 항목을 묶는 장절
 - toc       : 목차(목차 표의 '번호 제목 쪽' 줄들)
+- refs      : 참고문헌 번호 — 첫머리가 '[01]' 꼴인 본문 문단들(공통-04)
 - other_tables : '관련 요구사항' 칸이 있는 그 밖의 표(화면 목록 등)와 그 행들 — 목록 표처럼 행마다 요구사항을 읽는다
 - unknown_tables : 읽기는 했지만 역할을 붙이지 못한 표(사람이 직접 확인하도록 목록으로 보인다)
 - sections  : 장절 목록(번호·단계·제목, 제목에 적힌 식별자)
@@ -117,7 +118,7 @@ class MapBuilder:
         self.blocks = doc["blocks"]
         self.m = OrderedDict(
             kind=None, kind_how="", target=False, file=iu.file_info(filename), cover=OrderedDict(),
-            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, tables=OrderedDict(),
+            revision=None, pair=None, sections=[], kind_sections=OrderedDict(), toc=None, refs=[], tables=OrderedDict(),
             missing=[], lists=OrderedDict(), items=OrderedDict(), other_tables=[], unknown_tables=[],
             labels=OrderedDict(), summary=OrderedDict())
 
@@ -131,6 +132,7 @@ class MapBuilder:
         self.read_cover()
         self.find_roles()
         self.read_toc()
+        self.read_refs()
         self.read_revision()
         self.read_items()
         self.read_kind_sections()
@@ -523,6 +525,17 @@ class MapBuilder:
         depth = max((e["level"] for e in entries), default=0)
         self.m["toc"] = OrderedDict(loc=t["loc"], lines=lines, entries=entries, depth=depth)
         self.label(t["loc"], f"목차 표 — 제목 줄 {len(entries)}개 · 깊이 {depth}단계", "role")
+
+    # 참고문헌 번호 --------------------------------------------------------
+    def read_refs(self):
+        """본문 문단 가운데 첫머리가 '[01]' 꼴(두 자리 번호)인 것 — 공통-04 가 [01]부터 이어지는지 본다"""
+        for b in self.blocks:
+            if b["type"] != "paragraph":
+                continue
+            mm = iu.RE_REF.match(b["text"])
+            if mm:
+                self.m["refs"].append(OrderedDict(num=int(mm.group(1)), loc=b["loc"], text=b["text"]))
+                self.label(b["loc"], f"참고문헌 번호 [{mm.group(1)}]", "info")
 
     # 종류별 장 -----------------------------------------------------------
     def read_kind_sections(self):

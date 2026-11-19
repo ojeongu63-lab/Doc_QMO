@@ -7,9 +7,9 @@ from qmo.docmap import link_pairs
 def test_pair_checks_attach_to_detail_design_only(an, ds):
     maps = link_pairs([an[1], ds[1]])
     a_rs, d_rs = run_all(maps)
-    assert [r["id"] for r in a_rs] == [f"기본-0{n}" for n in range(1, 5)]
-    assert [r["id"] for r in d_rs][6:] == [f"추적-0{n}" for n in range(1, 6)]
-    assert [r["id"] for r in run_all([ds[1]])[0]] == [f"상세-0{n}" for n in range(1, 7)]   # 짝 기본설계서가 없으면 쌍 체크 없음
+    trace = lambda rs: [r["id"] for r in rs if r["id"].startswith("추적-")]
+    assert trace(a_rs) == [] and trace(d_rs) == [f"추적-0{n}" for n in range(1, 6)]   # 쌍 체크는 상세설계서 쪽에만
+    assert trace(run_all([ds[1]])[0]) == []                                              # 짝 기본설계서가 없으면 쌍 체크 없음
 
 
 def test_trace_verdicts_on_sample(an, ds):

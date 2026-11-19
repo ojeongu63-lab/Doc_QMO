@@ -14,6 +14,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var RE_DATE = /(\d{2,4})\s*[.\-/년]\s*(\d{1,2})\s*[.\-/월]\s*(\d{1,2})/;
   var RE_VER_NUM = /(\d+)\s*\.\s*(\d+)/;
   var RE_KIND_WORD = /(기본|상세)\s*설계서/g;
+  var RE_REF = /^\s*\[(\d{2})\]/;
   var RE_COVER = /^\s*([^:：]{2,12}?)\s*[:：]\s*(.*)$/;
   var RE_GROUP_CODE = /\(\s*([A-Z]{2,3})\s*\)\s*$/;
   var RE_TOC_LINE = /^\s*(\d+(?:\.\d+)*)\.?\s+(.+?)(?:\s*\t\s*|\s*[.·…]{2,}\s*|\s+)(\d+)\s*$/;
@@ -144,7 +145,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   QMO.buildMap = function (doc, filename, CFG) {
     var blocks = doc.blocks;
     var m = { kind: null, kind_how: '', target: false, file: fileInfo(filename), cover: {}, revision: null, pair: null,
-      sections: [], kind_sections: {}, toc: null, tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
+      sections: [], kind_sections: {}, toc: null, refs: [], tables: {}, missing: [], lists: {}, items: {}, other_tables: [],
       unknown_tables: [], labels: {}, summary: {} };
     var front = [];
     for (var fi = 0; fi < blocks.length && blocks[fi].type !== 'heading'; fi++) front.push(blocks[fi]);
@@ -388,6 +389,15 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       m.toc = { loc: t.loc, lines: lines, entries: entries, depth: depth };
       label(t.loc, '목차 표 — 제목 줄 ' + entries.length + '개 · 깊이 ' + depth + '단계', 'role');
     })();
+
+    // 참고문헌 번호 — 첫머리가 '[01]' 꼴인 본문 문단(공통-04)
+    blocks.forEach(function (b) {
+      if (b.type !== 'paragraph') return;
+      var mm = RE_REF.exec(b.text);
+      if (!mm) return;
+      m.refs.push({ num: parseInt(mm[1], 10), loc: b.loc, text: b.text });
+      label(b.loc, '참고문헌 번호 [' + mm[1] + ']', 'info');
+    });
 
     // 개정이력
     if (m.tables.revision) {
