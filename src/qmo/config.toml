@@ -235,6 +235,8 @@ labels = ["식별자 형식"]
 unwritten_marks = ["제출\\s*시\\s*삭제", "작성\\s*예시", "예\\)\\s*작성", "해당\\s*내용을\\s*작성하시오"]
 example_words = ["Users", "Products", "Orders", "Order_Items"]
 example_min = 2
+# 양식 안내 글자색(공통-18) — 배포 양식이 '여기를 채우거나 바꾸라'고 칠해 둔 색. 제출 문서에는 남으면 안 된다
+template_colors = ["#0000FF"]
 
 [trace]
 # 그 밖의 표에서 '관련 요구사항' 칸으로 볼 머리글 낱말 (추적-01·02 가 인용으로 읽는다)

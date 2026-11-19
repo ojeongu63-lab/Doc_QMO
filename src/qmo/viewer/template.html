@@ -55,6 +55,8 @@ h3.sub{font-size:12px;color:var(--sub);font-weight:600;margin:14px 0 6px}
 body.show .tag{display:inline-block}
 .tag.heading{color:var(--h);background:var(--hbg)}.tag.table{color:var(--t);background:var(--tbg)}.tag.paragraph{color:var(--p);background:var(--pbg)}.tag.image{color:var(--i);background:var(--ibg)}
 .hd{font-weight:600}.hd .n{color:var(--acc);margin-right:8px}
+.fc{color:var(--fc)}   /* 문서의 글자색(파란 글씨 등) — 어두운 화면에서는 밝게 섞어 읽히게 */
+@media (prefers-color-scheme:dark){.fc{color:color-mix(in srgb,var(--fc) 45%,#fff)}}
 .l1{font-size:19px}.l2{font-size:17px}.l3{font-size:15.5px}.l4,.l5,.l6{font-size:14.5px}
 .para{white-space:pre-wrap}
 table.t{border-collapse:collapse;width:100%;margin-top:4px;font-size:13px}
@@ -200,6 +202,11 @@ function rich(t){
   if(query){const q=esc(query).replace(/[.*+?^${}()|[\]\\]/g,'\\$&');h=h.replace(new RegExp(`(${q})(?![^<]*>)`,'g'),'<mark>$1</mark>')}
   return h;
 }
+// 글자색 조각(colors)이 있으면 조각마다 그 색을 입힌다. 흰 글씨는 화면에서 안 보여 색을 입히지 않는다
+function ctext(x){
+  if(!x.colors)return rich(x.text);
+  return x.colors.map(([t,c])=>c&&/^#[0-9A-F]{6}$/.test(c)&&c!=='#FFFFFF'?`<span class="fc" style="--fc:${c}">${rich(t)}</span>`:rich(t)).join('');
+}
 function badges(loc){
   return labs(loc).filter(l=>l.cat!=='how').map(l=>{
     const c=(l.cat==='source'||l.cat==='cite')?'mb src':(l.cat==='none'||l.cat==='skip')?'mb none':l.cat==='warn'?'mb warn':'mb';
@@ -226,10 +233,10 @@ function renderBlocks(bs,sect){
     const item=labs(b.loc).some(l=>l.cat==='item')?' m-item':'';
     if(b.type==='heading'){sect=b.number+' '+b.text;
       index.push({loc:b.loc,text:b.text,where:'제목',sect,p:rp});
-      h+=`<div class="blk${item}" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag heading">heading L${b.level}</span><span class="hd l${b.level}"><span class="n">${b.number}</span>${rich(b.text)}</span>${badges(b.loc)}</div>`}
+      h+=`<div class="blk${item}" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag heading">heading L${b.level}</span><span class="hd l${b.level}"><span class="n">${b.number}</span>${ctext(b)}</span>${badges(b.loc)}</div>`}
     else if(b.type==='paragraph'){
       index.push({loc:b.loc,text:b.text,where:'본문',sect,p:rp});
-      h+=`<div class="blk" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag paragraph">paragraph</span><span class="para">${rich(b.text)}</span>${badges(b.loc)}</div>`}
+      h+=`<div class="blk" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag paragraph">paragraph</span><span class="para">${ctext(b)}</span>${badges(b.loc)}</div>`}
     else if(b.type==='image'){
       h+=`<div class="blk" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag image">image</span><span class="img">그림: ${esc(b.ref||'?')}</span></div>`}
     else if(b.type==='table'){
@@ -241,7 +248,7 @@ function renderBlocks(bs,sect){
         b.cells.forEach((c,k)=>{if(c.r!==r)return;
           const loc=`${b.loc}/r${c.r}c${c.c}`;
           index.push({loc,text:c.text,where:'표 칸',sect,label:labelOf(b,c),p:rp});
-          rows+=`<td class="${isLab(c)?'lab':''}${cellClass(loc)}" data-loc="${loc}" data-cell="${k}" id="b${rp}-${loc}" rowspan="${c.rs}" colspan="${c.cs}"><span class="rc">${c.r},${c.c}</span>${rich(c.text)}${c.children.length?renderBlocks(c.children,sect):''}</td>`});
+          rows+=`<td class="${isLab(c)?'lab':''}${cellClass(loc)}" data-loc="${loc}" data-cell="${k}" id="b${rp}-${loc}" rowspan="${c.rs}" colspan="${c.cs}"><span class="rc">${c.r},${c.c}</span>${ctext(c)}${c.children.length?renderBlocks(c.children,sect):''}</td>`});
         rows+='</tr>'}
       h+=`<div class="blk${item}" data-loc="${b.loc}" id="b${rp}-${b.loc}"><span class="tag table">table ${b.rows}×${b.cols} · ${kind}</span>${badges(b.loc)}<table class="t">${rows}</table></div>`}
   }
@@ -323,7 +330,7 @@ const TABS=[
   {k:'basic',name:'기본',full:'기본설계서 내',ids:'기본-01~04',pre:'기본-',shows:'기본설계서만 띄워요'},
   {k:'detail',name:'상세',full:'상세설계서 내',ids:'상세-01~06',pre:'상세-',shows:'상세설계서만 띄워요'},
   {k:'trace',name:'추적성',full:'추적성',ids:'추적-01~05',pre:'추적-',shows:'기본설계서와 상세설계서를 나란히 띄워요'},
-  {k:'common',name:'공통',full:'공통사항',ids:'공통-01~17',pre:'공통-',shows:'기본설계서와 상세설계서를 나란히 띄우고 결과를 문서별로 나눠요'}];
+  {k:'common',name:'공통',full:'공통사항',ids:'공통-01~18',pre:'공통-',shows:'기본설계서와 상세설계서를 나란히 띄우고 결과를 문서별로 나눠요'}];
 const tabOf=k=>TABS.find(t=>t.k===k);
 const BAD=r=>r.verdict==='부적합'||r.verdict==='확인 필요';
 // 그 탭을 못 쓰면 이유, 쓰면 ''

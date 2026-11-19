@@ -1,4 +1,4 @@
-"""공통-01~09 — 기본설계서·상세설계서 각각에 돈다(공통-10~17 은 다음에).
+"""공통-01~09, 18 — 기본설계서·상세설계서 각각에 돈다(공통-10~17 은 다음에).
 
 로직은 reference/09_체크별_로직.md 4장.
     공통-01 문서번호: 파일 이름 ↔ 표지
@@ -10,6 +10,8 @@
     공통-07 식별자 형식 준수: 식별자 형식 표의 형식(자릿수) ↔ 문서의 식별자처럼 보이는 글
     공통-08 장절 제목 ID 표기 형식: '이름 [ID: 식별자]'
     공통-09 코드 정의 ↔ 사용: 코드표 셋 ↔ 그 문서가 부여한 ID 의 코드
+    공통-18 양식 글자색(파란 글씨) 남음: 옛 체크리스트에 없는 항목(사용자 결정, 2026-11-19). 양식의 파란 글씨는
+            '채우거나 바꾸라'는 안내 색이라 제출 문서에서는 모두 검은색이어야 한다
 파일 이름은 문서 밖이라 칠할 자리가 없다(자리 loc 없음 — 목록에만 보인다).
 """
 import re
@@ -375,8 +377,7 @@ def c06(m):
     nt, nf = len(m.get("tbd", [])), len(m.get("template_marks", []))
     return result("공통-06", fs, summary=f"TBD {nt}곳, 양식 그대로 {nf}곳 — 장절 {len(fs)}개",
                   evidence=evidence((A, B), ev, "장절 제목·본문 문단·표 칸(첫 장절 앞 표·목차 표·개정이력은 뺌)의 TBD 표시와, 배포 양식을 그대로 둔 곳"
-                                                "(작성 안내 글귀가 남은 문단·표, 예시 낱말이 든 표)을 가장 가까운 앞 장절마다 셈. "
-                                                "파란 글씨만 남은 양식 표는 보지 않음(읽기가 글자 색을 읽지 않음)"))
+                                                "(작성 안내 글귀가 남은 문단·표, 예시 낱말이 든 표, 본문 칸이 파란 글씨뿐인 표)을 가장 가까운 앞 장절마다 셈"))
 
 
 # ---------------------------------------------------------------- 공통-07 식별자 형식 준수
@@ -550,3 +551,36 @@ def c09(m):
 
 def ids_count(ids):
     return f"그 코드를 쓴 식별자 {len(ids)}개: " + ", ".join(ids[:6]) + (f" 외 {len(ids) - 6}개" if len(ids) > 6 else "")
+
+
+# ---------------------------------------------------------------- 공통-18 양식 글자색(파란 글씨) 남음
+WHY = (("TBD", "내용을 채운 뒤 검은색으로"), ("양식 안내 글", "안내 글을 지움"),
+       ("양식 예시 표", "예시를 지우고 실제 내용을 작성"), ("그 밖", "검은색으로 바꿈"))
+
+
+@check("공통-18", GROUP, "형식", "양식 글자색(파란 글씨) 남음", "both")
+def c18(m):
+    by = OrderedDict()
+    for x in m.get("color_marks", []):
+        by.setdefault(x["section"], []).append(x)
+
+    def counts(xs):
+        n = Counter(x["why"] for x in xs)
+        return ", ".join(f"{w} {n[w]}" for w, _ in WHY if n[w])
+    fs = [finding(sec_title(m, sec), f"파란 글씨 {len(xs)}곳({counts(xs)})",
+                  [place(f"{x['where']} · {x['why']}", x["loc"], x["text"], True) for x in xs][:30])
+          for sec, xs in by.items()]
+    A = "파란 글씨"
+    ev = []
+    for sec in ([""] if "" in by else []) + [s["number"] for s in m["sections"]]:
+        xs = by.get(sec, [])
+        ev.append(ev_row(sec_title(m, sec), {A: f"{len(xs)}곳" + (f" ({counts(xs)})" if xs else "")},
+                         {A: xs[0]["loc"]} if xs else {}, "있음" if xs else "없음", [A] if xs else []))
+    xs = m.get("color_marks", [])
+    colors = ", ".join(CFG["scan"]["template_colors"])
+    return result("공통-18", fs, summary=f"파란 글씨 {len(xs)}곳({counts(xs)}) — 장절 {len(fs)}개" if xs else "파란 글씨 없음",
+                  notes=["고칠 일 — " + " / ".join(f"{w}: {d}" for w, d in WHY)] if xs else [],
+                  evidence=evidence((A,), ev, f"글자색이 양식 안내 색({colors})인 글을 문서 전체(표지·목차·개정이력 포함)에서 찾아 "
+                                              "가장 가까운 앞 장절마다 셈. 제출 문서에서는 모두 검은색이어야 함. "
+                                              "까닭: 파란 글이 TBD 면 'TBD', 작성 안내 글귀면 '양식 안내 글', "
+                                              "표 본문 칸(라벨 칸 뺌)이 파란 글씨와 TBD 뿐이면 표 하나를 '양식 예시 표'로, 나머지는 '그 밖'"))
