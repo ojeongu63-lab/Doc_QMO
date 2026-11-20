@@ -7,12 +7,19 @@
 - `/api/typos?f=…`  공통-14 오탈자 — 그 문서를 사내 LLM 으로 뒤에서 검사한다(11-19 사용자 결정: 버튼으로 따로).
                    처음 부르면 시작하고, 다시 부르면 진행(묶음 몇 개 끝남)이나 결과(공통-14 체크)를 돌려준다.
                    결과는 서버 메모리에만 잠깐 둔다(디스크에 남기지 않음). LLM 주소는 환경 변수 QMO_LLM_URL.
+- `POST /api/opinion`  검토의견서 틀 초안 — 브라우저가 보낸 묶음 문서·선별(검토사항O·자체수정)로 구역·행을 만든다(LLM 없이).
+                   양식(templates/)의 마이너 안내 글을 쓰므로 양식이 없으면 409. 검토기관명은 환경 변수 QMO_REVIEW_ORG.
+- `POST /api/opinion/agent`  에이전트로 지적 줄 쓰기를 뒤에서 시작 → 일 번호. `GET /api/opinion/agent?job=…` 진행·끝난 줄.
+                   모르는 일(서버가 다시 켜짐 등)은 404. 일·답 기억은 서버 메모리에만.
+- `POST /api/opinion/xlsx`  화면에서 검토자가 본 글로 양식 엑셀을 채워 돌려준다.
 - 브라우저에 HWPX 를 끌어다 놓는 문서 지도 보기는 그대로 브라우저 안에서만 처리한다(서버로 보내지 않음).
 """
 import argparse
 import json
+import os
 import sys
 import threading
+import uuid
 from collections import OrderedDict
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,10 +27,13 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
 
 from . import typos
+from .agent import docview, writer
 from .checks import CHECKS, run_all
 from .checks.base import _run
 from .docmap import build_map, link_pairs
 from .hwpx import convert
+from .opinion import excel
+from .opinion import rows as opinion_rows
 from .viewer import build_html
 
 DEFAULT_DOCS = Path(__file__).resolve().parents[2] / "documents"
@@ -111,6 +121,74 @@ def _typos(p, job):
         job.update(state="error", error=f"{type(e).__name__}: {e}")
 
 
+# ---------------------------------------------------------------- 검토의견서
+MAX_BODY = 5 * 1024 * 1024
+XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+OPN_JOBS, OPN_LOCK = OrderedDict(), threading.Lock()      # 일 번호 → 에이전트 진행·끝난 줄 (메모리에만, 최근 20개)
+
+
+class BadRequest(Exception):
+    pass
+
+
+def _views(root, docs):
+    out = []
+    for d in docs or []:
+        p = safe_path(root, (d or {}).get("path") or "")
+        if p is None:
+            raise BadRequest(f"{(d or {}).get('path')}: 문서 폴더 안의 HWPX 파일이 아닙니다")
+        out.append(docview.load(p))
+    return out
+
+
+def opinion_draft(root, body):
+    """틀 초안 — {docs, items} → {org, sections}"""
+    docs, items = body.get("docs") or [], body.get("items") or []
+    views = _views(root, docs)
+    try:
+        intro = excel.minor_intro()
+    except excel.FormMissing as e:
+        return 409, {"error": str(e)}
+    secs = opinion_rows.build(docs, items, views, intro, opinion_rows.load_sentences())
+    return 200, {"org": (os.environ.get("QMO_REVIEW_ORG") or "").strip(), "sections": secs}
+
+
+def opinion_agent_start(root, body):
+    """에이전트 일 시작 — {docs, facts, fresh} → {job}"""
+    views, facts = _views(root, body.get("docs")), list(body.get("facts") or [])
+    job_id = uuid.uuid4().hex[:12]
+    job = {"state": "running", "done": 0, "total": len(facts), "lines": {}}
+    with OPN_LOCK:
+        OPN_JOBS[job_id] = job
+        while len(OPN_JOBS) > 20:
+            OPN_JOBS.popitem(last=False)
+
+    def got(key, line):
+        with OPN_LOCK:
+            job["lines"][key] = line
+            job["done"] = len(job["lines"])
+
+    def work():
+        try:
+            res = writer.run(facts, views, progress=got, fresh=body.get("fresh") or ())
+            with OPN_LOCK:
+                job["lines"].update(res)
+                job.update(done=len(job["lines"]), state="done")
+        except Exception as e:                       # 버그 — 화면에 그대로 보여 고친다
+            with OPN_LOCK:
+                job.update(state="error", error=f"{type(e).__name__}: {e}")
+    threading.Thread(target=work, daemon=True).start()
+    return 200, {"job": job_id}
+
+
+def opinion_agent_poll(job_id):
+    with OPN_LOCK:
+        job = OPN_JOBS.get(job_id)
+        if job is None:
+            return 404, {"error": "에이전트 일을 찾지 못했어요 — 서버가 다시 켜졌을 수 있어요. 다시 눌러 주세요"}
+        return 200, dict(job, lines=dict(job["lines"]))
+
+
 class Handler(BaseHTTPRequestHandler):
     server_version = "qmo-viewer"
     docs_root = DEFAULT_DOCS
@@ -124,6 +202,15 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(data)
+
+    def _bytes(self, code, data, ctype):
+        self.send_response(code)
+        self.send_header("Content-Type", ctype)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Disposition", 'attachment; filename="opinion.xlsx"')
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(data)
 
     def _json(self, code, obj):
         self._send(code, json.dumps(obj, ensure_ascii=False, separators=(",", ":")), "application/json; charset=utf-8")
@@ -153,12 +240,50 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(400, {"error": "f= 로 문서를 하나 고르세요"})
                 return
             self._json(*typos_job(self.docs_root, rels[0]))
+        elif path == "/api/opinion/agent":
+            self._json(*opinion_agent_poll((parse_qs(url.query).get("job") or [""])[0]))
         elif path == "/healthz":
             self._send(200, "ok", "text/plain; charset=utf-8")
         else:
             self._send(404, "없는 주소입니다. / 로 들어가세요.", "text/plain; charset=utf-8")
 
     do_HEAD = do_GET
+
+    def do_POST(self):
+        path = urlsplit(self.path).path
+        routes = {"/api/opinion": "draft", "/api/opinion/agent": "agent", "/api/opinion/xlsx": "xlsx"}
+        n = int(self.headers.get("Content-Length") or 0)
+        if n > MAX_BODY:
+            if n <= 10 * MAX_BODY:                       # 다 읽어 버려야 브라우저가 답을 받는다
+                self.rfile.read(n)
+            self._json(413, {"error": f"보낸 내용이 너무 큽니다({n // 1024 // 1024}MB > {MAX_BODY // 1024 // 1024}MB)"})
+            return
+        raw = self.rfile.read(n) if n else b""
+        if path not in routes:
+            self._send(404, "없는 주소입니다.", "text/plain; charset=utf-8")
+            return
+        try:
+            body = json.loads(raw.decode("utf-8") or "{}")
+            if not isinstance(body, dict):
+                raise ValueError
+        except (ValueError, UnicodeDecodeError):
+            self._json(400, {"error": "JSON 이 아닙니다"})
+            return
+        try:
+            kind = routes[path]
+            if kind == "draft":
+                self._json(*opinion_draft(self.docs_root, body))
+            elif kind == "agent":
+                self._json(*opinion_agent_start(self.docs_root, body))
+            else:
+                try:
+                    self._bytes(200, excel.write(body), XLSX)
+                except excel.FormMissing as e:
+                    self._json(409, {"error": str(e)})
+        except BadRequest as e:
+            self._json(400, {"error": str(e)})
+        except Exception as e:
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
 
     def log_message(self, fmt, *args):
         sys.stderr.write(f"[{datetime.now():%Y-%m-%d %H:%M:%S}] {self.client_address[0]} {fmt % args}\n")
