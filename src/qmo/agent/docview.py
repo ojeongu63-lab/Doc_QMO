@@ -4,6 +4,7 @@
 읽기 결과 블록(blocks)과 문서 지도(map)만 본다. 자리(loc)는 뷰어와 같은 꼴 — 문단 's0/p3', 표 's0/p5/tbl0',
 칸 's0/p5/tbl0/r1c2', 칸 안 표는 그 뒤로 이어짐. 문서 글은 메모리에만 둔다(load 의 기억도 메모리).
 """
+import hashlib
 import threading
 from collections import OrderedDict
 from pathlib import Path
@@ -49,6 +50,7 @@ class DocView:
         for i, b in enumerate(blocks):
             self._walk(b, i)
         self._all = SEP.join(K(t) for _, t, _ in self._units)
+        self.sig = hashlib.sha1(self._all.encode("utf-8")).hexdigest()[:16]     # 글이 같으면 같은 값 — 에이전트 기억 열쇠
 
     def _walk(self, b, i):
         if b.get("type") == "table":
