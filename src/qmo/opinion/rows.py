@@ -1,0 +1,125 @@
+"""검토의견서 틀 초안('가') — 선별 결과로 양식의 구역·행을 만든다.
+
+LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실패·대조에 걸린 줄의 보험이다(사용자 결정 11-20).
+
+    build(docs, items, views, intro, sentences) → [구역 {title, docno, kind, rows}]
+    template_line(item, views, home) → '- ‘장절’ 자리 — 문구( — 메모)'     검토사항O 지적 줄
+    minor_line(item, views, name)    → "- ‘장절’ 이름 ('수정 전' → '수정 후')"   자체수정 줄
+
+- 구역: 묶음의 문서마다 하나, 기본설계서 → 상세설계서 → 그 밖.
+- 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서), 체크 하나 = 한 행(사용자 결정).
+- 자체수정: 고칠 자리가 있는 문서 구역의 첫 행(마이너 수정 사항). 쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역.
+- 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘(사용자 결정).
+item·line·row 꼴은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'.
+"""
+import tomllib
+from collections import OrderedDict, defaultdict
+from pathlib import Path
+
+SENTENCES = Path(__file__).with_name("sentences.toml")
+KIND_NAME = {"AN": "기본설계서", "DS": "상세설계서"}
+KIND_RANK = {"AN": 0, "DS": 1}
+
+
+def load_sentences(path=None):
+    with open(path or SENTENCES, "rb") as f:
+        s = tomllib.load(f)
+    s.setdefault("checks", {})
+    return s
+
+
+def _fill(text, n, name):
+    return (text or "").replace("{n}", str(n)).replace("{name}", name or "")
+
+
+def _view(views, file, fallback):
+    if file:
+        v = next((x for x in views if x and x.file == file), None)
+        if v:
+            return v
+    return fallback
+
+
+def _first_place(item):
+    ps = item.get("places") or []
+    return next((p for p in ps if p.get("bad") and p.get("loc")), None) or next((p for p in ps if p.get("loc")), None)
+
+
+def template_line(item, views, home):
+    """검토사항O 지적 하나 → 틀 줄. home = 그 줄이 들어가는 구역의 문서 차례"""
+    hv = views[home] if 0 <= home < len(views) else None
+    p = _first_place(item)
+    v = _view(views, p.get("doc"), views[item["doc"]]) if p else None
+    label = v.section_label(p["loc"]) if (p and v) else ""
+    msg = item.get("message") or ""
+    if label:
+        pre = (KIND_NAME.get(v.kind, "") + " ") if (hv and v.file != hv.file and v.kind in KIND_NAME) else ""
+        where = (p.get("where") or "").strip()
+        w = f" {where}" if where and where not in msg and where != label else ""
+        s = f"- {pre}‘{label}’{w} — {msg}"
+    else:
+        s = f"- {item.get('title') or ''} — {msg}"
+    note = (item.get("note") or "").strip()
+    return s + (f" — {note}" if note else "")
+
+
+def minor_line(item, views, name):
+    """자체수정 하나 → 마이너 줄. 수정 전·후는 검토자가 선별에서 적은 값 그대로"""
+    v = _view(views, item.get("loc_doc"), views[item["doc"]])
+    label = v.section_label(item.get("loc")) if (v and item.get("loc")) else ""
+    head = f"‘{label}’" if label else (item.get("title") or "")
+    b, a = item.get("before") or "", item.get("after") or ""
+    tail = f"('{b}' → '{a}')" if (b or a) else "(수정 내용 미기재)"
+    return f"- {head} {name} {tail}"
+
+
+def _line(item, text):
+    return OrderedDict(key=item["key"], note=item.get("note") or "", text=text, template=text,
+                       source="template", reason="", looked=[])
+
+
+def _home_of_fix(docs, item):
+    f = item.get("loc_doc")
+    if f:
+        for i, d in enumerate(docs):
+            if d.get("file") == f:
+                return i
+    return item["doc"]
+
+
+def build(docs, items, views, intro, sentences):
+    """선별 결과 → 구역 목록. docs[i]·views[i] 는 같은 문서, item['doc'] 는 결정이 저장된 문서의 차례"""
+    minors, groups = defaultdict(list), defaultdict(OrderedDict)
+    for it in items:
+        if it.get("choice") == "자체수정":
+            minors[_home_of_fix(docs, it)].append(it)
+        elif it.get("choice") == "검토사항O":
+            groups[it["doc"]].setdefault(it["check"], []).append(it)
+    checks, default = sentences.get("checks", {}), sentences.get("default", {})
+    order = sorted(range(len(docs)), key=lambda i: (KIND_RANK.get(docs[i].get("kind"), 2), i))
+    out = []
+    for n, i in enumerate(order, 1):
+        d = docs[i]
+        docno = d.get("docno") or d.get("name") or ""
+        rows = []
+        if minors[i]:
+            rows.append(OrderedDict(key=f"{docno}|minor|", kind="minor", check="", check_name="마이너한 수정 사항",
+                                    head=intro, request="", state="열림",
+                                    lines=[_line(it, minor_line(it, views, checks.get(it["check"], {}).get("minor") or it.get("check_name") or it["check"]))
+                                           for it in minors[i]],
+                                    findings=[{"doc": it["doc"], "key": it["key"]} for it in minors[i]]))
+        for cid, its in groups[i].items():
+            s, name = checks.get(cid, {}), its[0].get("check_name") or cid
+            rows.append(OrderedDict(key=f"{docno}|opinion|{cid}", kind="opinion", check=cid, check_name=name,
+                                    head=_fill(s.get("head") or default.get("head"), len(its), name),
+                                    request=_fill(s.get("request") or default.get("request"), len(its), name),
+                                    state="열림", lines=[_line(it, template_line(it, views, i)) for it in its],
+                                    findings=[{"doc": it["doc"], "key": it["key"]} for it in its]))
+        if not rows:
+            rows.append(OrderedDict(key=f"{docno}|none|", kind="none", check="", check_name="의견 없음",
+                                    head=sentences.get("none", ""), request="", state="닫힘", lines=[], findings=[]))
+        for k, r in enumerate(rows, 1):
+            r["no"] = f"{n}-{k}"
+        title = " ".join(f"{n}. {d.get('title') or d.get('name') or ''} {KIND_NAME.get(d.get('kind'), '')} 검토 의견".split())
+        out.append(OrderedDict(title=title, docno=docno, kind=d.get("kind"), rows=rows))
+    return out
