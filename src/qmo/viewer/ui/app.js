@@ -138,15 +138,17 @@ $('#tg').onclick=e=>{const on=document.body.classList.toggle('show');e.target.cl
 $('#tm').onclick=e=>{const on=document.body.classList.toggle('map');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 document.querySelectorAll('.tabs button').forEach(bt=>bt.onclick=()=>showTab(bt.dataset.tab));
 $('#pick').onclick=openPicker;
-document.addEventListener('change',e=>{if(e.target.id==='evonly'){evOnly=e.target.checked;drawEvidence()}
+document.addEventListener('change',e=>{if(opnChange(e))return;
+  if(e.target.id==='evonly'){evOnly=e.target.checked;drawEvidence()}
   if(e.target.id==='selopen'){SELOPEN=e.target.checked;selPaint()}
   if(e.target.id==='selfile'){const f=e.target.files[0];e.target.value='';if(f){const r=new FileReader();r.onload=()=>selImport(r.result);r.readAsText(f)}}
   if(e.target.id==='selloc')selSetLoc(+e.target.value)});
-document.addEventListener('input',e=>{const id=e.target.id;
+document.addEventListener('input',e=>{if(opnInput(e))return;const id=e.target.id;
   if(id==='selbefore'||id==='selafter'||id==='selnote')selText(id,e.target.value)});
 document.addEventListener('keydown',selKey);
 let tmr;$('#q').oninput=e=>{clearTimeout(tmr);tmr=setTimeout(()=>search(e.target.value),250)};
 document.addEventListener('click',e=>{
+  if(opnClick(e))return;
   if(e.target.id==='evid'||e.target.id==='evx'){$('#evid').hidden=true;return}
   if(e.target.id==='picker'||e.target.id==='pkx'){$('#picker').hidden=true;return}
   if(e.target.id==='selm'||e.target.id==='selmx'){$('#selm').hidden=true;return}

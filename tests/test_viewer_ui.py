@@ -22,10 +22,11 @@ HELP = ("const wait=ms=>new Promise(r=>setTimeout(r,ms));"
         "const key=(k,el)=>(el||document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));")
 
 
-def ui_run(tmp_path, docs, script, profile=None, before=""):
+def ui_run(tmp_path, docs, script, profile=None, before="", server=False):
     """뷰어를 열어 script 를 돌리고 그 return 값을 돌려준다.
-    profile: Chrome 사용자 폴더(같은 폴더를 주면 브라우저 저장이 이어짐). before: 뷰어 코드보다 먼저 도는 JS"""
-    page = build_html(docs, server=False)
+    profile: Chrome 사용자 폴더(같은 폴더를 주면 브라우저 저장이 이어짐). before: 뷰어 코드보다 먼저 도는 JS.
+    server: 서버가 내보낸 뷰어처럼(서버 요청은 before 에서 fetch 를 가짜로 바꿔 시험한다)"""
+    page = build_html(docs, server=server)
     if before:
         page = page.replace("</head>", f"<script>{before}</script></head>", 1)
     run = ("<script>" + HELP + "setTimeout(async()=>{let r;try{r=await (async()=>{" + script + "})()}"
@@ -321,3 +322,123 @@ def test_fix_location_choice(tmp_path, docs):
                label:document.querySelector('#selloc').selectedOptions[0].textContent}}""")
     assert r["n"] == 2 and r["first"] == "0" and r["loc"] == h1["loc"] and r["flash"]
     assert "원문에서 찾음" in r["find"] and "본문" in r["label"]
+
+
+# ---------------------------------------------------------------- 의견서 (설계: docs/superpowers/specs/2026-11-20-검토의견서-design.md)
+# 가짜 서버 — window.__ans[주소 앞부분] = 답({status, body} 또는 그것을 돌려주는 함수(주소, 요청)). 받은 요청은 window.__req
+STUB = ("window.__req=[];window.__ans={};"
+        "window.fetch=async(u,o)=>{u=String(u);window.__req.push({u,body:o&&o.body});"
+        "const k=Object.keys(window.__ans).sort((a,b)=>b.length-a.length).find(x=>u.indexOf(x)===0);"
+        "if(!k)return new Response('{}',{status:404});let a=window.__ans[k];if(typeof a==='function')a=a(u,o);"
+        "return new Response(a.raw!==undefined?a.raw:JSON.stringify(a.body),{status:a.status||200,"
+        "headers:{'Content-Type':a.type||'application/json'}})};")
+OPEN = "document.querySelector('#opnopen').click();await wait(300);"
+ROWS = ("const rows=()=>Array.from(document.querySelectorAll('#opn .opnrow')).map(r=>({key:r.dataset.row,"
+        "text:r.querySelector('textarea').value,meta:r.textContent}));")
+TYPE = ("const type=(key,v)=>{const t=document.querySelector(`#opn textarea[data-row=\"${key}\"]`);t.value=v;"
+        "t.dispatchEvent(new Event('input',{bubbles:true}))};")
+
+
+def opn_answer(docs, picks, org="검토기관A"):
+    """브라우저가 보낼 선별(picks: [(문서 차례, 체크, 지적 차례, 고름)])로 서버가 줄 틀 초안 — rows.build 를 그대로 쓴다"""
+    from qmo.agent.docview import DocView
+    from qmo.opinion.rows import build, load_sentences
+    meta = [{"path": d["path"], "file": d["map"]["file"]["name"], "docno": d["map"]["file"]["docno"],
+             "title": d["map"]["file"]["title"], "kind": d["map"]["kind"], "name": d["name"]} for d in docs]
+    items = []
+    for i, cid, fi, choice in picks:
+        r = next(x for x in docs[i]["checks"] if x["id"] == cid)
+        f = r["findings"][fi]
+        items.append({"key": f"{meta[i]['docno']}#{cid}|{f['title']}|{f['message']}", "doc": i, "check": cid,
+                      "check_name": r["name"], "choice": choice, "note": "", "before": "", "after": "", "loc": None,
+                      "loc_doc": None, "title": f["title"], "message": f["message"], "places": f["places"]})
+    secs = build(meta, items, [DocView(d["blocks"], d["map"]) for d in docs], "안내", load_sentences())
+    return {"org": org, "sections": secs}, [x["key"] for x in items]
+
+
+def ans(obj):
+    return "window.__ans['api/opinion']={body:" + json.dumps(obj, ensure_ascii=False) + "};"
+
+
+def test_opinion_button_only_on_server(tmp_path, docs):
+    q = DETAIL + "return !!document.querySelector('#opnopen')"
+    assert ui_run(tmp_path, docs, q) is False
+    assert ui_run(tmp_path, docs, q, profile=tmp_path / "p2", server=True) is True
+
+
+def test_opinion_opens_with_template_rows(tmp_path, docs):
+    a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
+    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPEN
+               + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
+               + "return {items:q.items.map(x=>x.key),docs:q.docs.map(d=>d.docno),rows:rows(),"
+               + "first:document.querySelector('#opn .opnfirst').textContent,skip:document.querySelector('#opnskip').textContent}",
+               server=True)
+    assert r["items"] == keys and r["docs"] == ["XYZ-AN-001", "XYZ-DS-001"]
+    assert [x["key"] for x in r["rows"]] == ["XYZ-AN-001|none|", "XYZ-DS-001|opinion|상세-04"]
+    assert r["rows"][0]["text"] == "검토 결과 별도 의견 없습니다."
+    assert "- ‘4.2 예약 요청 흐름 [ID: DS-SED-RS-BK-001]’ — 빈칸·TBD 1개" in r["rows"][1]["text"]
+    assert re.fullmatch(r"\(\d{8}, 검토기관A\)", r["first"].strip()), r["first"]
+    assert "안 고른 지적" in r["skip"]
+
+
+def test_edit_not_overwritten_by_agent(tmp_path, docs):
+    a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O"), (1, "상세-05", 0, "검토사항O")])
+    line = lambda k, t: {"key": k, "text": t, "source": "agent", "reason": "", "looked": ["찾기 'X'"]}
+    agent = ("window.__ans['api/opinion/agent?job=']={body:" + json.dumps(
+        {"state": "done", "done": 2, "total": 2, "lines": {keys[0]: line(keys[0], "- 에이전트 줄 1"), keys[1]: line(keys[1], "- 에이전트 줄 2")}},
+        ensure_ascii=False) + "};window.__ans['api/opinion/agent']={body:{job:'j1'}};")
+    r = ui_run(tmp_path, docs, STUB + ans(a) + agent + ROWS + TYPE + DETAIL
+               + "const fd=()=>document.querySelectorAll('#chk .fd');fd()[0].click();key('1');fd()[2].click();key('1');" + OPEN
+               + "type('XYZ-DS-001|opinion|상세-04','내가 고친 글');document.querySelector('#opnrun').click();await wait(2500);"
+               + "const sent=JSON.parse(window.__req.find(x=>x.u==='api/opinion/agent').body);"
+               + "return {rows:rows(),facts:sent.facts.map(f=>[f.key,f.head.length>0,f.template.slice(0,2)]),"
+               + "tally:document.querySelector('#opntally').textContent}", server=True)
+    ed, other = r["rows"][1], r["rows"][2]
+    assert ed["text"] == "내가 고친 글" and "에이전트" in ed["meta"]                     # 글은 그대로, 줄 정보만
+    assert "- 에이전트 줄 2" in other["text"] and "찾기 'X'" in other["meta"]
+    assert [f[0] for f in r["facts"]] == keys and all(f[1] and f[2] == "- " for f in r["facts"])
+    assert "에이전트 줄 2" in r["tally"] and "고친 행 1" in r["tally"]
+
+
+def test_opinion_saved_across_reload(tmp_path, docs):
+    a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
+    prof = tmp_path / "prof"
+    ui_run(tmp_path, docs, STUB + ans(a) + TYPE + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPEN
+           + "const w=document.querySelector('#opnwho');w.value='피검토기관';w.dispatchEvent(new Event('input',{bubbles:true}));"
+           + "type('XYZ-DS-001|opinion|상세-04','고친 글');await wait(500);return 1", profile=prof, server=True)
+    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL + OPEN
+               + "return {who:document.querySelector('#opnwho').value,rows:rows()}", profile=prof, server=True)
+    assert r["who"] == "피검토기관" and r["rows"][1]["text"] == "고친 글"
+
+
+def test_lost_job_keeps_lines(tmp_path, docs):
+    a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
+    first = {"state": "running", "done": 1, "total": 2,
+             "lines": {keys[0]: {"key": keys[0], "text": "- 받은 줄", "source": "agent", "reason": "", "looked": []}}}
+    poll = ("let __n=0;window.__ans['api/opinion/agent?job=']=()=>(++__n===1?{body:" + json.dumps(first, ensure_ascii=False)
+            + "}:{status:404,body:{error:'에이전트 일을 찾지 못했어요'}});window.__ans['api/opinion/agent']={body:{job:'j1'}};")
+    r = ui_run(tmp_path, docs, STUB + ans(a) + poll + ROWS + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPEN
+               + "document.querySelector('#opnrun').click();await wait(3600);"
+               + "return {rows:rows(),note:document.querySelector('#note').textContent,run:document.querySelector('#opnrun').disabled}",
+               server=True)
+    assert "- 받은 줄" in r["rows"][1]["text"] and "잃었어요" in r["note"] and r["run"] is False
+
+
+def test_download_request_shape(tmp_path, docs):
+    a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
+    x = "window.__ans['api/opinion/xlsx']={raw:'PK',type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};"
+    r = ui_run(tmp_path, docs, CATCH + STUB + ans(a) + x + TYPE + DETAIL + "document.querySelector('#chk .fd').click();key('1');"
+               + OPEN + "type('XYZ-DS-001|opinion|상세-04','고친 글');document.querySelector('#opndl').click();await wait(300);"
+               + "return {name:__name,body:JSON.parse(window.__req.find(x=>x.u==='api/opinion/xlsx').body)}", server=True)
+    b = r["body"]
+    assert re.fullmatch(r"검토의견서_XYZ-AN-001_XYZ-DS-001_\d{8}\.xlsx", r["name"]), r["name"]
+    assert b["org"] == "검토기관A" and [s["title"] for s in b["sections"]] == [s["title"] for s in a["sections"]]
+    rows = [row for s in b["sections"] for row in s["rows"]]
+    assert all(re.match(r"\(\d{8}, 검토기관A\)\n", row["text"]) for row in rows)
+    assert rows[1]["text"].endswith("\n고친 글") and rows[0]["state"] == "닫힘"
+
+
+def test_opinion_form_missing_message(tmp_path, docs):
+    r = ui_run(tmp_path, docs, STUB + "window.__ans['api/opinion']={status:409,body:{error:'양식 파일이 없습니다 — templates/ 에 넣으세요'}};"
+               + DETAIL + OPEN + "return document.querySelector('#opn').textContent", server=True)
+    assert "양식 파일이 없습니다" in r
