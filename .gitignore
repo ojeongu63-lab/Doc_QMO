@@ -2,6 +2,8 @@
 *.hwpx
 *.hwp
 documents/
+# 회사 양식(검토의견서 등) — vts-qmo/tool/templates/ 에서 복사해 둔다
+templates/
 out/
 *_tree.json
 *_viewer.html
