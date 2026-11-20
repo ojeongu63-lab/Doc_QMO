@@ -22,8 +22,8 @@ def test_cli_sample_and_map(tmp_path):
 
 @pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
 def test_viewer_script_is_valid_javascript(tmp_path):
-    from qmo.viewer.render import TEMPLATE_PATH
-    s = TEMPLATE_PATH.read_text(encoding="utf-8")
+    from qmo.viewer.render import build_html
+    s = build_html([])
     js = re.findall(r"<script>(.*?)</script>", s, re.S)[-1]
     p = tmp_path / "v.js"
     p.write_text(js, encoding="utf-8")
