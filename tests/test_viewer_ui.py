@@ -58,3 +58,111 @@ def test_ui_boots_with_checks(tmp_path, docs):
     ids = ui_run(tmp_path, docs, "setTab('detail');showTab('chk');"
                                  "return Array.from(document.querySelectorAll('.ckh b')).map(b=>b.textContent)")
     assert "상세-04" in ids and "기본-01" not in ids
+
+
+def test_css_loads_whole(tmp_path, docs):
+    """화면 모양(ui/style.css)이 처음 규칙(:root 색 변수)부터 끝 규칙까지 다 먹는다 — 주석이 잘못 닫히면 첫 규칙이 통째로 빠진다"""
+    r = ui_run(tmp_path, docs, "const cs=getComputedStyle(document.documentElement),b=getComputedStyle(document.querySelector('#open'));"
+                               "return [cs.getPropertyValue('--line').trim(),b.borderTopStyle]")
+    assert r[0] and r[1] == "solid"
+
+
+# ---------------------------------------------------------------- 선별 (설계: docs/superpowers/specs/2026-11-20-선별-화면-design.md)
+DETAIL = "setTab('detail');showTab('chk');"
+ST = ("const st=()=>({bar:(document.querySelector('#selbar')||{}).textContent||'',"
+      "fd:Array.from(document.querySelectorAll('#chk .fd')).map(e=>[e.dataset.f,e.dataset.choice||'',e.classList.contains('on')])});")
+BLOCK = "Object.defineProperty(window,'localStorage',{configurable:true,get(){throw new Error('막힘')}});"
+
+
+def test_choose_with_keys(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + "document.querySelector('#chk .fd').click();key('3');return st()")
+    assert r["fd"][0][1] == "검토사항X" and r["fd"][1][2]            # 고른 것에 X, 다음 안 고른 지적으로 넘어감
+    assert "선별 1/" in r["bar"]
+
+
+def test_self_fix_fields(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + """
+      document.querySelector('#chk .fd').click();key('2');
+      const s=st(),a=document.activeElement.id,[gi,ci,fi]=curF,x=selItemAt(gi,ci,fi);
+      const hit=find(x.item.loc,DOCS[GROUPS[gi].i].blocks),txt=hit.c?hit.c.text:hit.b.text;
+      const b=document.querySelector('#selbefore');
+      b.value='없는 글자';b.dispatchEvent(new Event('input',{bubbles:true}));const miss=document.querySelector('#selfind').textContent;
+      b.value=txt;b.dispatchEvent(new Event('input',{bubbles:true}));const found=document.querySelector('#selfind').textContent;
+      return {s,a,miss,found,saved:SEL.docs[x.dk].decisions[x.item.key].before===txt}""")
+    assert r["s"]["fd"][0][1] == "자체수정" and r["s"]["fd"][0][2]   # 자체수정은 넘어가지 않음
+    assert r["a"] == "selbefore" and "원문에 없음" in r["miss"] and "원문에서 찾음" in r["found"] and r["saved"]
+
+
+def test_bulk_rest_and_clear(tmp_path, docs):
+    r = ui_run(tmp_path, docs, DETAIL + """
+      const s=document.querySelector('#chk .selrest'),ck=s.dataset.ck,c=()=>document.querySelector(`.ck[data-ck="${ck}"] .selc`).textContent;
+      document.querySelector('#chk .fd').click();key('1');
+      s.value='검토사항X';s.dispatchEvent(new Event('change',{bubbles:true}));const a=c();
+      const one=document.querySelector('#chk .fd').dataset.choice;
+      document.querySelector(`.selclr[data-ck="${ck}"]`).click();return {a,one,b:c()}""")
+    n = r["a"].split("/")[1].split()[0].rstrip("✓ ")
+    assert r["a"] == f"고름 {n}/{n} ✓" and r["one"] == "검토사항O"   # 나머지만 채움 — 먼저 고른 O 는 그대로
+    assert r["b"] == f"고름 0/{n}"
+
+
+def test_choices_survive_reload(tmp_path, docs):
+    prof = tmp_path / "p"
+    ui_run(tmp_path, docs, ST + DETAIL + "document.querySelector('#chk .fd').click();key('1');await wait(300);return st()", profile=prof)
+    again = ui_run(tmp_path, docs, ST + DETAIL + "return st()", profile=prof)
+    other = ui_run(tmp_path, docs, ST + DETAIL + "return st()", profile=tmp_path / "q")
+    assert again["fd"][0][1] == "검토사항O" and other["fd"][0][1] == ""
+
+
+def test_only_open_toggle(tmp_path, docs):
+    r = ui_run(tmp_path, docs, DETAIL + """
+      const f=document.querySelectorAll('#chk .fd');f[0].click();key('1');
+      const o=document.querySelector('#selopen');o.click();return [f[0].offsetParent===null,f[1].offsetParent===null]""")
+    assert r == [True, False]
+
+
+def many_findings(docs):
+    d = json.loads(json.dumps(docs))
+    c = next(r for r in d[1]["checks"] if r["id"] == "상세-04")
+    c["findings"] = [dict(c["findings"][0], message=f"{c['findings'][0]['message']} {i}") for i in range(60)]
+    return d
+
+
+def test_choose_keeps_list_scroll(tmp_path, docs):
+    r = ui_run(tmp_path, many_findings(docs), DETAIL + """
+      const nav=document.querySelector('nav');nav.scrollTop=700;await wait(50);
+      const top=nav.getBoundingClientRect().top;
+      const f=Array.from(document.querySelectorAll('#chk .fd')).find(e=>e.getBoundingClientRect().top>top+150);
+      f.click();const before=nav.scrollTop;key('3');await wait(50);
+      const on=document.querySelector('#chk .fd.on').getBoundingClientRect(),n=nav.getBoundingClientRect();
+      return {before,after:nav.scrollTop,visible:on.top>=n.top&&on.bottom<=n.bottom,
+              chosen:f.dataset.choice,moved:document.querySelector('#chk .fd.on')!==f}""")
+    assert r["chosen"] == "검토사항X" and r["moved"]                # 고르고 다음으로 넘어갔는데
+    assert r["before"] > 300 and abs(r["after"] - r["before"]) < 150 and r["visible"]   # 목록은 튀지 않고 다음 지적이 보임
+
+
+def test_keys_ignored_in_inputs(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + """
+      document.querySelector('#chk .fd').click();key('2');key('1',document.querySelector('#selbefore'));
+      const q=document.querySelector('#q');q.focus();key('3',q);return st().fd[0][1]""")
+    assert r == "자체수정"
+
+
+def test_storage_blocked_still_works(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + "document.querySelector('#chk .fd').click();key('3');return st()", before=BLOCK)
+    assert r["fd"][0][1] == "검토사항X" and "자동 저장이 안 됩니다" in r["bar"]
+
+
+def test_rereview_keeps_choices(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + """
+      document.querySelector('#chk .fd').click();key('1');
+      refreshDocs();setTab('detail');showTab('chk');const a=st();refreshChecks();return [a,st()]""")
+    for s in r:
+        assert s["fd"][0][1] == "검토사항O" and "선별 1/" in s["bar"]
+
+
+def test_pair_tab_opens_panel(tmp_path, docs):
+    r = ui_run(tmp_path, docs, """setTab('common');showTab('chk');const a=document.body.classList.contains('insp');
+      document.querySelector('#chk .fd').click();
+      return [a,document.body.classList.contains('insp'),document.querySelector('#ins').getAttribute('aria-pressed'),
+              !!document.querySelector('#insp .selbox button[data-pick]')]""")
+    assert r == [False, True, "true", True]

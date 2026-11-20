@@ -14,7 +14,7 @@ from .. import config
 HERE = Path(__file__).parent
 TEMPLATE_PATH = HERE / "template.html"
 JS_FILES = ["zip.js", "xml.js", "reader.js", "docmap.js"]
-UI_FILES = ["base.js", "doc.js", "checks.js", "map.js", "app.js"]     # 한 <script> 에 이어 붙인다 — 전역 값·함수를 같이 쓴다. app.js(시작)는 맨 끝
+UI_FILES = ["base.js", "doc.js", "checks.js", "map.js", "select_core.js", "select.js", "app.js"]     # 한 <script> 에 이어 붙인다 — 전역 값·함수를 같이 쓴다. app.js(시작)는 맨 끝
 
 
 def _json(obj):

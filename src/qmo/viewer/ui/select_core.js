@@ -1,6 +1,7 @@
 // 선별 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 select.js. 시험: tests/js/select_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 저장소 꼴: {docs: {문서키: {name, decisions: {열쇠: 결정}}}}
-// 결정: {choice, note, before, after, loc, check, title, message, by, at} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
+// 결정: {choice, note, before, after, loc, (doc), check, title, message, by, at} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
+//       loc = 고칠 자리, doc = 그 자리가 다른 문서에 있으면(쌍 체크) 그 파일 이름
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
 (function () {
@@ -23,7 +24,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 문서 하나의 고를 것 — 체크 차례·지적 차례. 미수행·오류 체크는 없음. 같은 열쇠가 또 나오면 ' #2'
-  // loc = 고칠 자리(다른 쪽으로 칠한 첫 자리, 없으면 자리가 있는 첫 자리)
+  // loc = 고칠 자리(다른 쪽으로 칠한 첫 자리, 없으면 자리가 있는 첫 자리). doc = 그 자리가 다른 문서에 있으면 그 파일 이름(쌍 체크)
   S.items = function (doc) {
     var out = [], seen = {};
     ((doc && doc.checks) || []).forEach(function (r, ci) {
@@ -35,7 +36,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var pl = (f.places || []).filter(function (p) { return p.loc && p.bad; })[0]
               || (f.places || []).filter(function (p) { return p.loc; })[0];
         out.push({ key: k, check: r.id, ci: ci, fi: fi, title: f.title, message: f.message,
-                   candidate: !!f.candidate, fix: f.fix || null, loc: pl ? pl.loc : null });
+                   candidate: !!f.candidate, fix: f.fix || null, loc: pl ? pl.loc : null, doc: (pl && pl.doc) || null });
       });
     });
     return out;
@@ -48,6 +49,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     var old = d[item.key];
     var x = { choice: choice, note: '', before: '', after: '', loc: item.loc, check: item.check,
               title: item.title, message: item.message, by: who || '', at: now };
+    if (item.doc) x.doc = item.doc;
     if (old && old.choice === choice) TEXTS.forEach(function (k) { x[k] = old[k] || ''; });
     if (choice === '자체수정' && item.fix && !x.before && !x.after) { x.before = item.fix.before; x.after = item.fix.after; }
     d[item.key] = x;

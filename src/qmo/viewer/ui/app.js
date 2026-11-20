@@ -138,11 +138,19 @@ $('#tg').onclick=e=>{const on=document.body.classList.toggle('show');e.target.cl
 $('#tm').onclick=e=>{const on=document.body.classList.toggle('map');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 document.querySelectorAll('.tabs button').forEach(bt=>bt.onclick=()=>showTab(bt.dataset.tab));
 $('#pick').onclick=openPicker;
-document.addEventListener('change',e=>{if(e.target.id==='evonly'){evOnly=e.target.checked;drawEvidence()}});
+document.addEventListener('change',e=>{if(e.target.id==='evonly'){evOnly=e.target.checked;drawEvidence()}
+  if(e.target.id==='selopen'){SELOPEN=e.target.checked;selPaint()}
+  if(e.target.classList.contains('selrest')&&e.target.value){const v=e.target.value;e.target.value='';selRest(e.target.dataset.ck,v)}});
+document.addEventListener('input',e=>{const id=e.target.id;
+  if(id==='selbefore'||id==='selafter'||id==='selnote')selText(id,e.target.value);
+  if(id==='selwho'){WHO=e.target.value.trim();selSave()}});
+document.addEventListener('keydown',selKey);
 let tmr;$('#q').oninput=e=>{clearTimeout(tmr);tmr=setTimeout(()=>search(e.target.value),250)};
 document.addEventListener('click',e=>{
   if(e.target.id==='evid'||e.target.id==='evx'){$('#evid').hidden=true;return}
   if(e.target.id==='picker'||e.target.id==='pkx'){$('#picker').hidden=true;return}
+  const pk=e.target.closest('[data-pick]');if(pk){e.preventDefault();selPick(pk.dataset.pick||null);return}
+  const sc=e.target.closest('.selclr');if(sc){selRest(sc.dataset.ck,null);return}
   if(e.target.id==='pkgo'){runReview(Array.from(document.querySelectorAll('#pkm input:checked')).map(x=>x.value));return}
   const to=e.target.closest('[data-to]');
   const pOf=x=>x.dataset.p!=null?+x.dataset.p:focusP;

@@ -146,3 +146,14 @@ t('fileName·toFile·fromFile', () => {
   assert.throws(() => S.fromFile({ docs: {} }), /선별 파일이 아닙니다/);
   assert.throws(() => S.fromFile(null), /선별 파일이 아닙니다/);
 });
+
+t('쌍 체크 — 고칠 자리가 다른 문서(기본설계서)에 있으면 그 문서 이름을 함께 남김', () => {
+  const d = { name: 'DS', checks: [{ id: '추적-02', verdict: '부적합', findings: [
+    { title: 'RQ-1', message: '미반영', places: [{ loc: 's0/p2', bad: true, doc: 'ABC-AN-100_가짜_v1.0.hwpx' }] }] }] };
+  const [x] = S.items(d), r = rec();
+  eq(x.doc, 'ABC-AN-100_가짜_v1.0.hwpx');
+  S.choose(r, x, '검토사항O', '', NOW);
+  eq(r.decisions[x.key].doc, 'ABC-AN-100_가짜_v1.0.hwpx');
+  const y = S.items(doc())[0]; S.choose(r, y, '검토사항X', '', NOW);
+  eq('doc' in r.decisions[y.key], false);              // 같은 문서 자리면 남기지 않음
+});

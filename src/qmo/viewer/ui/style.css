@@ -1,4 +1,4 @@
-/* 뷰어 화면 모양 — render.py 가 template.html 의 /*__STYLE__*/ 자리에 넣는다 */
+/* 뷰어 화면 모양 — render.py 가 template.html 의 STYLE 자리표에 넣는다 (이 주석 안에 별표-빗금을 쓰면 주석이 일찍 닫혀 다음 규칙이 빠진다) */
 :root{--bg:#f6f5f1;--panel:#fff;--ink:#1f1e1c;--sub:#6b6a66;--line:#dddbd3;--label:#ecebe5;--acc:#1f5fa8;--accbg:#e4eefb;--hit:#fde9a8;--h:#0f6e56;
 --hbg:#e1f5ee;--t:#7a3f12;--tbg:#faeeda;--p:#555;--pbg:#eeede8;--i:#7a2a52;--ibg:#fbeaf0;
 --m:#5b3cc4;--mbg:#ece8fb;--ms:#c2410c;--msbg:#fdeee3;--ok:#15803d;--bad:#b91c1c;--badbg:#fdecec}
@@ -135,3 +135,19 @@ table.ev td[data-to]{cursor:pointer}table.ev td[data-to]:hover{outline:2px solid
 @media (max-width:1000px){body{height:auto;display:block}.wrap,body.pair .wrap,body.pair.insp .wrap{grid-template-columns:minmax(0,1fr);height:auto}
 nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
   main,main.two{display:block}.pane{height:auto}main.two .pane+.pane{border-left:0;border-top:2px solid var(--line)}}
+/* 선별 — 검토사항O 파랑 · 자체수정 노랑 · 검토사항X 회색 */
+.selbar{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:8px 0 10px;font-size:12.5px;background:var(--panel)}
+.selbar .selrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:5px 0}
+.selbar #selwho{width:9em;padding:2px 6px}.selwarn{color:var(--bad);margin:4px 0}
+.selck{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0 2px;font-size:12px}
+.selck select,.selck button{font-size:12px;padding:2px 6px}.selc{font-weight:600}
+.sg{display:inline-block;font-size:11px;font-weight:600;border-radius:4px;padding:0 5px;margin-right:5px}.sg:empty{display:none}
+.sg.o,.pk.o.on{background:rgba(40,120,220,.18);border-color:#2878dc}
+.sg.s,.pk.s.on{background:rgba(220,160,20,.24);border-color:#c9900a}
+.sg.x,.pk.x.on{background:rgba(120,120,120,.24);border-color:#888}
+#chk.selopen .fd[data-choice]{display:none}
+.selbox{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:12px}
+.selbtns{display:grid;gap:5px}.pk{display:flex;justify-content:space-between;align-items:center;font-weight:600}
+.pk kbd{font:11px monospace;border:1px solid var(--line);border-radius:3px;padding:0 4px;color:var(--sub)}
+.selbox label{display:block;font-size:12.5px;margin-top:7px;color:var(--sub)}
+.selbox input{display:block;width:100%;box-sizing:border-box;margin-top:2px}

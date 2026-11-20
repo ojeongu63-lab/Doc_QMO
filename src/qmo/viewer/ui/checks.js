@@ -17,7 +17,7 @@ function tabWhy(u,k){
   if(k==='trace'&&(u.an<0||u.ds<0))return u.an<0?'짝 기본설계서를 같이 골라야 볼 수 있어요':'짝 상세설계서를 같이 골라야 볼 수 있어요';
   return '';
 }
-// 묶음 u 를 탭 k 로 볼 때 → {docs: 칸마다 문서 번호, groups: 검토 결과 묶음 [{title, p(지적 자리가 있는 칸), checks}]}
+// 묶음 u 를 탭 k 로 볼 때 → {docs: 칸마다 문서 번호, groups: 검토 결과 묶음 [{title, p(지적 자리가 있는 칸), i(선별 결정이 드는 문서), checks}]}
 // checks 가 undefined 면 검토하지 않은 문서(끌어다 놓은 HWPX)
 function tabLayout(u,k){
   const t=tabOf(k),pick=i=>{const c=DOCS[i].checks;return c?c.filter(r=>r.id.indexOf(t?t.pre:'\u0000')===0):undefined};
@@ -25,7 +25,7 @@ function tabLayout(u,k){
   if(k==='basic')return {docs:[u.an],groups:[{title:'',p:0,i:u.an,checks:pick(u.an)}]};
   if(k==='detail')return {docs:[u.ds],groups:[{title:'',p:0,i:u.ds,checks:pick(u.ds)}]};
   if(k==='trace'){const a=pick(u.an),d=pick(u.ds);
-    return {docs:both,groups:[{title:'',p:1,checks:a||d?(a||[]).concat(d||[]):undefined}]}}
+    return {docs:both,groups:[{title:'',p:1,i:u.ds,checks:a||d?(a||[]).concat(d||[]):undefined}]}}   // 쌍 체크는 상세설계서에 딸림
   if(k==='common')return {docs:both,groups:both.map((i,p)=>({title:`${kindOf(DOCS[i])==='AN'?'기본설계서':'상세설계서'} 공통 — ${no(i)}`,p,i,checks:pick(i)}))};
   return {docs:u.docs,groups:u.docs.map((i,p)=>({title:'',p,i,checks:DOCS[i].checks}))};
 }
@@ -49,22 +49,23 @@ function drawChecks(){
   if(!t){el.innerHTML='<p class="empty">기본설계서·상세설계서가 아니라 검토하지 않았어요.</p>';return}
   if(!all.length){el.innerHTML=`<h2 class="sec">${esc(t.full)} (${t.ids})</h2><p class="empty">아직 만들지 않은 검토예요. 만들면 여기에 나와요.</p>`;return}
   const cnt={};all.forEach(r=>{cnt[r.verdict]=(cnt[r.verdict]||0)+1});
-  let h=`<h2 class="sec">${esc(t.full)} — 체크 ${all.length}개</h2><div class="facts"><span>${Object.entries(cnt).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span></div>`;
+  let h=`<h2 class="sec">${esc(t.full)} — 체크 ${all.length}개</h2><div class="facts"><span>${Object.entries(cnt).map(([k,v])=>esc(k)+' '+v).join(' · ')}</span></div>`+selBar();
   GROUPS.forEach((g,gi)=>{
     if(g.title)h+=`<div class="ckg">${esc(g.title)}</div>`;
     h+=(g.checks||[]).map((r,ci)=>{
       const fs=r.findings||[];
-      return `<div class="ck"><div class="ckh"><b>${esc(r.id)}</b>${esc(r.name)}<span class="vd ${VD[r.verdict]||'na'}">${esc(r.verdict)}${fs.length?' '+fs.length:''}</span></div>`
+      return `<div class="ck" data-ck="${gi}:${ci}"><div class="ckh"><b>${esc(r.id)}</b>${esc(r.name)}<span class="vd ${VD[r.verdict]||'na'}">${esc(r.verdict)}${fs.length?' '+fs.length:''}</span></div>`
         +`<div class="w">${esc(r.summary)}</div>`
         +(r.skipped||[]).map(x=>`<div class="w">⚠ 못 한 부분: ${esc(x)}</div>`).join('')
         +(r.notes||[]).map(x=>`<div class="w">참고: ${esc(x)}</div>`).join('')
         +(r.id==='공통-14'?typoBox(g,r):'')
+        +selCard(gi,ci)
         +fs.map((f,fi)=>`<div class="fd${curF&&curF.join(':')===[gi,ci,fi].join(':')?' on':''}" data-f="${gi}:${ci}:${fi}">`
           +`${f.candidate?'<span class="st">후보</span> ':''}<b>${esc(f.title)}</b>${f.view&&f.view!==r.view?` <span class="vw">[${esc(f.view)}]</span>`:''}<div>${esc(f.message)}</div></div>`).join('')
         +(r.evidence?`<a class="evb" data-ev="${gi}:${ci}">근거 ${r.evidence.rows.length}줄 보기</a>`:'')
         +'</div>'}).join('');
   });
-  el.innerHTML=h;
+  el.innerHTML=h;selPaint();
 }
 // 공통-14 오탈자 — 서버가 사내 LLM 으로 뒤에서 검사한다(문서 하나에 20초~1분쯤). 버튼을 누르면 시작하고 2초마다 진행을 묻는다
 const TYPO={};   // 문서 경로 → {state:'running',done,total} / {state:'error',error}
@@ -108,7 +109,9 @@ function showFinding(gi,ci,fi){
   curF=[gi,ci,fi];const g=GROUPS[gi],r=g.checks[ci],f=r.findings[fi];
   document.querySelectorAll('.fd').forEach(e=>e.classList.toggle('on',e.dataset.f===curF.join(':')));
   Object.values(applyHits()).forEach(x=>x.e.scrollIntoView({block:'center'}));   // 쌍 보기면 두 칸이 각자 제 자리로
-  $('#insp').innerHTML=`<h3 class="sub" style="margin-top:0">${esc(r.id)} ${esc(r.name)} — ${f.candidate?'후보 (지적이 아니라 검토자가 고름)':'지적'}</h3>`
+  if(document.body.classList.contains('pair')&&!document.body.classList.contains('insp')){   // 쌍 보기는 오른쪽 패널이 접혀 있다 — 고를 수 있게 펼친다
+    document.body.classList.add('insp');$('#ins').classList.add('on');$('#ins').setAttribute('aria-pressed',true)}
+  $('#insp').innerHTML=selBox(gi,ci,fi)+`<h3 class="sub" style="margin-top:0">${esc(r.id)} ${esc(r.name)} — ${f.candidate?'후보 (지적이 아니라 검토자가 고름)':'지적'}</h3>`
     +kv({'위치':f.title,'현상':f.message,'관점':f.view||r.view})
     +`<h3 class="sub">자리 — 누르면 그 자리로 (본문 빨강 = ${f.candidate?'적게 쓴 표기, 초록 점선 = 많이 쓴 표기':'다른 쪽, 초록 점선 = 견준 쪽'})</h3>`
     +f.places.map(pl=>{const p=paneOf(g,pl);return `<div class="res"${pl.loc&&p>=0?` data-to="${esc(pl.loc)}" data-p="${p}"`:''}>`
