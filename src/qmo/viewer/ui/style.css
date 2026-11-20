@@ -153,3 +153,4 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 .selbox input{display:block;width:100%;box-sizing:border-box;margin-top:2px}
 .selbar button{font-size:12px;padding:3px 8px}.selmore{margin:2px 0;font-size:12px}.selmore:empty{display:none}
 .selcf{border-top:1px solid var(--line);padding:8px 0;font-size:13px}.selcf button{display:block;width:100%;text-align:left;margin-top:5px;font-size:12.5px}
+.selbox select{display:block;width:100%;box-sizing:border-box;margin-top:2px}.selloc1{font-size:12.5px;color:var(--sub);margin-top:7px}

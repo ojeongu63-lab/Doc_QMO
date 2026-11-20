@@ -95,14 +95,18 @@ def test_self_fix_fields(tmp_path, docs):
 
 def test_bulk_rest_and_clear(tmp_path, docs):
     r = ui_run(tmp_path, docs, DETAIL + """
-      const s=document.querySelector('#chk .selrest'),ck=s.dataset.ck,c=()=>document.querySelector(`.ck[data-ck="${ck}"] .selc`).textContent;
+      let ok=false,asked=0;window.confirm=()=>{asked++;return ok};
+      const ck=document.querySelector('#chk .ck[data-ck] .selrest').dataset.ck,c=()=>document.querySelector(`.ck[data-ck="${ck}"] .selc`).textContent;
       document.querySelector('#chk .fd').click();key('1');
-      s.value='검토사항X';s.dispatchEvent(new Event('change',{bubbles:true}));const a=c();
-      const one=document.querySelector('#chk .fd').dataset.choice;
-      document.querySelector(`.selclr[data-ck="${ck}"]`).click();return {a,one,b:c()}""")
-    n = r["a"].split("/")[1].split()[0].rstrip("✓ ")
-    assert r["a"] == f"고름 {n}/{n} ✓" and r["one"] == "검토사항O"   # 나머지만 채움 — 먼저 고른 O 는 그대로
-    assert r["b"] == f"고름 0/{n}"
+      document.querySelector(`.selrest[data-ck="${ck}"][data-v="검토사항X"]`).click();const a=c();
+      const one=document.querySelector('#chk .fd').dataset.choice,sel=!!document.querySelector('#chk select.selrest');
+      const clr=document.querySelector(`.selclr[data-ck="${ck}"]`);clr.click();const kept=c();
+      ok=true;clr.click();return {a,one,sel,kept,asked,b:c()}""")
+    n = int(r["a"].split("/")[1].split()[0])
+    assert r["a"] == f"고름 {n}/{n} ✓ · O 1 · 자체 0 · X {n - 1}" and r["one"] == "검토사항O"   # 나머지만 채움 — 먼저 고른 O 는 그대로
+    assert not r["sel"]                                       # 일괄 채움은 단추로만(목록 상자는 화살표로 값이 바뀔 수 있어서)
+    assert r["kept"] == r["a"] and r["asked"] == 2            # 비우기는 먼저 묻고, 아니라면 그대로
+    assert r["b"] == f"고름 0/{n} · O 0 · 자체 0 · X 0"
 
 
 def test_choices_survive_reload(tmp_path, docs):
@@ -228,3 +232,81 @@ def test_gone_list(tmp_path, docs):
       return {more,modal:document.querySelector('#selmm').textContent}""")
     assert "사라진 지적 1개" in r["more"] and "아직 안 돈 체크의 결정 1개" in r["more"]
     assert "없어진 제목" in r["modal"]
+
+
+
+# ---------------------------------------------------------------- 최종 검토에서 나온 것 + 고칠 자리 고르기
+def test_other_tab_writes_survive(tmp_path, docs):
+    """다른 탭이 저장한 결정을 이 탭이 고를 때 덮어쓰지 않고, 다른 탭이 저장하면 이 탭 화면도 바뀐다"""
+    r = ui_run(tmp_path, docs, AT + DETAIL + """
+      const a=at(0),b=at(1),c=at(2),K='qmo.sel.v1';
+      const put=(k,ch)=>{const s=JSON.parse(localStorage.getItem(K)||'{"docs":{}}');
+        (s.docs[a.dk]=s.docs[a.dk]||{name:'n',decisions:{}}).decisions[k]={choice:ch,note:'',before:'',after:'',check:'상세-04',title:'t',message:'m',by:'딴 탭',at:''};
+        localStorage.setItem(K,JSON.stringify(s))};
+      put(b.key,'검토사항O');
+      document.querySelector('#chk .fd').click();key('3');
+      const saved=JSON.parse(localStorage.getItem(K)).docs[a.dk].decisions;
+      put(c.key,'검토사항X');window.dispatchEvent(new StorageEvent('storage',{key:K}));
+      return {saved:[saved[a.key]&&saved[a.key].choice,saved[b.key]&&saved[b.key].choice],
+              shown:document.querySelectorAll('#chk .fd')[2].dataset.choice||''}""")
+    assert r["saved"] == ["검토사항X", "검토사항O"] and r["shown"] == "검토사항X"
+
+
+def test_conflicts_survive_reload_and_mine_keeps_now(tmp_path, docs):
+    prof = tmp_path / "p"
+    ui_run(tmp_path, docs, AT + LOAD + D + DETAIL + """
+      const fd=document.querySelectorAll('#chk .fd');fd[0].click();key('1');const a=at(0);
+      await load({qmo_selection:1,docs:{[a.dk]:{name:'n',decisions:{[a.key]:dec('검토사항X')}}}});
+      document.querySelector('#selmx').click();fd[0].click();key('2');await wait(300);return 1""", profile=prof)
+    r = ui_run(tmp_path, docs, AT + DETAIL + """
+      const s1=document.querySelector('#selmore').textContent;document.querySelector('[data-selconf]').click();
+      const mine=document.querySelector('[data-resolve="0:mine"]').textContent;document.querySelector('[data-resolve="0:mine"]').click();
+      const a=at(0);return {s1,mine,ch:SEL.docs[a.dk].decisions[a.key].choice,s2:document.querySelector('#selmore').textContent}""", profile=prof)
+    assert "엇갈림 1개" in r["s1"] and "자체수정" in r["mine"]      # 다시 열어도 엇갈림이 남고, '내 것'은 지금 값
+    assert r["ch"] == "자체수정" and "엇갈림" not in r["s2"]
+
+
+def test_keys_work_after_controls(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + """
+      const fd=document.querySelectorAll('#chk .fd');fd[0].click();
+      const o=document.querySelector('#selopen');o.click();key('3',o);const a=st().fd[0][1];
+      const b=document.querySelector('#chk .selrest');b.click();const on=curF.join(':');key('ArrowDown',b);
+      return {a,moved:curF.join(':')!==on}""")
+    assert r["a"] == "검토사항X" and r["moved"]
+
+
+def test_keys_not_taken_while_reading_document(tmp_path, docs):
+    r = ui_run(tmp_path, docs, ST + DETAIL + """
+      document.querySelector('#chk .fd').click();const on=curF.join(':');
+      document.querySelector('#main .blk').click();key('ArrowDown');key('3');
+      return {same:curF&&curF.join(':')===on,choice:st().fd[0][1],box:!!document.querySelector('#insp .selbox')}""")
+    assert r == {"same": True, "choice": "", "box": False}
+
+
+def test_bar_shown_in_tab_without_findings(tmp_path, docs):
+    r = ui_run(tmp_path, docs, "setTab('basic');showTab('chk');const b=document.querySelector('#selbar');"
+                               "return [!!b,!!document.querySelector('#seldl'),b?b.textContent:'']")
+    assert r[0] and r[1] and "선별 0/0" in r[2]
+
+
+def two_places(docs):
+    d = json.loads(json.dumps(docs))
+    hs = [b for b in d[1]["blocks"] if b["type"] == "heading"]
+    c = next(r for r in d[1]["checks"] if r["id"] == "상세-04")
+    c["findings"][0]["places"] = [{"where": "목록", "loc": hs[0]["loc"], "text": hs[0]["text"], "bad": True},
+                                  {"where": "본문", "loc": hs[1]["loc"], "text": hs[1]["text"], "bad": True}]
+    return d, hs[0], hs[1]
+
+
+def test_fix_location_choice(tmp_path, docs):
+    d, h0, h1 = two_places(docs)
+    r = ui_run(tmp_path, d, AT + DETAIL + f"""
+      document.querySelector('#chk .fd').click();key('2');
+      const s=document.querySelector('#selloc'),n=s.options.length,first=s.value;
+      s.value='1';s.dispatchEvent(new Event('change',{{bubbles:true}}));
+      const a=at(0),x=SEL.docs[a.dk].decisions[a.key];
+      const b=document.querySelector('#selbefore');b.value={json.dumps(h1["text"])};b.dispatchEvent(new Event('input',{{bubbles:true}}));
+      return {{n,first,loc:x.loc,flash:E(0,x.loc).classList.contains('flash'),find:document.querySelector('#selfind').textContent,
+               label:document.querySelector('#selloc').selectedOptions[0].textContent}}""")
+    assert r["n"] == 2 and r["first"] == "0" and r["loc"] == h1["loc"] and r["flash"]
+    assert "원문에서 찾음" in r["find"] and "본문" in r["label"]

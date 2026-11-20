@@ -33,10 +33,13 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var k = S.findingKey(r.id, f);
         seen[k] = (seen[k] || 0) + 1;
         if (seen[k] > 1) k += ' #' + seen[k];
-        var pl = (f.places || []).filter(function (p) { return p.loc && p.bad; })[0]
-              || (f.places || []).filter(function (p) { return p.loc; })[0];
+        var places = (f.places || []).filter(function (p) { return p.loc; }).map(function (p) {
+          return { loc: p.loc, doc: p.doc || null, where: p.where || '', text: p.text || '', bad: !!p.bad };
+        });
+        var pl = places.filter(function (p) { return p.bad; })[0] || places[0];
         out.push({ key: k, check: r.id, ci: ci, fi: fi, title: f.title, message: f.message,
-                   candidate: !!f.candidate, fix: f.fix || null, loc: pl ? pl.loc : null, doc: (pl && pl.doc) || null });
+                   candidate: !!f.candidate, fix: f.fix || null, loc: pl ? pl.loc : null, doc: (pl && pl.doc) || null,
+                   places: places });
       });
     });
     return out;
@@ -62,6 +65,30 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     if (!x || FIELDS[x.choice].indexOf(field) < 0) return false;
     x[field] = text; x.by = who || ''; x.at = now;
     return true;
+  };
+
+  var onItem = function (item, loc, doc) {
+    return item.places.some(function (p) { return p.loc === loc && (p.doc || null) === (doc || null); });
+  };
+  // 자체수정의 고칠 자리를 그 지적의 다른 자리로 — 그 지적에 있는 자리만. 바꿨으면 true
+  S.setLoc = function (rec, item, loc, doc, who, now) {
+    var x = rec.decisions[item.key];
+    if (!x || x.choice !== '자체수정' || !onItem(item, loc, doc)) return false;
+    x.loc = loc; if (doc) x.doc = doc; else delete x.doc;
+    x.by = who || ''; x.at = now;
+    return true;
+  };
+
+  // 지금 결과에 맞춘다 — 고칠 자리가 이제 그 지적에 없으면(판이 바뀜) 지금의 첫 다른 쪽 자리로. 고친 결정 수
+  S.refresh = function (rec, items) {
+    var n = 0;
+    items.forEach(function (it) {
+      var x = rec.decisions[it.key];
+      if (!x || !it.loc || onItem(it, x.loc, x.doc)) return;
+      x.loc = it.loc; if (it.doc) x.doc = it.doc; else delete x.doc;
+      n++;
+    });
+    return n;
   };
 
   S.tally = function (items, rec) {
@@ -118,8 +145,11 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return { docs: docs, conflicts: conflicts, added: added };
   };
 
+  // 엇갈림 고르기 — 불러온 것이면 그 값으로, 내 것이면 지금 값을 그대로 둔다(불러올 때 찍어 둔 값으로 되돌리지 않음)
   S.resolve = function (store, conflict, pick) {
-    store.docs[conflict.doc].decisions[conflict.key] = copy(pick === 'theirs' ? conflict.theirs : conflict.mine);
+    if (pick !== 'theirs') return;
+    if (!store.docs[conflict.doc]) store.docs[conflict.doc] = { name: conflict.doc, decisions: {} };
+    store.docs[conflict.doc].decisions[conflict.key] = copy(conflict.theirs);
   };
 
   // from 뒤의 첫 안 고른 것, 없으면 처음부터, 그래도 없으면 -1. recOf(item) = 그 지적의 문서 기록

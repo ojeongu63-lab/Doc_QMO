@@ -157,3 +157,33 @@ t('쌍 체크 — 고칠 자리가 다른 문서(기본설계서)에 있으면 �
   const y = S.items(doc())[0]; S.choose(r, y, '검토사항X', '', NOW);
   eq('doc' in r.decisions[y.key], false);              // 같은 문서 자리면 남기지 않음
 });
+
+t('resolve — 내 것은 지금 값을 그대로 둠(불러올 때 찍어 둔 옛 값으로 되돌리지 않음)', () => {
+  const m = S.merge(st({ k: dec('검토사항O') }), st({ k: dec('검토사항X') }));
+  m.docs['ABC-DS-100'].decisions.k = dec('자체수정', { before: '바꾼 값' });     // 불러온 뒤 검토자가 바꿈
+  S.resolve(m, m.conflicts[0], 'mine');
+  eq([m.docs['ABC-DS-100'].decisions.k.choice, m.docs['ABC-DS-100'].decisions.k.before], ['자체수정', '바꾼 값']);
+});
+
+t('items.places — 자리가 있는 곳만, 차례대로(고칠 자리 고르기)', () => {
+  const [a] = S.items(doc());
+  eq(a.places, [{ loc: 's0/p3', doc: null, where: '', text: '', bad: false }, { loc: 's0/p4', doc: null, where: '', text: '', bad: true }]);
+});
+
+t('setLoc — 자체수정만, 그 지적의 자리 가운데서만', () => {
+  const r = rec(), [a, b] = S.items(doc());
+  S.choose(r, a, '자체수정', '', NOW);
+  assert(S.setLoc(r, a, 's0/p3', null, '김', NOW));
+  eq([r.decisions[a.key].loc, r.decisions[a.key].by], ['s0/p3', '김']);
+  assert(!S.setLoc(r, a, 's9/p9', null, '김', NOW));                      // 지적에 없는 자리
+  S.choose(r, b, '검토사항O', '', NOW);
+  assert(!S.setLoc(r, b, 's0/p9', null, '김', NOW));                      // 자체수정이 아님
+});
+
+t('refresh — 판이 바뀌어 고칠 자리가 이제 지적에 없으면 지금 첫 다른 쪽 자리로, 있으면 둠', () => {
+  const r = rec(), [a, b] = S.items(doc());
+  S.choose(r, a, '자체수정', '', NOW); S.setLoc(r, a, 's0/p3', null, '', NOW);
+  S.choose(r, b, '자체수정', '', NOW); r.decisions[b.key].loc = 's7/p7';    // 옛 판의 자리
+  eq(S.refresh(r, S.items(doc())), 1);
+  eq([r.decisions[a.key].loc, r.decisions[b.key].loc], ['s0/p3', 's0/p9']);
+});
