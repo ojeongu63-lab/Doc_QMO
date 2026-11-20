@@ -80,6 +80,17 @@ def test_choose_with_keys(tmp_path, docs):
     assert "선별 1/" in r["bar"]
 
 
+def test_no_reviewer_name(tmp_path, docs):
+    """검토자 이름 칸은 없다 — 화면에도, 고른 기록에도, 브라우저 저장에도 이름이 없다"""
+    r = ui_run(tmp_path, docs, DETAIL + "document.querySelector('#chk .fd').click();key('1');"
+               "document.querySelector('#chk .fd').click();"
+               "const s=JSON.parse(localStorage.getItem('qmo.sel.v1')),ds=Object.values(s.docs);"
+               "return {who:!!document.querySelector('#selwho'),box:document.querySelector('#insp .selbox').textContent,"
+               "by:ds.some(d=>Object.values(d.decisions).some(x=>'by' in x)),kept:localStorage.getItem('qmo.reviewer')}")
+    assert r["who"] is False and r["by"] is False and r["kept"] is None
+    assert "이름 없음" not in r["box"] and "되돌리기" in r["box"]
+
+
 def test_self_fix_fields(tmp_path, docs):
     r = ui_run(tmp_path, docs, ST + DETAIL + """
       document.querySelector('#chk .fd').click();key('2');

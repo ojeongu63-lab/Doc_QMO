@@ -143,8 +143,7 @@ document.addEventListener('change',e=>{if(e.target.id==='evonly'){evOnly=e.targe
   if(e.target.id==='selfile'){const f=e.target.files[0];e.target.value='';if(f){const r=new FileReader();r.onload=()=>selImport(r.result);r.readAsText(f)}}
   if(e.target.id==='selloc')selSetLoc(+e.target.value)});
 document.addEventListener('input',e=>{const id=e.target.id;
-  if(id==='selbefore'||id==='selafter'||id==='selnote')selText(id,e.target.value);
-  if(id==='selwho'){WHO=e.target.value.trim();selSave()}});
+  if(id==='selbefore'||id==='selafter'||id==='selnote')selText(id,e.target.value)});
 document.addEventListener('keydown',selKey);
 let tmr;$('#q').oninput=e=>{clearTimeout(tmr);tmr=setTimeout(()=>search(e.target.value),250)};
 document.addEventListener('click',e=>{

@@ -1,6 +1,6 @@
 // 선별 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 select.js. 시험: tests/js/select_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 저장소 꼴: {docs: {문서키: {name, decisions: {열쇠: 결정}}}}
-// 결정: {choice, note, before, after, loc, (doc), check, title, message, by, at} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
+// 결정: {choice, note, before, after, loc, (doc), check, title, message, at} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
 //       loc = 고칠 자리, doc = 그 자리가 다른 문서에 있으면(쌍 체크) 그 파일 이름
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
@@ -46,12 +46,12 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 고르기. 다른 값으로 바꾸면 딸린 칸을 비우고, 같은 값이면 둔다. 공통-14 자체수정은 비어 있으면 후보의 글로 채운다
-  S.choose = function (rec, item, choice, who, now) {
+  S.choose = function (rec, item, choice, now) {
     var d = rec.decisions;
     if (!choice) { delete d[item.key]; return rec; }
     var old = d[item.key];
     var x = { choice: choice, note: '', before: '', after: '', loc: item.loc, check: item.check,
-              title: item.title, message: item.message, by: who || '', at: now };
+              title: item.title, message: item.message, at: now };
     if (item.doc) x.doc = item.doc;
     if (old && old.choice === choice) TEXTS.forEach(function (k) { x[k] = old[k] || ''; });
     if (choice === '자체수정' && item.fix && !x.before && !x.after) { x.before = item.fix.before; x.after = item.fix.after; }
@@ -60,10 +60,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 딸린 칸에 적기 — 그 값에 딸린 칸만. 적었으면 true
-  S.setText = function (rec, key, field, text, who, now) {
+  S.setText = function (rec, key, field, text, now) {
     var x = rec.decisions[key];
     if (!x || FIELDS[x.choice].indexOf(field) < 0) return false;
-    x[field] = text; x.by = who || ''; x.at = now;
+    x[field] = text; x.at = now;
     return true;
   };
 
@@ -71,11 +71,11 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return item.places.some(function (p) { return p.loc === loc && (p.doc || null) === (doc || null); });
   };
   // 자체수정의 고칠 자리를 그 지적의 다른 자리로 — 그 지적에 있는 자리만. 바꿨으면 true
-  S.setLoc = function (rec, item, loc, doc, who, now) {
+  S.setLoc = function (rec, item, loc, doc, now) {
     var x = rec.decisions[item.key];
     if (!x || x.choice !== '자체수정' || !onItem(item, loc, doc)) return false;
     x.loc = loc; if (doc) x.doc = doc; else delete x.doc;
-    x.by = who || ''; x.at = now;
+    x.at = now;
     return true;
   };
 

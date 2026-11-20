@@ -42,39 +42,39 @@ t('items — 미수행·오류 체크는 고를 것 없음, 검토 안 한 문�
 
 t('choose — 기록, 값을 바꾸면 딸린 칸 비움, 같은 값이면 둠, null 이면 지움', () => {
   const r = rec(), [a] = S.items(doc());
-  S.choose(r, a, '검토사항X', '홍길동', NOW);
+  S.choose(r, a, '검토사항X', NOW);
   eq(r.decisions[a.key], { choice: '검토사항X', note: '', before: '', after: '', loc: 's0/p4', check: '상세-04',
-                           title: '3.2 목록', message: '출처 다름', by: '홍길동', at: NOW });
-  assert(S.setText(r, a.key, 'note', '상위 개념 이름', '홍길동', NOW));
-  S.choose(r, a, '검토사항X', '홍길동', NOW);
+                           title: '3.2 목록', message: '출처 다름', at: NOW });
+  assert(S.setText(r, a.key, 'note', '상위 개념 이름', NOW));
+  S.choose(r, a, '검토사항X', NOW);
   eq(r.decisions[a.key].note, '상위 개념 이름');
-  S.choose(r, a, '자체수정', '홍길동', NOW);
+  S.choose(r, a, '자체수정', NOW);
   eq([r.decisions[a.key].note, r.decisions[a.key].before, r.decisions[a.key].after], ['', '', '']);
-  S.choose(r, a, null, '홍길동', NOW);
+  S.choose(r, a, null, NOW);
   eq(r.decisions, {});
 });
 
 t('choose — 공통-14 를 자체수정으로 고르면 수정 전·후를 미리 채움(검토자가 적은 것이 있으면 둠)', () => {
   const r = rec(), c = S.items(doc())[2];
-  S.choose(r, c, '자체수정', '', NOW);
+  S.choose(r, c, '자체수정', NOW);
   eq([r.decisions[c.key].before, r.decisions[c.key].after], ['데이타', '데이터']);
-  S.setText(r, c.key, 'after', '데이터를', '', NOW);
-  S.choose(r, c, '자체수정', '', NOW);
+  S.setText(r, c.key, 'after', '데이터를', NOW);
+  S.choose(r, c, '자체수정', NOW);
   eq(r.decisions[c.key].after, '데이터를');
 });
 
 t('setText — 그 값에 딸린 칸만, 고르지 않은 지적은 안 됨', () => {
   const r = rec(), [a, b] = S.items(doc());
-  S.choose(r, a, '자체수정', '', NOW);
-  assert(S.setText(r, a.key, 'before', '앞', '김', NOW));
-  assert(!S.setText(r, a.key, 'note', '메모', '김', NOW));
-  assert(!S.setText(r, b.key, 'note', '메모', '김', NOW));
-  eq([r.decisions[a.key].before, r.decisions[a.key].by], ['앞', '김']);
+  S.choose(r, a, '자체수정', NOW);
+  assert(S.setText(r, a.key, 'before', '앞', NOW));
+  assert(!S.setText(r, a.key, 'note', '메모', NOW));
+  assert(!S.setText(r, b.key, 'note', '메모', NOW));
+  eq(r.decisions[a.key].before, '앞');
 });
 
 t('tally', () => {
   const r = rec(), xs = S.items(doc());
-  S.choose(r, xs[0], '검토사항O', '', NOW); S.choose(r, xs[2], '자체수정', '', NOW);
+  S.choose(r, xs[0], '검토사항O', NOW); S.choose(r, xs[2], '자체수정', NOW);
   eq(S.tally(xs, r), { total: 3, O: 1, self: 1, X: 0, none: 1 });
 });
 
@@ -90,17 +90,17 @@ t('orphans — 지금 없는 지적은 사라진 지적, 안 돈 체크(미수�
 });
 
 const st = decs => ({ docs: { 'ABC-DS-100': { name: 'n', decisions: decs } } });
-const dec = (choice, extra) => Object.assign({ choice, note: '', before: '', after: '', by: '', at: NOW }, extra || {});
+const dec = (choice, extra) => Object.assign({ choice, note: '', before: '', after: '', at: NOW }, extra || {});
 
 t('merge — 같음·한쪽만·한쪽만 글은 묻지 않고, 값이나 글이 서로 다르면 엇갈림(내 값을 둠)', () => {
   const mine = st({ same: dec('검토사항O'), onlyMine: dec('검토사항X'), fill: dec('자체수정', { before: '앞' }),
                     diffChoice: dec('검토사항O'), diffText: dec('자체수정', { after: '데이터' }) });
-  const theirs = st({ same: dec('검토사항O'), onlyTheirs: dec('검토사항X', { by: '영희' }), fill: dec('자체수정', { after: '뒤' }),
-                      diffChoice: dec('검토사항X', { by: '영희' }), diffText: dec('자체수정', { after: '데이터베이스' }) });
+  const theirs = st({ same: dec('검토사항O'), onlyTheirs: dec('검토사항X', { note: '영희 메모' }), fill: dec('자체수정', { after: '뒤' }),
+                      diffChoice: dec('검토사항X'), diffText: dec('자체수정', { after: '데이터베이스' }) });
   theirs.docs['ABC-AN-100'] = { name: 'an', decisions: { k: dec('검토사항O') } };
   const m = S.merge(mine, theirs), D = m.docs['ABC-DS-100'].decisions;
   eq(Object.keys(D).sort(), ['diffChoice', 'diffText', 'fill', 'onlyMine', 'onlyTheirs', 'same']);
-  eq(D.onlyTheirs.by, '영희');
+  eq(D.onlyTheirs.note, '영희 메모');
   eq([D.fill.before, D.fill.after], ['앞', '뒤']);
   eq(D.diffChoice.choice, '검토사항O');
   eq(m.conflicts.map(c => [c.doc, c.key, c.mine.choice, c.theirs.choice]),
@@ -152,9 +152,9 @@ t('쌍 체크 — 고칠 자리가 다른 문서(기본설계서)에 있으면 �
     { title: 'RQ-1', message: '미반영', places: [{ loc: 's0/p2', bad: true, doc: 'ABC-AN-100_가짜_v1.0.hwpx' }] }] }] };
   const [x] = S.items(d), r = rec();
   eq(x.doc, 'ABC-AN-100_가짜_v1.0.hwpx');
-  S.choose(r, x, '검토사항O', '', NOW);
+  S.choose(r, x, '검토사항O', NOW);
   eq(r.decisions[x.key].doc, 'ABC-AN-100_가짜_v1.0.hwpx');
-  const y = S.items(doc())[0]; S.choose(r, y, '검토사항X', '', NOW);
+  const y = S.items(doc())[0]; S.choose(r, y, '검토사항X', NOW);
   eq('doc' in r.decisions[y.key], false);              // 같은 문서 자리면 남기지 않음
 });
 
@@ -172,18 +172,18 @@ t('items.places — 자리가 있는 곳만, 차례대로(고칠 자리 고르�
 
 t('setLoc — 자체수정만, 그 지적의 자리 가운데서만', () => {
   const r = rec(), [a, b] = S.items(doc());
-  S.choose(r, a, '자체수정', '', NOW);
-  assert(S.setLoc(r, a, 's0/p3', null, '김', NOW));
-  eq([r.decisions[a.key].loc, r.decisions[a.key].by], ['s0/p3', '김']);
-  assert(!S.setLoc(r, a, 's9/p9', null, '김', NOW));                      // 지적에 없는 자리
-  S.choose(r, b, '검토사항O', '', NOW);
-  assert(!S.setLoc(r, b, 's0/p9', null, '김', NOW));                      // 자체수정이 아님
+  S.choose(r, a, '자체수정', NOW);
+  assert(S.setLoc(r, a, 's0/p3', null, NOW));
+  eq(r.decisions[a.key].loc, 's0/p3');
+  assert(!S.setLoc(r, a, 's9/p9', null, NOW));                      // 지적에 없는 자리
+  S.choose(r, b, '검토사항O', NOW);
+  assert(!S.setLoc(r, b, 's0/p9', null, NOW));                      // 자체수정이 아님
 });
 
 t('refresh — 판이 바뀌어 고칠 자리가 이제 지적에 없으면 지금 첫 다른 쪽 자리로, 있으면 둠', () => {
   const r = rec(), [a, b] = S.items(doc());
-  S.choose(r, a, '자체수정', '', NOW); S.setLoc(r, a, 's0/p3', null, '', NOW);
-  S.choose(r, b, '자체수정', '', NOW); r.decisions[b.key].loc = 's7/p7';    // 옛 판의 자리
+  S.choose(r, a, '자체수정', NOW); S.setLoc(r, a, 's0/p3', null, NOW);
+  S.choose(r, b, '자체수정', NOW); r.decisions[b.key].loc = 's7/p7';    // 옛 판의 자리
   eq(S.refresh(r, S.items(doc())), 1);
   eq([r.decisions[a.key].loc, r.decisions[b.key].loc], ['s0/p3', 's0/p9']);
 });

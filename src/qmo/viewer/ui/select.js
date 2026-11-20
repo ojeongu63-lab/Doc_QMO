@@ -2,8 +2,8 @@
 // 저장: 브라우저(localStorage)에 자동으로. 서버에는 아무것도 보내지 않는다. 막혀 있으면 메모리로만 두고 알린다
 // 저장소 꼴: {docs: {문서키: {name, decisions}}, conflicts: [불러온 파일과의 엇갈림 — 아직 안 고른 것]}
 // 바꿀 때마다 저장된 것을 다시 읽어 그 위에 바꾼다(selMutate) — 다른 탭에서 고른 것을 덮어쓰지 않게
-const SEL_KEY='qmo.sel.v1',WHO_KEY='qmo.reviewer';
-let SEL={docs:{},conflicts:[]},SELOK=true,WHO='',SELOPEN=false;
+const SEL_KEY='qmo.sel.v1';
+let SEL={docs:{},conflicts:[]},SELOK=true,SELOPEN=false;
 const SG={'검토사항O':{tag:'O',cls:'o'},'자체수정':{tag:'자체',cls:'s'},'검토사항X':{tag:'X',cls:'x'}};
 const PICK_KEYS={'1':'검토사항O','2':'자체수정','3':'검토사항X','0':null};
 const selNorm=o=>({docs:(o&&o.docs)||{},conflicts:(o&&Array.isArray(o.conflicts))?o.conflicts:[]});
@@ -11,11 +11,10 @@ function selLoad(){
   try{
     const s=localStorage.getItem(SEL_KEY);
     if(s)SEL=selNorm(JSON.parse(s));
-    WHO=localStorage.getItem(WHO_KEY)||'';
   }catch(e){SELOK=false}
 }
 function selSave(){
-  try{localStorage.setItem(SEL_KEY,JSON.stringify(SEL));localStorage.setItem(WHO_KEY,WHO);SELOK=true}
+  try{localStorage.setItem(SEL_KEY,JSON.stringify(SEL));SELOK=true}
   catch(e){SELOK=false}
 }
 // 저장된 것을 다시 읽고 fn 으로 바꾼 뒤 저장한다. 지난번 저장이 실패했으면(막힘·가득 참) 메모리 것이 더 새로우니 그것을 쓴다
@@ -69,8 +68,7 @@ function selNeeded(){
 function selBar(){
   if(!selNeeded())return '';
   return `<div id="selbar" class="selbar"><div><b id="selcnt"></b></div>`
-    +`<div class="selrow"><label><input type="checkbox" id="selopen"${SELOPEN?' checked':''}> 안 고른 것만</label>`
-    +`<label>검토자 <input id="selwho" value="${esc(WHO)}" placeholder="이름 (비워도 됨)"></label></div>`
+    +`<div class="selrow"><label><input type="checkbox" id="selopen"${SELOPEN?' checked':''}> 안 고른 것만</label></div>`
     +`<div class="selrow"><button id="seldl" title="이 묶음의 선별 결과를 파일 하나로 — 다른 컴퓨터·다른 사람에게 넘길 때">선별 파일 내려받기</button>`
     +`<button id="selup" title="선별 파일을 불러와 지금 고른 것과 합쳐요">불러오기</button></div><div id="selmore" class="selmore"></div>`
     +`<div id="selwarn" class="selwarn"${SELOK?' hidden':''}>자동 저장이 안 됩니다 — 선별 파일로 내려받으세요</div>`
@@ -138,7 +136,7 @@ function selImport(text){
   note(`불러왔어요 — 새 결정 ${m.added}개, 엇갈림 ${m.conflicts.length}개`+(n?`. 다른 문서(${n})의 결정도 저장해 둠 — 그 문서를 열면 보여요`:''));
   if(m.conflicts.length)selModal('conf');
 }
-const selDesc=x=>x?`${x.choice}${x.before||x.after?` '${x.before}' → '${x.after}'`:''}${x.note?` · ${x.note}`:''} — ${x.by||'이름 없음'} ${selWhen(x.at)}`:'안 고름';
+const selDesc=x=>x?`${x.choice}${x.before||x.after?` '${x.before}' → '${x.after}'`:''}${x.note?` · ${x.note}`:''} — ${selWhen(x.at)}`:'안 고름';
 // 창: 'conf' 엇갈림 고르기('내 것'은 지금 값) / 'gone' 사라진 지적 보기
 function selModal(kind){
   let h;
@@ -187,7 +185,7 @@ function selBox(gi,ci,fi){
     +`<label>수정 후<input id="selafter" value="${esc(d.after)}" placeholder="고친 뒤 글"></label><div id="selfind" class="w">${esc(selFindMsg(e,d.before))}</div>`;
   if(v==='검토사항O')h+=`<label>메모<input id="selnote" value="${esc(d.note)}" placeholder="의견서에 쓸 말 (선택)"></label>`;
   if(v==='검토사항X')h+=`<label>아닌 까닭<input id="selnote" value="${esc(d.note)}" placeholder="왜 지적이 아닌지 (선택)"></label>`;
-  if(v)h+=`<div class="w">${esc(d.by||'이름 없음')} · ${selWhen(d.at)} · <a href="#" data-pick="">되돌리기 (0)</a></div>`;
+  if(v)h+=`<div class="w">${selWhen(d.at)} · <a href="#" data-pick="">되돌리기 (0)</a></div>`;
   return h+'</div>';
 }
 // 오른쪽 선별 칸만 다시 그린다(문서 스크롤은 그대로). quiet: 다른 탭의 변화라면 이 탭에서 글을 쓰는 중엔 건드리지 않음
@@ -208,7 +206,7 @@ function selNext(){
 // 지금 지적(curF)을 고른다. 자체수정은 넘어가지 않고 수정 전 칸으로, 되돌림(null)은 제자리, 그 밖은 다음 안 고른 지적으로
 function selPick(choice){
   const e=selCur();if(!e)return;
-  selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,choice,WHO,selNow()));selPaint();
+  selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,choice,selNow()));selPaint();
   if(choice&&choice!=='자체수정'){selNext();return}
   selRefreshBox();
   if(choice==='자체수정'){const b=$('#selbefore');if(b)b.focus()}
@@ -218,19 +216,19 @@ function selRest(ck,value){
   const [gi,ci]=ck.split(':').map(Number),now=selNow(),es=selIx().list.filter(e=>e.gi===gi&&e.ci===ci);
   if(value===null){const n=es.filter(e=>selDec(e)).length;
     if(!n||!confirm(`이 체크에서 고른 ${n}개를 모두 안 고름으로 되돌릴까요? 적어 둔 메모·수정 전후·까닭도 지워져요.`))return}
-  selMutate(st=>es.forEach(e=>{const r=selRecIn(st,e.dk,e.name);if(value===null||!r.decisions[e.key])QMO.sel.choose(r,e.item,value,WHO,now)}));
+  selMutate(st=>es.forEach(e=>{const r=selRecIn(st,e.dk,e.name);if(value===null||!r.decisions[e.key])QMO.sel.choose(r,e.item,value,now)}));
   selPaint();selRefreshBox();
 }
 function selText(id,val){
   const e=selCur();if(!e)return;
-  selMutate(st=>QMO.sel.setText(selRecIn(st,e.dk,e.name),e.key,{selbefore:'before',selafter:'after',selnote:'note'}[id],val,WHO,selNow()));
+  selMutate(st=>QMO.sel.setText(selRecIn(st,e.dk,e.name),e.key,{selbefore:'before',selafter:'after',selnote:'note'}[id],val,selNow()));
   if(id==='selbefore'){const m=$('#selfind');if(m)m.textContent=selFindMsg(e,val)}
   const w=$('#selwarn');if(w)w.hidden=SELOK;
 }
 // 고칠 자리 바꾸기 — 그 자리로 가서 반짝이고, 수정 전을 그 자리에서 다시 찾는다
 function selSetLoc(i){
   const e=selCur(),p=e&&e.item.places[i];if(!p)return;
-  selMutate(st=>QMO.sel.setLoc(selRecIn(st,e.dk,e.name),e.item,p.loc,p.doc,WHO,selNow()));
+  selMutate(st=>QMO.sel.setLoc(selRecIn(st,e.dk,e.name),e.item,p.loc,p.doc,selNow()));
   selRefreshBox();const s=$('#selloc');if(s)s.focus();
   const q=paneOf(GROUPS[e.gi],p);if(q>=0)flash(p.loc,q);
 }
