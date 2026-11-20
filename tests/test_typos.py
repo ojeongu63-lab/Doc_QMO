@@ -69,6 +69,8 @@ def test_run_and_check_gives_candidates(tmp_path, monkeypatch):
     assert r["verdict"] == "확인 필요" and r["summary"] == "글 1곳을 묶음 1개로 봄 — 후보 2개, 규칙으로 뺀 제안 2개"
     assert [(f["title"], f["message"], f["candidate"]) for f in r["findings"]] == [
         ("1 개요", "'데이타' → '데이터' — 외래어 표기", True), ("1 개요", "'저장할수' → '저장할 수' — 의존명사", True)]
+    assert [f["fix"] for f in r["findings"]] == [{"before": "데이타", "after": "데이터"},       # 선별 '자체수정'의 수정 전·후를 미리 채움
+                                                 {"before": "저장할수", "after": "저장할 수"}]
 
 
 def test_not_run_and_all_failed(tmp_path, monkeypatch):
