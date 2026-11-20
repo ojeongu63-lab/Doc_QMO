@@ -37,6 +37,7 @@ t('request — O·자체수정만, 문서 열쇠를 앞에 붙인 열쇠, 넣지
   eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0 });                            // 안 고름: AN 4 + DS 1
 });
 
+const edit = (r, t) => { r.edited = t; r.dirty = true; };
 const line = (key, x) => Object.assign({ key: key, note: '', text: '- 틀 ' + key, template: '- 틀 ' + key, source: 'template', reason: '', looked: [] }, x || {});
 const secs = () => [
   { title: '1. 가 기본설계서 검토 의견', docno: 'A', kind: 'AN', rows: [{ key: 'A|none|', no: '1-1', kind: 'none', head: '검토 결과 별도 의견 없습니다.', request: '', state: '닫힘', lines: [], findings: [] }] },
@@ -71,7 +72,7 @@ t('apply — 줄을 바꾸고, 고친 행의 글은 그대로', () => {
 
 t('remember·merge — 에이전트 줄은 메모가 같을 때만, 고친 글은 줄 묶음이 같을 때만(아니면 전에 고친 글)', () => {
   const s = secs(); O.apply(s, { k1: line('k1', { text: '- 에이전트', source: 'agent' }), k2: line('k2', { note: '메모', reason: '대조: X', looked: ['낱말'] }) });
-  s[1].rows[1].edited = '고침';
+  edit(s[1].rows[1], '고침');
   const store = O.remember({ docs: {} }, s);
   const a = O.merge(secs(), store);
   eq([a[1].rows[1].lines[0].text, a[1].rows[1].lines[1].reason, a[1].rows[1].lines[1].text, a[1].rows[1].edited, a[1].rows[1].prev],
@@ -86,7 +87,7 @@ t('remember·merge — 에이전트 줄은 메모가 같을 때만, 고친 글�
 });
 
 t('merge_saved — 사라졌다 돌아온 행의 고친 글이 다시 보임', () => {
-  const s = secs(); s[1].rows[1].edited = '고침';
+  const s = secs(); edit(s[1].rows[1], '고침');
   const store = O.remember({ docs: {} }, s);
   const gone = secs(); gone[1].rows.pop();
   O.remember(store, O.merge(gone, store));                                         // 그 행이 없는 화면을 저장해도
@@ -107,4 +108,26 @@ t('payload·fileName — 엑셀 요청과 파일 이름', () => {
      [['2-1', '(20261120, 검토기관A)\n안내\n- 틀 m1', '열림'], ['2-2', '(20261120, 검토기관A)\n고침', '열림']]);
   eq(O.fileName(s, '20261120'), '검토의견서_A_D_20261120.xlsx');
   eq(O.fileName([s[1]], '20261120'), '검토의견서_D_20261120.xlsx');
+});
+
+t('merge — 틀 줄이 바뀌었으면(문서 판이 바뀜) 전에 받은 에이전트 줄을 되살리지 않는다', () => {
+  const s = secs(); O.apply(s, { k1: line('k1', { text: '- ‘4.2 옛 장절’ 에이전트', source: 'agent' }) });
+  const store = O.remember({ docs: {} }, s);
+  const b = secs(); b[1].rows[1].lines[0].template = b[1].rows[1].lines[0].text = '- ‘4.3 새 장절’ 틀';
+  const ln = O.merge(b, store)[1].rows[1].lines[0];
+  eq([ln.text, ln.source], ['- ‘4.3 새 장절’ 틀', 'template']);
+  eq(O.merge(secs(), store)[1].rows[1].lines[0].text, '- ‘4.2 옛 장절’ 에이전트');      // 같은 판이면 그대로
+});
+
+t('remember — 이 화면에서 고치지 않은 행은 저장된 고친 글을 지우지 않는다(다른 묶음·탭에서 고친 글)', () => {
+  const store = { docs: {} };
+  const A = O.merge(secs(), store);                                                 // A 를 먼저 열어 둠(고친 글 없음)
+  const B = O.merge(secs(), store); edit(B[1].rows[1], 'B 에서 고친 글'); O.remember(store, B);
+  O.apply(A, { k1: line('k1', { text: '- 에이전트', source: 'agent' }) }); O.remember(store, A);   // A 의 에이전트 일이 저장
+  const now = O.merge(secs(), store)[1].rows[1];
+  eq([now.edited, now.lines[0].text], ['B 에서 고친 글', '- 에이전트']);
+  A[1].rows[1].reset = true; A[1].rows[1].edited = null; O.remember(store, A);       // '되돌리기'는 지운다
+  eq(O.merge(secs(), store)[1].rows[1].edited, null);
+  edit(A[1].rows[1], 'A 에서 고침'); O.remember(store, A);
+  eq(O.merge(secs(), store)[1].rows[1].edited, 'A 에서 고침');
 });

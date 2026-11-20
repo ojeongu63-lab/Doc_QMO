@@ -3,16 +3,17 @@
 // 열면 틀 초안('가')이 바로 보이고, '에이전트로 쓰기'를 누르면 끝난 줄부터 바뀐다. 검토자가 고친 행은 에이전트 결과가 덮지 않는다.
 // 보인 초안 전체(에이전트 줄·까닭·찾아본 곳)·고친 글·피검토기관·날짜는 브라우저에 자동 저장 — 다시 열면 저장된 그대로(qmo.opn.v1)
 const OPN_KEY='qmo.opn.v1';
-let OPN=null,OPNS={docs:{},reviewee:'',date:''},OPN_TMR=null;   // OPN = 지금 칸 {unit, req, sections, org, err, loading, job, prog}
+let OPN=null,OPNS={docs:{},reviewee:'',date:''},OPN_TMR=null,OPNOK=true;   // OPNOK = 브라우저 저장이 되나   // OPN = 지금 칸 {unit, req, sections, org, err, loading, job, prog}
 function opnLoad(){
   try{const s=localStorage.getItem(OPN_KEY);if(s){const o=JSON.parse(s);OPNS={docs:o.docs||{},reviewee:o.reviewee||'',date:o.date||''}}}
-  catch(e){}
+  catch(e){OPNOK=false}
 }
 // 저장된 것을 다시 읽고(다른 탭이 쓴 다른 문서 행을 덮지 않게) 지금 칸을 더해 저장한다
 function opnSave(o){
   const who=OPNS.reviewee,date=OPNS.date;opnLoad();OPNS.reviewee=who;OPNS.date=date;
   if(o&&o.sections.length)QMO.opn.remember(OPNS,o.sections);
-  try{localStorage.setItem(OPN_KEY,JSON.stringify(OPNS))}catch(e){}
+  try{localStorage.setItem(OPN_KEY,JSON.stringify(OPNS));OPNOK=true}catch(e){OPNOK=false}
+  const w=document.querySelector('#opnsavewarn');if(w)w.hidden=OPNOK;
 }
 const opnSaveSoon=()=>{clearTimeout(OPN_TMR);OPN_TMR=setTimeout(()=>opnSave(OPN),300)};
 const opnToday=()=>{const d=new Date(),p=x=>String(x).padStart(2,'0');return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`};
@@ -82,6 +83,7 @@ function opnDraw(){
   if(OPN.err)h+=`<p class="opnerr">${esc(OPN.err)}</p>`;
   h+=`<div class="w" id="opnskip">넣지 않음: 안 고른 지적 ${sk.none} · 검토사항X ${sk.X}`
     +`${sk.gone?` · 사라진 지적 ${sk.gone}`:''}${sk.waiting?` · 아직 안 돈 체크의 결정 ${sk.waiting}(공통-14 를 돌리면 들어가요)`:''}</div>`;
+  h+=`<div class="w opnwarn" id="opnsavewarn"${OPNOK?' hidden':''}>자동 저장이 안 됩니다 — 고친 글은 이 칸을 닫기 전에 엑셀로 받아 두세요</div>`;
   if(has&&!OPN.org)h+='<div class="w opnwarn">검토기관명이 서버에 설정되지 않아 {{검토기관명}} 으로 둬요 — .qmo.env 의 QMO_REVIEW_ORG</div>';
   if(has)h+=`<div class="w" id="opntally">${esc(opnTallyText())}</div>`;
   OPN.sections.forEach(s=>{h+=`<h4 class="opnsec">${esc(s.title)}</h4>`+s.rows.map(opnRowHtml).join('')});
@@ -161,7 +163,7 @@ function opnClick(e){
   if(t.id==='opnrun'){opnRun(null);return true}
   if(t.id==='opndl'){opnDownload();return true}
   const rd=t.closest('.opnredo');if(rd){opnRun(rd.dataset.row);return true}
-  const rs=t.closest('.opnreset');if(rs){const r=opnRow(rs.dataset.row);if(r){r.edited=null;r.prev=null;opnSave(OPN);opnDraw()}return true}
+  const rs=t.closest('.opnreset');if(rs){const r=opnRow(rs.dataset.row);if(r){r.edited=null;r.prev=null;r.reset=true;r.dirty=false;opnSave(OPN);opnDraw()}return true}
   const f=t.closest('.opnf');if(f){e.preventDefault();opnGo(f.dataset.of);return true}
   return true;
 }
@@ -170,7 +172,7 @@ function opnInput(e){
   if(t.id==='opnwho'){OPNS.reviewee=t.value.trim();opnSaveSoon();return true}
   if(t.classList.contains('opntext')){
     const r=opnRow(t.dataset.row);if(!r)return true;
-    r.edited=t.value;
+    r.edited=t.value;r.dirty=true;r.reset=false;
     const el=t.closest('.opnrow');el.classList.add('edited');
     el.querySelector('.opnmark').hidden=false;el.querySelector('.opnreset').hidden=false;
     const n=$('#opntally');if(n)n.textContent=opnTallyText();

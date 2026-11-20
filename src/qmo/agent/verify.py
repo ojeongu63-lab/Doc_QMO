@@ -11,7 +11,8 @@
 3. ID: 사실 또는 문서 어딘가에 있다.
 4. 장절 번호(4.2 · 4.1.2 · 3장): 묶음 어느 문서의 목차에 있다(쌍 체크 줄은 두 문서를 말한다). v0.3 같은 버전, 연도로 시작하는 날짜,
    점으로 끝나는 날짜(2026.04.08.)는 장절 번호로 보지 않는다.
-5. 건수(숫자 + 건·개·곳): 사실에 같은 꼴로 있다. '표 4행' 같은 자리 표시는 건수가 아니다.
+5. 건수(숫자 + 건·개·곳): 사실의 건수에 같은 수로 있다('12개' 안의 '2개' 는 아님). '표 4행' 같은 자리 표시는 건수가 아니다.
+   장절 번호·건수는 따옴표 밖에서만 본다 — 따옴표 안 값은 2 에서 원문과 대조했다.
 6. 빈 줄, 너무 긴 줄, 자리 코드(s0/p24 …)가 들어간 줄은 실패 — 의견서는 상대 기관이 읽는다.
 """
 import re
@@ -21,8 +22,9 @@ from .docview import clean_loc
 
 K = iu.k
 RE_QUOTED = re.compile(r"‘([^’]+)’|'([^']+)'|\"([^\"]+)\"|“([^”]+)”")
-RE_SEC = re.compile(r"(?<![\w.])(\d+(?:\.\d+)+)(?![\w.])")
-RE_CHAPTER = re.compile(r"(?<![\w.])(\d+)\s*장(?!절)")
+# 장절 번호 — 앞뒤로 영숫자만 막는다(한글 조사·접미가 붙은 '9.9절'·'9.9의'·'제9장' 도 잡게. 파이썬 \w 는 한글도 포함)
+RE_SEC = re.compile(r"(?<![0-9A-Za-z.])(\d+(?:\.\d+)+)(?![0-9A-Za-z]|\.\d)")
+RE_CHAPTER = re.compile(r"(?<![0-9A-Za-z.])(\d+)\s*장(?!절)")
 RE_COUNT = re.compile(r"(\d+)\s*(건|개|곳)")
 RE_LOC = re.compile(r"(?<![\w/])s\d+/p\d+")                  # 자리 코드(s0/p24…) — 상대 기관이 읽을 수 없다
 
@@ -32,6 +34,17 @@ def _fact_text(fact):
     for p in fact.get("places") or []:
         parts += [p.get("where"), p.get("text")]
     return K(" ".join(str(x) for x in parts if x))
+
+
+def _counts(text):
+    return {m.group(1) + m.group(2) for m in RE_COUNT.finditer(text or "")}
+
+
+def _fact_counts(fact):
+    parts = [fact.get("title"), fact.get("message"), fact.get("note")]
+    for p in fact.get("places") or []:
+        parts += [p.get("where"), p.get("text")]
+    return _counts(" ".join(str(x) for x in parts if x))
 
 
 def _in_row(v, loc, quote):
@@ -89,18 +102,19 @@ def check(text, quotes, fact, views, line_max):
         if K(id_) not in facts and not in_docs(id_):
             return f"ID '{id_}' 가 문서에 없음"
 
-    for m in RE_SEC.finditer(body):
+    bare = RE_QUOTED.sub(" ", body)                  # 따옴표 안 값은 위에서 원문과 대조했다 — 장절 번호·건수는 그 밖에서만
+    for m in RE_SEC.finditer(bare):
         n = m.group(1)
         if len(n.split(".")[0]) >= 4:                 # 2026.04 … 연도로 시작하는 날짜
             continue
         if n not in numbers:
             return f"장절 번호 '{n}' 이 목차에 없음"
-    for m in RE_CHAPTER.finditer(body):
+    for m in RE_CHAPTER.finditer(bare):
         if m.group(1) not in numbers:
             return f"장절 번호 '{m.group(1)}장' 이 목차에 없음"
 
-    for m in RE_COUNT.finditer(body):
-        c = m.group(1) + m.group(2)
-        if c not in facts:
+    have = _fact_counts(fact)
+    for c in _counts(bare):
+        if c not in have:
             return f"건수 '{c}' 가 사실에 없음"
     return ""

@@ -17,7 +17,8 @@ def sheet(b):
 @needs_form
 def test_minor_intro_from_form():
     t = minor_intro()
-    assert "수정본을 전달드립니다" in t and "(자체 수정 사항)" in t
+    b3 = str(sheet(FORM.read_bytes())["B3"].value).split("\n")       # 양식의 견본 글(양식 문장을 시험에 옮겨 적지 않음)
+    assert t.split("\n")[0] == b3[1] and len(t.split("\n")) == len(b3) - 2
     assert "{{" not in t and "YYYYMMDD" not in t and not t.startswith("\n") and not t.endswith("\n")
 
 
@@ -53,3 +54,11 @@ def test_missing_form(tmp_path):
     with pytest.raises(FormMissing):
         write({"org": "", "reviewee": "", "sections": []}, tmp_path / "없음.xlsx")
     assert excel.FORM.name == "검토의견서_양식.xlsx"
+
+
+@needs_form
+def test_row_height_capped():
+    """엑셀 행 높이는 409pt 까지 — 지적이 많은 행도 그 안에서(최종 검토)"""
+    ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [
+        {"no": "1-1", "text": "\n".join(f"- 줄 {i}" for i in range(60)), "state": "열림"}]}]}))
+    assert ws.row_dimensions[3].height == 409

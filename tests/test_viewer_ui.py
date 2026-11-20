@@ -442,3 +442,11 @@ def test_opinion_form_missing_message(tmp_path, docs):
     r = ui_run(tmp_path, docs, STUB + "window.__ans['api/opinion']={status:409,body:{error:'양식 파일이 없습니다 — templates/ 에 넣으세요'}};"
                + DETAIL + OPEN + "return document.querySelector('#opn').textContent", server=True)
     assert "양식 파일이 없습니다" in r
+
+
+def test_opinion_storage_blocked_warns(tmp_path, docs):
+    """브라우저 저장이 막히면 의견서 칸에도 알린다(선별 화면과 같게)"""
+    a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
+    r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPEN + "const w=document.querySelector('#opnsavewarn');"
+               "return {shown:!!w&&!w.hidden,text:w?w.textContent:''}", before=BLOCK, server=True)
+    assert r["shown"] and "자동 저장" in r["text"]

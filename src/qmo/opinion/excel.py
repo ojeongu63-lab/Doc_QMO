@@ -18,6 +18,7 @@ from pathlib import Path
 FORM = Path(__file__).resolve().parents[3] / "templates" / "검토의견서_양식.xlsx"
 SHEET = "검토의견"
 LINE_PT = 15
+MAX_PT = 409            # 엑셀 행 높이의 최대값
 
 
 class FormMissing(Exception):
@@ -97,7 +98,7 @@ def write(payload, path=FORM):
             ws.cell(r, 1).value = row.get("no") or ""
             ws.cell(r, 2).value = row.get("text") or ""
             ws.cell(r, 4).value = row.get("state") or "열림"
-            ws.row_dimensions[r].height = max(_height(row.get("text"), width_b), 2 * LINE_PT)
+            ws.row_dimensions[r].height = min(max(_height(row.get("text"), width_b), 2 * LINE_PT), MAX_PT)
             r += 1
     for dv in ws.data_validations.dataValidation:
         if any(str(x).startswith("D") for x in dv.sqref.ranges):

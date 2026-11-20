@@ -1,6 +1,7 @@
 // 의견서 화면 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 opinion.js. 시험: tests/js/opinion_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 꼴(구역·행·줄·item)은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'. 행에 화면이 덧붙이는 것: edited(고친 글), prev(전에 고친 글)
 // 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, lines: {줄 열쇠: 줄}, edited}}}}, reviewee, date}
+//   화면이 행에 다는 표시: dirty(이 화면에서 글을 고침), reset('되돌리기'를 누름) — 저장은 이 둘이 있는 행의 고친 글만 바꾼다
 //   행은 문서마다 저장한다 — 기본설계서 하나가 두 묶음에 들어도 그 구역의 행은 한 벌
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
@@ -74,19 +75,21 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return n;
   };
 
-  // 저장된 것과 합친다 — 줄은 메모가 같을 때만 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음이 같을 때만.
+  // 저장된 것과 합친다 — 줄은 메모와 틀 줄이 같을 때만(틀 줄이 바뀌었으면 문서 판이 바뀐 것 — 옛 판에서 대조한 줄은 버림)
+  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음이 같을 때만.
   // 줄 묶음이 바뀌었으면 고친 글은 prev(전에 고친 글)로 보인다
   O.merge = function (sections, store) {
     var docs = (store && store.docs) || {};
     sections.forEach(function (s) {
       var sv = (docs[s.docno] && docs[s.docno].rows) || {};
       s.rows.forEach(function (r) {
-        r.edited = null; r.prev = null;
+        r.edited = null; r.prev = null; r.dirty = false; r.reset = false;
         var x = sv[r.key];
         if (!x) return;
         r.lines = r.lines.map(function (ln) {
           var o = x.lines && x.lines[ln.key];
-          if (!o || (o.note || '') !== (ln.note || '') || (o.source !== 'agent' && !o.reason)) return ln;
+          if (!o || (o.note || '') !== (ln.note || '') || (o.template || '') !== (ln.template || '') ||
+              (o.source !== 'agent' && !o.reason)) return ln;
           return put(ln, o);
         });
         if (x.edited != null) { if (same(x.keys, keysOf(r))) r.edited = x.edited; else r.prev = x.edited; }
@@ -95,7 +98,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return sections;
   };
 
-  // 보이는 행을 저장 꼴로 — 다른 행은 그대로 둔다. 전에 고친 글(prev)만 있고 새로 고치지 않은 행은 고친 글과 그 줄 묶음을 그대로 둔다
+  // 보이는 행을 저장 꼴로 — 다른 행은 그대로 둔다. 줄은 늘 더한다. 고친 글은 이 화면에서 고쳤거나(dirty) 되돌린(reset) 행만 바꾼다 —
+  // 그 밖의 행은 저장된 고친 글과 그 줄 묶음을 그대로 둔다(다른 묶음·탭에서 고친 글, 선별이 바뀌어 prev 로 보이는 글을 지우지 않게)
   O.remember = function (store, sections) {
     store.docs = store.docs || {};
     sections.forEach(function (s) {
@@ -105,7 +109,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         if (old && old.lines) Object.keys(old.lines).forEach(function (k) { lines[k] = old.lines[k]; });
         r.lines.forEach(function (ln) { lines[ln.key] = copy(ln); });
         var x = { keys: keysOf(r), lines: lines, edited: r.edited != null ? r.edited : null };
-        if (r.edited == null && r.prev != null && old) { x.keys = old.keys; x.edited = old.edited; }
+        if (!r.dirty && !r.reset && old) { x.keys = old.keys; x.edited = old.edited; }
         d.rows[r.key] = x;
       });
     });
