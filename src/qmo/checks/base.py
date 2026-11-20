@@ -11,7 +11,8 @@
     summary    무엇을 몇 개 견줬나
     skipped    못 한 부분과 까닭(일부만 못 했으면 판정은 남은 부분으로)
     notes      판정에 영향 없는 참고
-    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}]}]
+    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}], (candidate), (fix)}]
+               candidate = 지적이 아니라 후보(공통-13·14), fix = 공통-14 의 {before, after} — 선별 '자체수정'에 미리 채움
                loc 이 None 이면 문서에 없는 자리('목차에 없음' 같은) — 칠할 곳 없이 목록에만 보인다
                doc = 그 자리가 있는 문서의 파일 이름(쌍 체크 추적-01~05 만) — 뷰어가 기본·상세 칸을 고른다
     evidence   근거 표 {how, cols, rows: [{key, values: {칸: 글}, locs: {칸: 자리}, verdict, bad: [칸…]}]}

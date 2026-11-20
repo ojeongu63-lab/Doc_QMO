@@ -827,7 +827,9 @@ def c14(m):
     fs, ev = [], []
     for x in t["items"]:
         msg = f"'{x['wrong']}' → '{x['right']}'" + (f" — {x['why']}" if x["why"] else "")
-        fs.append(finding(sec_title(m, x["section"]), msg, [place(x["where"], x["loc"], x["text"], True)], candidate=True))
+        f = finding(sec_title(m, x["section"]), msg, [place(x["where"], x["loc"], x["text"], True)], candidate=True)
+        f["fix"] = OrderedDict(before=x["wrong"], after=x["right"])     # 선별에서 '자체수정'을 고르면 수정 전·후로 미리 채움(판정과 무관)
+        fs.append(f)
         ev.append(ev_row(f"{sec_title(m, x['section'])} · {x['where']}", {A: x["text"], B: f"{x['kind'] + ': ' if x['kind'] else ''}{x['wrong']} → {x['right']}"},
                          {A: x["loc"]}, "후보", [A]))
     dropped = sum(t["dropped"].values())
