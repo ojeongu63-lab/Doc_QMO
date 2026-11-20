@@ -1,7 +1,7 @@
 // 선별 화면 — 검토 결과의 지적·후보마다 검토사항O / 자체수정 / 검토사항X. 계산은 select_core.js(QMO.sel), 여기는 그리기·저장·키보드
 // 저장: 브라우저(localStorage)에 자동으로. 서버에는 아무것도 보내지 않는다. 막혀 있으면 메모리로만 두고 알린다
 const SEL_KEY='qmo.sel.v1',WHO_KEY='qmo.reviewer';
-let SEL={docs:{}},SELOK=true,WHO='',SELOPEN=false;
+let SEL={docs:{}},SELOK=true,WHO='',SELOPEN=false,SELCONF=[];   // SELCONF = 마지막으로 불러온 파일과의 엇갈림(아직 안 고른 것)
 const SG={'검토사항O':{tag:'O',cls:'o'},'자체수정':{tag:'자체',cls:'s'},'검토사항X':{tag:'X',cls:'x'}};
 const PICK_KEYS={'1':'검토사항O','2':'자체수정','3':'검토사항X','0':null};
 function selLoad(){
@@ -48,6 +48,8 @@ function selBar(){
   return `<div id="selbar" class="selbar"><div><b id="selcnt"></b></div>`
     +`<div class="selrow"><label><input type="checkbox" id="selopen"${SELOPEN?' checked':''}> 안 고른 것만</label>`
     +`<label>검토자 <input id="selwho" value="${esc(WHO)}" placeholder="이름 (비워도 됨)"></label></div>`
+    +`<div class="selrow"><button id="seldl" title="이 묶음의 선별 결과를 파일 하나로 — 다른 컴퓨터·다른 사람에게 넘길 때">선별 파일 내려받기</button>`
+    +`<button id="selup" title="선별 파일을 불러와 지금 고른 것과 합쳐요">불러오기</button></div><div id="selmore" class="selmore"></div>`
     +`<div id="selwarn" class="selwarn"${SELOK?' hidden':''}>자동 저장이 안 됩니다 — 선별 파일로 내려받으세요</div>`
     +`<div class="w">지적을 누르고 1 검토사항O · 2 자체수정 · 3 검토사항X · 0 되돌림 · ↑↓ 이동</div></div>`;
 }
@@ -79,6 +81,60 @@ function selPaint(){
     cnt.textContent=`선별 ${n.total-n.none}/${n.total} · O ${n.O} · 자체 ${n.self} · X ${n.X} · 안 고름 ${n.none}`;
     cnt.title=`이 묶음 전체(네 탭): 선별 ${u.total-u.none}/${u.total} · O ${u.O} · 자체 ${u.self} · X ${u.X}`}
   const w=$('#selwarn');if(w)w.hidden=SELOK;
+  const mo=$('#selmore');
+  if(mo){const o=selOrphans(),ps=[];
+    if(SELCONF.length)ps.push(`<a href="#" data-selconf>엇갈림 ${SELCONF.length}개</a>`);
+    if(o.gone.length)ps.push(`<a href="#" data-selgone>사라진 지적 ${o.gone.length}개</a>`);
+    if(o.waiting)ps.push(`<span title="버튼으로 돌리는 공통-14 처럼 아직 안 돈 체크 — 돌리면 다시 붙어요">아직 안 돈 체크의 결정 ${o.waiting}개</span>`);
+    mo.innerHTML=ps.join(' · ')}
+}
+// 이 묶음 문서들의 결정 가운데 지금 결과에 없는 것 → {gone:[{…결정, key, docName}], waiting}
+function selOrphans(){
+  const out={gone:[],waiting:0};if(!UNIT)return out;
+  UNIT.docs.forEach(i=>{const d=DOCS[i],o=QMO.sel.orphans(d,selRec(QMO.sel.docKey(d),d.name));
+    o.gone.forEach(x=>out.gone.push(Object.assign({docName:QMO.sel.docKey(d)},x)));out.waiting+=o.waiting});
+  return out;
+}
+// 선별 파일 — 이름은 묶음의 문서들, 안에는 결정이 있는 문서만
+function selDownload(){
+  if(!UNIT)return;
+  const keys=UNIT.docs.map(i=>QMO.sel.docKey(DOCS[i])),has=keys.filter(k=>SEL.docs[k]&&Object.keys(SEL.docs[k].decisions).length);
+  const text=JSON.stringify(QMO.sel.toFile(SEL,has,selNow()),null,1);
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));
+  a.download=QMO.sel.fileName(keys,new Date());document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+}
+// 불러오기 — 합치고, 엇갈림이 있으면 창을 띄운다. 지금 연 문서가 하나도 없는 파일이면 먼저 묻는다
+function selImport(text){
+  let inc;try{inc=QMO.sel.fromFile(JSON.parse(text))}catch(e){note('불러오지 못했어요: '+(e.message||e),true);return}
+  const open=new Set(DOCS.map(d=>QMO.sel.docKey(d))),ks=Object.keys(inc.docs),other=ks.filter(k=>!open.has(k));
+  if(ks.length&&other.length===ks.length&&!confirm(`지금 연 문서가 아닌 선별 파일입니다(${other.join(', ')}). 그래도 합칠까요?`))return;
+  const m=QMO.sel.merge(SEL,inc);SEL={docs:m.docs};
+  SELCONF=SELCONF.filter(c=>!m.conflicts.some(x=>x.doc===c.doc&&x.key===c.key)).concat(m.conflicts);
+  selSave();selPaint();if(curF)showFinding(curF[0],curF[1],curF[2]);
+  const n=other.length?other.map(k=>`${k} ${Object.keys(inc.docs[k].decisions).length}개`).join(', '):'';
+  note(`불러왔어요 — 새 결정 ${m.added}개, 엇갈림 ${m.conflicts.length}개`+(n?`. 다른 문서(${n})의 결정도 저장해 둠 — 그 문서를 열면 보여요`:''));
+  if(m.conflicts.length)selModal('conf');
+}
+const selDesc=x=>`${x.choice}${x.before||x.after?` '${x.before}' → '${x.after}'`:''}${x.note?` · ${x.note}`:''} — ${x.by||'이름 없음'} ${selWhen(x.at)}`;
+// 창: 'conf' 엇갈림 고르기 / 'gone' 사라진 지적 보기
+function selModal(kind){
+  let h;
+  if(kind==='conf'){
+    if(!SELCONF.length){$('#selm').hidden=true;return}
+    h=`<h3>엇갈림 ${SELCONF.length}개 — 같은 지적을 다르게 골랐어요</h3><div class="w">남길 쪽을 누르세요. 고르기 전까지는 내 것이 남아 있어요.</div>`
+      +SELCONF.map((c,i)=>`<div class="selcf"><b>${esc(c.doc)} · ${esc(c.mine.check||'')} ${esc(c.mine.title||'')}</b><div class="w">${esc(c.mine.message||'')}</div>`
+        +`<button data-resolve="${i}:mine">내 것: ${esc(selDesc(c.mine))}</button><button data-resolve="${i}:theirs">불러온 것: ${esc(selDesc(c.theirs))}</button></div>`).join('');
+  }else{
+    const g=selOrphans().gone;
+    h=`<h3>사라진 지적 ${g.length}개</h3><div class="w">고른 기록은 있는데 지금 검토 결과에는 없는 지적이에요. 문서를 고쳐 없어졌을 수 있어요. 선별 파일에는 그대로 남아요.</div>`
+      +g.map(x=>`<div class="selcf"><b>${esc(x.docName)} · ${esc(x.check||'')} ${esc(x.title||'')}</b><div class="w">${esc(x.message||'')}</div><div>${esc(selDesc(x))}</div></div>`).join('');
+  }
+  $('#selmm').innerHTML=h+'<div class="bar"><button id="selmx" style="margin-left:auto">닫기</button></div>';$('#selm').hidden=false;
+}
+function selResolve(i,pick){
+  const c=SELCONF[i];if(!c)return;QMO.sel.resolve(SEL,c,pick);SELCONF.splice(i,1);
+  selSave();selPaint();if(curF)showFinding(curF[0],curF[1],curF[2]);selModal('conf');
 }
 // 오른쪽 패널 맨 위 — 고르는 단추와 딸린 칸
 function selFindMsg(e,before){
@@ -134,7 +190,7 @@ function selKey(e){
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const t=e.target,typing=t&&(t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||t.isContentEditable);
   if(typing){if(e.key==='Enter'&&/^sel(before|after|note)$/.test(t.id)){e.preventDefault();selNext()}return}
-  if(!$('#evid').hidden||!$('#picker').hidden||$('#chk').hidden)return;
+  if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||$('#chk').hidden)return;
   if(e.key in PICK_KEYS){if(!curF||!selItemAt(curF[0],curF[1],curF[2]))return;e.preventDefault();selPick(PICK_KEYS[e.key]);return}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
     const ix=selIx(),list=ix.list.filter(x=>!SELOPEN||!selDec(x)||(curF&&x===selItemAt(curF[0],curF[1],curF[2])));if(!list.length)return;
