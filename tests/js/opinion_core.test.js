@@ -1,0 +1,110 @@
+// 의견서 화면 계산(src/qmo/viewer/ui/opinion_core.js) 시험 — node 로 돈다(tests/test_opinion_core.py 가 부름). 옛 node(v10) 문법만
+const fs = require('fs'), vm = require('vm'), path = require('path'), assert = require('assert');
+['select_core.js', 'opinion_core.js'].forEach(f => vm.runInThisContext(fs.readFileSync(path.join(__dirname, '../../src/qmo/viewer/ui', f), 'utf8')));
+const S = QMO.sel, O = QMO.opn;
+const t = (name, fn) => {
+  try { fn(); console.log('ok  ', name); } catch (e) { console.log('FAIL', name, '\n', e.message); process.exitCode = 1; }
+};
+const eq = assert.deepStrictEqual;
+const NOW = '2026-11-20T09:00:00.000Z';
+
+const doc = (docno, kind) => ({
+  name: docno + '_가짜_v1.0', path: '샘플/' + docno + '.hwpx',
+  map: { kind: kind, file: { name: docno + '_가짜_v1.0.hwpx', docno: docno, title: '가짜' } }, checks: [
+    { id: '상세-04', name: '출처 기입 양식', verdict: '부적합', findings: [
+      { title: '3.2 목록', message: '출처 다름', places: [{ loc: 's0/p4', bad: true, where: 'A' }] },
+      { title: '3.3 목록', message: '출처 빔', places: [{ loc: 's0/p9', bad: true }] },
+      { title: '3.4 목록', message: '출처 꼴', places: [{ loc: 's0/p11', bad: true }] }] },
+    { id: '공통-14', name: '오탈자', verdict: '확인 필요', findings: [
+      { title: '1 개요', message: "'데이타' → '데이터'", candidate: true, fix: { before: '데이타', after: '데이터' },
+        places: [{ loc: 's0/p1', bad: true }] }] }] });
+
+t('request — O·자체수정만, 문서 열쇠를 앞에 붙인 열쇠, 넣지 않은 것 수', () => {
+  const an = doc('ABC-AN-100', 'AN'), ds = doc('ABC-DS-100', 'DS');
+  const recs = { 'ABC-AN-100': { decisions: {} }, 'ABC-DS-100': { decisions: {} } };
+  const its = S.items(ds), r = recs['ABC-DS-100'];
+  S.choose(r, its[0], '검토사항O', NOW); S.setText(r, its[0].key, 'note', '메모', NOW);
+  S.choose(r, its[1], '검토사항X', NOW);
+  S.choose(r, its[3], '자체수정', NOW);
+  r.decisions['상세-04|없는|지적'] = { choice: '검토사항O', check: '상세-04' };       // 사라진 지적
+  const q = O.request([an, ds], dk => recs[dk]);
+  eq(q.docs.map(d => [d.docno, d.kind, d.file, d.path, d.title]),
+     [['ABC-AN-100', 'AN', 'ABC-AN-100_가짜_v1.0.hwpx', '샘플/ABC-AN-100.hwpx', '가짜'], ['ABC-DS-100', 'DS', 'ABC-DS-100_가짜_v1.0.hwpx', '샘플/ABC-DS-100.hwpx', '가짜']]);
+  eq(q.items.map(x => [x.doc, x.check, x.check_name, x.choice]), [[1, '상세-04', '출처 기입 양식', '검토사항O'], [1, '공통-14', '오탈자', '자체수정']]);
+  eq(q.items[0].key, 'ABC-DS-100#' + its[0].key);
+  eq([q.items[0].sel_key, q.items[0].ci, q.items[0].fi, q.items[0].note, q.items[0].places[0].where], [its[0].key, 0, 0, '메모', 'A']);
+  eq([q.items[1].before, q.items[1].after, q.items[1].loc, q.items[1].loc_doc], ['데이타', '데이터', 's0/p1', null]);
+  eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0 });                            // 안 고름: AN 4 + DS 1
+});
+
+const line = (key, x) => Object.assign({ key: key, note: '', text: '- 틀 ' + key, template: '- 틀 ' + key, source: 'template', reason: '', looked: [] }, x || {});
+const secs = () => [
+  { title: '1. 가 기본설계서 검토 의견', docno: 'A', kind: 'AN', rows: [{ key: 'A|none|', no: '1-1', kind: 'none', head: '검토 결과 별도 의견 없습니다.', request: '', state: '닫힘', lines: [], findings: [] }] },
+  { title: '2. 가 상세설계서 검토 의견', docno: 'D', kind: 'DS', rows: [
+    { key: 'D|minor|', no: '2-1', kind: 'minor', head: '안내', request: '', state: '열림', lines: [line('m1')], findings: [] },
+    { key: 'D|opinion|상세-04', no: '2-2', kind: 'opinion', check: '상세-04', head: '머리', request: '요청', state: '열림',
+      lines: [line('k1'), line('k2', { note: '메모' })], findings: [{ doc: 1, key: 'k1' }, { doc: 1, key: 'k2' }] }] }];
+
+t('body·compose — 날짜·기관 첫 줄, 고친 글 우선, 기관 없으면 자리표', () => {
+  const r = secs()[1].rows[1];
+  eq(O.body(r), '머리\n- 틀 k1\n- 틀 k2\n요청');
+  eq(O.compose(r, '20261120', ''), '(20261120, {{검토기관명}})\n머리\n- 틀 k1\n- 틀 k2\n요청');
+  r.edited = '고친 글';
+  eq(O.compose(r, '20261120', '검토기관A'), '(20261120, 검토기관A)\n고친 글');
+  eq(O.body(secs()[0].rows[0]), '검토 결과 별도 의견 없습니다.');
+  eq(O.ymd('2026-11-20'), '20261120');
+});
+
+t('facts — 검토 의견 행의 줄마다 item + 틀 줄 + 머리, 한 행만도', () => {
+  const items = [{ key: 'k1', check: '상세-04' }, { key: 'k2', check: '상세-04' }, { key: 'm1', check: '공통-14' }];
+  eq(O.facts(secs(), items).map(f => [f.key, f.template, f.head]), [['k1', '- 틀 k1', '머리'], ['k2', '- 틀 k2', '머리']]);
+  eq(O.facts(secs(), items, 'D|opinion|상세-04').length, 2);
+  eq(O.facts(secs(), items, 'D|minor|').length, 0);
+});
+
+t('apply — 줄을 바꾸고, 고친 행의 글은 그대로', () => {
+  const s = secs(); s[1].rows[1].edited = '내가 고침';
+  eq(O.apply(s, { k1: line('k1', { text: '- 에이전트', source: 'agent', looked: ['찾기'] }), zz: line('zz') }), 1);
+  eq([s[1].rows[1].lines[0].text, s[1].rows[1].lines[0].source, s[1].rows[1].lines[0].template, s[1].rows[1].edited],
+     ['- 에이전트', 'agent', '- 틀 k1', '내가 고침']);
+});
+
+t('remember·merge — 에이전트 줄은 메모가 같을 때만, 고친 글은 줄 묶음이 같을 때만(아니면 전에 고친 글)', () => {
+  const s = secs(); O.apply(s, { k1: line('k1', { text: '- 에이전트', source: 'agent' }), k2: line('k2', { note: '메모', reason: '대조: X', looked: ['낱말'] }) });
+  s[1].rows[1].edited = '고침';
+  const store = O.remember({ docs: {} }, s);
+  const a = O.merge(secs(), store);
+  eq([a[1].rows[1].lines[0].text, a[1].rows[1].lines[1].reason, a[1].rows[1].lines[1].text, a[1].rows[1].edited, a[1].rows[1].prev],
+     ['- 에이전트', '대조: X', '- 틀 k2', '고침', null]);
+  const b = secs(); b[1].rows[1].lines[0].note = '새 메모';                           // 메모가 바뀌면 에이전트 줄은 버림
+  eq(O.merge(b, store)[1].rows[1].lines[0].text, '- 틀 k1');
+  const c = secs(); c[1].rows[1].lines.pop();                                      // 줄 묶음이 바뀌면 전에 고친 글로
+  const m = O.merge(c, store)[1].rows[1];
+  eq([m.edited, m.prev], [null, '고침']);
+  const again = O.merge(secs(), O.remember(store, O.merge(c, store)));             // 전에 고친 글은 저장해도 남는다
+  eq(again[1].rows[1].edited, '고침');
+});
+
+t('merge_saved — 사라졌다 돌아온 행의 고친 글이 다시 보임', () => {
+  const s = secs(); s[1].rows[1].edited = '고침';
+  const store = O.remember({ docs: {} }, s);
+  const gone = secs(); gone[1].rows.pop();
+  O.remember(store, O.merge(gone, store));                                         // 그 행이 없는 화면을 저장해도
+  eq(O.merge(secs(), store)[1].rows[1].edited, '고침');
+});
+
+t('tally — 검토 의견 행의 줄만', () => {
+  const s = secs(); O.apply(s, { k1: line('k1', { source: 'agent' }), k2: line('k2', { reason: '대조: X' }) });
+  s[1].rows[1].edited = '고침';
+  eq(O.tally(s), { agent: 1, failed: 1, template: 1, edited: 1 });
+});
+
+t('payload·fileName — 엑셀 요청과 파일 이름', () => {
+  const s = secs(); s[1].rows[1].edited = '고침';
+  const p = O.payload(s, '20261120', '검토기관A', '피검');
+  eq([p.org, p.reviewee, p.sections.length, p.sections[1].title], ['검토기관A', '피검', 2, '2. 가 상세설계서 검토 의견']);
+  eq(p.sections[1].rows.map(r => [r.no, r.text, r.state]),
+     [['2-1', '(20261120, 검토기관A)\n안내\n- 틀 m1', '열림'], ['2-2', '(20261120, 검토기관A)\n고침', '열림']]);
+  eq(O.fileName(s, '20261120'), '검토의견서_A_D_20261120.xlsx');
+  eq(O.fileName([s[1]], '20261120'), '검토의견서_D_20261120.xlsx');
+});

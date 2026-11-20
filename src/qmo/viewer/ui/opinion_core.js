@@ -1,0 +1,140 @@
+// 의견서 화면 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 opinion.js. 시험: tests/js/opinion_core.test.js (node v10 으로 돌아서 옛 문법만)
+// 꼴(구역·행·줄·item)은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'. 행에 화면이 덧붙이는 것: edited(고친 글), prev(전에 고친 글)
+// 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, lines: {줄 열쇠: 줄}, edited}}}}, reviewee, date}
+//   행은 문서마다 저장한다 — 기본설계서 하나가 두 묶음에 들어도 그 구역의 행은 한 벌
+var QMO = (typeof QMO !== 'undefined') ? QMO : {};
+
+(function () {
+  var O = QMO.opn = {};
+  var copy = function (x) { return JSON.parse(JSON.stringify(x)); };
+  var keysOf = function (r) { return r.lines.map(function (l) { return l.key; }); };
+  var same = function (a, b) { return !!a && !!b && a.length === b.length && a.every(function (x, i) { return x === b[i]; }); };
+
+  // 묶음 문서들(DOCS 항목, 차례대로)과 선별 기록 → 서버에 보낼 {docs, items} 와 넣지 않은 것 수
+  // item 열쇠 = 문서번호 + '#' + 선별 열쇠(공통 체크는 두 문서에 같은 열쇠가 나올 수 있어서). sel_key·ci·fi 는 화면이 지적으로 갈 때 쓴다
+  O.request = function (list, recOf) {
+    var S = QMO.sel, docs = [], items = [], skipped = { none: 0, X: 0, gone: 0, waiting: 0 };
+    list.forEach(function (d, i) {
+      var f = (d.map && d.map.file) || {}, dk = S.docKey(d), rec = recOf(dk) || { decisions: {} };
+      docs.push({ path: d.path || '', file: f.name || '', docno: dk, title: f.title || '', kind: (d.map && d.map.kind) || null, name: d.name });
+      S.items(d).forEach(function (it) {
+        var x = rec.decisions[it.key];
+        if (!x) { skipped.none++; return; }
+        if (x.choice === '검토사항X') { skipped.X++; return; }
+        var r = d.checks[it.ci], self = x.choice === '자체수정';
+        items.push({ key: dk + '#' + it.key, sel_key: it.key, doc: i, ci: it.ci, fi: it.fi, check: it.check, check_name: r.name || it.check,
+                     choice: x.choice, note: x.note || '', before: x.before || '', after: x.after || '',
+                     loc: self ? (x.loc || it.loc) : it.loc, loc_doc: self ? (x.doc || null) : null,
+                     title: it.title, message: it.message, places: copy(r.findings[it.fi].places || []) });
+      });
+      var o = S.orphans(d, rec);
+      skipped.gone += o.gone.length; skipped.waiting += o.waiting;
+    });
+    return { docs: docs, items: items, skipped: skipped };
+  };
+
+  // 에이전트에게 보낼 줄 — 검토 의견 행의 줄마다 item + 틀 줄 + 그 행 머리. only = 그 행만
+  O.facts = function (sections, items, only) {
+    var by = {}, out = [];
+    items.forEach(function (x) { by[x.key] = x; });
+    sections.forEach(function (s) {
+      s.rows.forEach(function (r) {
+        if (r.kind !== 'opinion' || (only && r.key !== only)) return;
+        r.lines.forEach(function (ln) {
+          var it = by[ln.key];
+          if (it) out.push(Object.assign({}, it, { template: ln.template, head: r.head }));
+        });
+      });
+    });
+    return out;
+  };
+
+  O.body = function (r) {
+    return [r.head].concat(r.lines.map(function (l) { return l.text; })).concat([r.request])
+      .filter(function (x) { return x; }).join('\n');
+  };
+  O.ymd = function (s) { return String(s || '').replace(/\D/g, ''); };
+  // 질의 칸 글 — 첫 줄 '(YYYYMMDD, 검토기관)' 은 늘 화면 값으로, 그 아래는 고친 글이 있으면 그것
+  O.compose = function (r, date, org) {
+    return '(' + date + ', ' + (org || '{{검토기관명}}') + ')\n' + (r.edited != null ? r.edited : O.body(r));
+  };
+
+  var put = function (ln, o) {
+    return Object.assign({}, ln, { text: o.source === 'agent' ? o.text : ln.template, source: o.source,
+                                   reason: o.reason || '', looked: (o.looked || []).slice() });
+  };
+  // 에이전트 결과를 줄에 넣는다 — 고친 행의 글(edited)은 건드리지 않는다. 바뀐 줄 수
+  O.apply = function (sections, lines) {
+    var n = 0;
+    sections.forEach(function (s) {
+      s.rows.forEach(function (r) {
+        r.lines = r.lines.map(function (ln) { var o = lines[ln.key]; if (!o) return ln; n++; return put(ln, o); });
+      });
+    });
+    return n;
+  };
+
+  // 저장된 것과 합친다 — 줄은 메모가 같을 때만 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음이 같을 때만.
+  // 줄 묶음이 바뀌었으면 고친 글은 prev(전에 고친 글)로 보인다
+  O.merge = function (sections, store) {
+    var docs = (store && store.docs) || {};
+    sections.forEach(function (s) {
+      var sv = (docs[s.docno] && docs[s.docno].rows) || {};
+      s.rows.forEach(function (r) {
+        r.edited = null; r.prev = null;
+        var x = sv[r.key];
+        if (!x) return;
+        r.lines = r.lines.map(function (ln) {
+          var o = x.lines && x.lines[ln.key];
+          if (!o || (o.note || '') !== (ln.note || '') || (o.source !== 'agent' && !o.reason)) return ln;
+          return put(ln, o);
+        });
+        if (x.edited != null) { if (same(x.keys, keysOf(r))) r.edited = x.edited; else r.prev = x.edited; }
+      });
+    });
+    return sections;
+  };
+
+  // 보이는 행을 저장 꼴로 — 다른 행은 그대로 둔다. 전에 고친 글(prev)만 있고 새로 고치지 않은 행은 고친 글과 그 줄 묶음을 그대로 둔다
+  O.remember = function (store, sections) {
+    store.docs = store.docs || {};
+    sections.forEach(function (s) {
+      var d = store.docs[s.docno] || (store.docs[s.docno] = { rows: {} });
+      s.rows.forEach(function (r) {
+        var old = d.rows[r.key], lines = {};
+        if (old && old.lines) Object.keys(old.lines).forEach(function (k) { lines[k] = old.lines[k]; });
+        r.lines.forEach(function (ln) { lines[ln.key] = copy(ln); });
+        var x = { keys: keysOf(r), lines: lines, edited: r.edited != null ? r.edited : null };
+        if (r.edited == null && r.prev != null && old) { x.keys = old.keys; x.edited = old.edited; }
+        d.rows[r.key] = x;
+      });
+    });
+    return store;
+  };
+
+  // 화면 숫자 — 검토 의견 행의 줄만 센다(마이너·의견 없음 행은 에이전트가 쓰지 않음)
+  O.tally = function (sections) {
+    var n = { agent: 0, failed: 0, template: 0, edited: 0 };
+    sections.forEach(function (s) {
+      s.rows.forEach(function (r) {
+        if (r.edited != null) n.edited++;
+        if (r.kind !== 'opinion') return;
+        r.lines.forEach(function (l) {
+          if (l.source === 'agent') n.agent++;
+          else { n.template++; if (l.reason) n.failed++; }
+        });
+      });
+    });
+    return n;
+  };
+
+  // 엑셀 요청 — 화면에서 본 글 그대로
+  O.payload = function (sections, date, org, reviewee) {
+    return { org: org || '', reviewee: reviewee || '', sections: sections.map(function (s) {
+      return { title: s.title, rows: s.rows.map(function (r) { return { no: r.no, text: O.compose(r, date, org), state: r.state }; }) };
+    }) };
+  };
+  O.fileName = function (sections, date) {
+    return '검토의견서_' + sections.map(function (s) { return s.docno; }).join('_') + '_' + date + '.xlsx';
+  };
+})();
