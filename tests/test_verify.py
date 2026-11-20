@@ -22,6 +22,13 @@ def test_quote_found_ignoring_spaces_and_brackets(views):
     assert ok("4.2 절 출처 칸이 비어 있습니다.", views, [{"doc": "DS", "loc": "[s0/p24/tbl0/r4c1]", "quote": "T B D"}]) == ""
 
 
+def test_quote_from_the_row_the_read_tool_showed(views):
+    """읽기 도구는 칸 자리에 그 행 전체('칸 | 칸')를 보여 준다 — 그 행에서 따온 인용은 통과(실제 문서 실측 11-20)"""
+    assert ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "출처 | TBD"}]) == ""
+    assert ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "출처"}]) == ""
+    assert "인용" in ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "출처 | 제목"}])
+
+
 def test_quote_missing_fails(views):
     assert "인용" in ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "RQ-FR"}])
     assert "s9/p9" in ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s9/p9", "quote": "TBD"}])
@@ -61,3 +68,17 @@ def test_note_counts_as_fact(views):
 
 def test_empty_or_too_long(views):
     assert ok("", views) and ok("- ", views) and ok("가" * 301, views)
+
+
+def test_quote_given_as_bare_text(views):
+    """모델이 인용을 자리 없이 글로만 보낼 때(실제 문서 실측 11-20) — 묶음 문서 어딘가에 있으면 통과, 없으면 걸림. 오류로 멈추지 않는다"""
+    assert ok("출처가 비어 있습니다.", views, ["TBD"]) == ""
+    assert "인용" in ok("출처가 비어 있습니다.", views, ["없는 글 묶음"])
+    assert "인용" in ok("출처가 비어 있습니다.", views, [{"quote": "없는 글 묶음"}])
+    assert ok("출처가 비어 있습니다.", views, [None, 3]) == ""                        # 쓸 수 없는 것은 건너뜀
+
+
+def test_internal_loc_codes_not_allowed(views):
+    """'s0/p24' 같은 자리 코드는 상대 기관이 읽을 수 없다 — 줄에 들어가면 걸림(실제 문서 실측 11-20)"""
+    assert "자리 코드" in ok("본문 표(s0/p24/tbl0/r4c1)의 출처가 비어 있습니다.", views)
+    assert "자리 코드" in ok("본문 표(s0/p24)의 출처가 비어 있습니다.", views)

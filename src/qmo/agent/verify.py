@@ -5,13 +5,14 @@
 사실 = 지적의 제목·문구·자리(이름·글)·검토자 메모. 원문 = 묶음 문서들(DocView). 공백은 모두 지우고 견준다
 (실측: 모델이 '1~60초'를 '1~60 초'로 바꿔 인용함). 문장의 질은 재지 않는다 — 질은 검토자가 화면에서 본다.
 
-1. 인용(submit 의 quotes): 그 문서·그 자리(앞뒤 괄호 뗌)의 원문에 들어 있다.
+1. 인용(submit 의 quotes): 그 문서·그 자리(앞뒤 괄호 뗌)의 원문에 들어 있다. 칸 자리면 읽기 도구가 보여 준 그 행('칸 | 칸')도 된다.
+   자리 없이 글로만 온 인용은 묶음 문서 어딘가에 있어야 한다.
 2. 따옴표 안 값(‘…’ '…' "…" “…”): 사실, 문서 어딘가, 또는 목차의 '번호 제목'에 있다.
 3. ID: 사실 또는 문서 어딘가에 있다.
 4. 장절 번호(4.2 · 4.1.2 · 3장): 묶음 어느 문서의 목차에 있다(쌍 체크 줄은 두 문서를 말한다). v0.3 같은 버전, 연도로 시작하는 날짜,
    점으로 끝나는 날짜(2026.04.08.)는 장절 번호로 보지 않는다.
 5. 건수(숫자 + 건·개·곳): 사실에 같은 꼴로 있다. '표 4행' 같은 자리 표시는 건수가 아니다.
-6. 빈 줄, 너무 긴 줄은 실패.
+6. 빈 줄, 너무 긴 줄, 자리 코드(s0/p24 …)가 들어간 줄은 실패 — 의견서는 상대 기관이 읽는다.
 """
 import re
 
@@ -23,6 +24,7 @@ RE_QUOTED = re.compile(r"‘([^’]+)’|'([^']+)'|\"([^\"]+)\"|“([^”]+)”"
 RE_SEC = re.compile(r"(?<![\w.])(\d+(?:\.\d+)+)(?![\w.])")
 RE_CHAPTER = re.compile(r"(?<![\w.])(\d+)\s*장(?!절)")
 RE_COUNT = re.compile(r"(\d+)\s*(건|개|곳)")
+RE_LOC = re.compile(r"(?<![\w/])s\d+/p\d+")                  # 자리 코드(s0/p24…) — 상대 기관이 읽을 수 없다
 
 
 def _fact_text(fact):
@@ -30,6 +32,12 @@ def _fact_text(fact):
     for p in fact.get("places") or []:
         parts += [p.get("where"), p.get("text")]
     return K(" ".join(str(x) for x in parts if x))
+
+
+def _in_row(v, loc, quote):
+    """칸 자리면 읽기 도구가 보여 준 그 행('칸 | 칸', 머리 행 따로)에 있나 — 모델은 도구가 보여 준 꼴 그대로 인용한다"""
+    shown = v.read(loc) or ""
+    return any(K(quote) in K(re.sub(r"^(머리|이 행):\s*", "", line)) for line in shown.split("\n"))
 
 
 def _view(views, doc):
@@ -42,6 +50,9 @@ def check(text, quotes, fact, views, line_max):
         return "빈 줄"
     if len(body) > line_max:
         return f"줄이 너무 김({len(body)}자, 한도 {line_max}자)"
+    m = RE_LOC.search(body)
+    if m:
+        return f"줄에 자리 코드 '{m.group(0)}' 가 들어 있음(상대 기관이 읽을 수 없음)"
     facts = _fact_text(fact)
     views = [v for v in views if v]
     in_docs = lambda s: any(v.has(s) for v in views)
@@ -49,15 +60,23 @@ def check(text, quotes, fact, views, line_max):
     numbers = {o.split(" ", 1)[0] for v in views for o in v.outline()}
 
     for q in quotes or []:
-        quote = (q.get("quote") or "").strip()
+        if isinstance(q, str):                       # 자리 없이 글로만 온 인용 — 묶음 문서 어딘가에 있어야
+            q = {"quote": q}
+        if not isinstance(q, dict):
+            continue
+        quote = str(q.get("quote") or "").strip()
         if not quote:
+            continue
+        if not q.get("loc"):
+            if not in_docs(quote):
+                return f"인용 '{quote}' 이 문서에 없음"
             continue
         loc = clean_loc(q.get("loc"))
         v = _view(views, q.get("doc"))
         t = v.text_at(loc) if v else None
         if t is None:
             return f"인용 자리 '{loc}' 가 {q.get('doc') or '?'} 문서에 없음"
-        if K(quote) not in K(t):
+        if K(quote) not in K(t) and not _in_row(v, loc, quote):
             return f"인용 '{quote}' 이 그 자리({loc}) 원문에 없음"
 
     for m in RE_QUOTED.finditer(body):

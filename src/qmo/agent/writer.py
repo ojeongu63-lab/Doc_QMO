@@ -24,15 +24,16 @@ from ..config import CFG
 from . import verify
 from .docview import clean_loc
 
-PROMPT_VERSION = "2026-11-20.1"
+PROMPT_VERSION = "2026-11-20.3"
 KIND_NAME = {"AN": "기본설계서", "DS": "상세설계서"}
 
 SYSTEM = (
     "너는 설계서 검토의견서를 쓰는 도우미다. 검토자가 의견서에 넣기로 고른 지적 하나를 받아, 의견서 질의 칸에 들어갈 '지적 줄' 하나를 쓴다.\n"
     "할 일: 도구로 지적 자리의 원문(그 문단, 표의 그 행, 다른 문서의 해당 항목)을 찾아 읽고, 무엇이 어떻게 맞지 않는지 구체적으로 쓴다.\n"
-    "줄 꼴: ‘장절 번호 제목’ 자리 — 확인된 문제. 한두 문장, '~습니다' 체. 줄 앞에 '- ' 는 붙이지 않는다.\n"
+    "줄 꼴: ‘장절 번호 제목’ 자리 — 확인된 문제. 한두 문장, {line_max}자 이내, '~습니다' 체. 줄 앞에 '- ' 는 붙이지 않는다.\n"
     "지킬 것:\n"
     "- 지적의 사실(ID, 값, 장절)을 바꾸거나 빼지 않는다. 문서나 지적에 없는 ID·값·장절 번호·건수를 지어내지 않는다.\n"
+    "- 도구가 보여 주는 자리 코드(s0/p24/tbl0/r4c1 같은 것)는 줄에 쓰지 않는다 — 의견서는 상대 기관이 읽는다. 장절 번호·표 이름·몇 행으로 말한다.\n"
     "- 지적이 틀렸다고 쓰지 않는다(판정은 이미 났다). 머리 문장과 요청 문장('~해 주시기 바랍니다')은 쓰지 않는다 — 따로 붙는다.\n"
     "- 검토자 메모가 있으면 그 뜻을 줄에 반드시 담는다.\n"
     "- 원문에서 따온 값은 따옴표로 감싸고, submit 의 quotes 에 그 문서(AN/DS)·자리(loc)·원문 그대로의 구절을 적는다.\n"
@@ -162,7 +163,7 @@ def _user(fact, views):
 # ---------------------------------------------------------------- 줄 하나
 def write_line(fact, views, chat_fn, cfg):
     limit = int(cfg.get("max_calls", 6))
-    msgs = [{"role": "system", "content": SYSTEM.replace("{max_calls}", str(limit))},
+    msgs = [{"role": "system", "content": SYSTEM.replace("{max_calls}", str(limit)).replace("{line_max}", str(cfg.get("line_max", 300)))},
             {"role": "user", "content": _user(fact, views)}]
     looked, calls = [], 0
     for _ in range(limit + 1):

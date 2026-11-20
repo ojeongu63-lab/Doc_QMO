@@ -125,3 +125,16 @@ def test_note_reaches_prompt(views):
     fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
     out = run([dict(FACT, note="RQ ID 로 적어 달라")], views, chat_fn=fake)[FACT["key"]]
     assert "RQ ID 로 적어 달라" in json.dumps(fake.messages[0], ensure_ascii=False) and out["note"] == "RQ ID 로 적어 달라"
+
+
+def test_prompt_tells_line_limit(views):
+    """실제 문서에서 한도(300자)를 넘긴 줄이 나와 — 한도를 미리 알려 준다"""
+    fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    run([FACT], views, chat_fn=fake)
+    assert "300자" in fake.messages[0][0]["content"]
+
+
+def test_prompt_forbids_loc_codes(views):
+    fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    run([FACT], views, chat_fn=fake)
+    assert "자리 코드" in fake.messages[0][0]["content"]
