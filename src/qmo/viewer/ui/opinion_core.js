@@ -23,10 +23,11 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         if (!x) { skipped.none++; return; }
         if (x.choice === '검토사항X') { skipped.X++; return; }
         var r = d.checks[it.ci], self = x.choice === '자체수정';
-        items.push({ key: dk + '#' + it.key, sel_key: it.key, doc: i, ci: it.ci, fi: it.fi, check: it.check, check_name: r.name || it.check,
-                     choice: x.choice, note: x.note || '', before: x.before || '', after: x.after || '',
-                     loc: self ? (x.loc || it.loc) : it.loc, loc_doc: self ? (x.doc || null) : null,
-                     title: it.title, message: it.message, places: copy(r.findings[it.fi].places || []) });
+        var item = { key: dk + '#' + it.key, sel_key: it.key, doc: i, ci: it.ci, fi: it.fi, check: it.check, check_name: r.name || it.check,
+                     choice: x.choice, note: x.note || '', loc: it.loc,
+                     title: it.title, message: it.message, places: copy(r.findings[it.fi].places || []) };
+        if (self) item.fixes = S.fixesOf(x);           // 고칠 자리마다 수정 전·후(예전 꼴 결정도 한 줄로)
+        items.push(item);
       });
       var o = S.orphans(d, rec);
       skipped.gone += o.gone.length; skipped.waiting += o.waiting;

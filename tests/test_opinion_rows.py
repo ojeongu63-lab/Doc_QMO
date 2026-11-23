@@ -105,3 +105,25 @@ def test_ignores_x_and_sentences_cover_all_checks(rv, S):
     assert set(S["checks"]) == set(CHECKS)                                         # 33개 모두, 없는 ID 없음
     assert all("{n}" in (v.get("head") or S["default"]["head"]) for v in S["checks"].values())
     assert S["none"] == "검토 결과 별도 의견 없습니다."
+
+
+def test_minor_line_per_fix_and_doc(rv, S):
+    """자체수정은 고칠 자리마다 한 줄, 그 자리가 있는 문서의 구역에(11-23)"""
+    an_file, ds_file = rv[0][0]["file"], rv[0][1]["file"]
+    fx = dict(it(rv, 1, "추적-02", 0, "자체수정"), fixes=[
+        {"loc": "s0/p31", "doc": ds_file, "before": "데이터 모델링(TBD)", "after": "데이터 모델링"},
+        {"loc": "s0/p14/tbl0/r4c0", "doc": an_file, "before": "가", "after": "나"}])
+    secs = build(rv[0], [fx], rv[1], INTRO, S)
+    an_rows, ds_rows = secs[0]["rows"], secs[1]["rows"]
+    assert an_rows[0]["kind"] == "minor" and [l["text"] for l in an_rows[0]["lines"]] == [
+        "- ‘2.1 요구사항 목록’ 정방향 커버리지 (기본 → 상세) ('가' → '나')"]
+    assert ds_rows[0]["kind"] == "minor" and ds_rows[0]["lines"][0]["text"].startswith("- ‘6.1 데이터 모델링(TBD)’ ")
+    keys = [an_rows[0]["lines"][0]["key"], ds_rows[0]["lines"][0]["key"]]
+    assert len(set(keys)) == 2 and all(k.startswith(fx["key"] + "@") for k in keys)          # 줄 열쇠는 자리마다
+    assert an_rows[0]["findings"] == [{"doc": 1, "key": fx["key"]}]
+
+
+def test_minor_empty_fixes(rv, S):
+    fx = dict(it(rv, 1, "상세-04", 0, "자체수정"), fixes=[])
+    line = build(rv[0], [fx], rv[1], INTRO, S)[1]["rows"][0]["lines"][0]["text"]
+    assert line == "- SED 출처 — 빈칸·TBD 출처 기입 양식 (수정 내용 미기재)"
