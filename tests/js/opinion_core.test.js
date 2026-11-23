@@ -33,7 +33,9 @@ t('request — O·자체수정만, 문서 열쇠를 앞에 붙인 열쇠, 넣지
   eq(q.items.map(x => [x.doc, x.check, x.check_name, x.choice]), [[1, '상세-04', '출처 기입 양식', '검토사항O'], [1, '공통-14', '오탈자', '자체수정']]);
   eq(q.items[0].key, 'ABC-DS-100#' + its[0].key);
   eq([q.items[0].sel_key, q.items[0].ci, q.items[0].fi, q.items[0].note, q.items[0].places[0].where], [its[0].key, 0, 0, '메모', 'A']);
-  eq([q.items[1].before, q.items[1].after, q.items[1].loc, q.items[1].loc_doc], ['데이타', '데이터', 's0/p1', null]);
+  eq(q.items[1].fixes, [{ loc: 's0/p1', doc: null, before: '데이타', after: '데이터' }]);   // 자체수정은 고칠 자리마다
+  r.decisions[its[3].key] = { choice: '자체수정', before: '앞', after: '뒤', loc: 's0/p1', check: '공통-14' };     // 예전 꼴 결정
+  eq(O.request([an, ds], dk => recs[dk]).items[1].fixes, [{ loc: 's0/p1', doc: null, before: '앞', after: '뒤' }]);
   eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0 });                            // 안 고름: AN 4 + DS 1
 });
 

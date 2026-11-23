@@ -136,7 +136,8 @@ function selImport(text){
   note(`불러왔어요 — 새 결정 ${m.added}개, 엇갈림 ${m.conflicts.length}개`+(n?`. 다른 문서(${n})의 결정도 저장해 둠 — 그 문서를 열면 보여요`:''));
   if(m.conflicts.length)selModal('conf');
 }
-const selDesc=x=>x?`${x.choice}${x.before||x.after?` '${x.before}' → '${x.after}'`:''}${x.note?` · ${x.note}`:''} — ${selWhen(x.at)}`:'안 고름';
+const selDesc=x=>{if(!x)return '안 고름';const fs=QMO.sel.fixesOf(x);
+  return `${x.choice}${fs.length?` ${fs.length}곳: ${fs.map(f=>`'${f.before}' → '${f.after}'`).join(', ')}`:''}${x.note?` · ${x.note}`:''} — ${selWhen(x.at)}`};
 // 창: 'conf' 엇갈림 고르기('내 것'은 지금 값) / 'gone' 사라진 지적 보기
 function selModal(kind){
   let h;
@@ -160,29 +161,45 @@ function selResolve(i,pick){
   selPaint();selRefreshBox();selModal('conf');
 }
 // 오른쪽 패널 맨 위 — 고르는 단추와 딸린 칸
-const selWhere=e=>{const d=selDec(e);return d&&d.choice==='자체수정'?{loc:d.loc,doc:d.doc||null}:{loc:e.item.loc,doc:e.item.doc}};
-function selFindMsg(e,before){
-  const w=selWhere(e);if(!w.loc)return '고칠 자리가 문서에 없어요';
-  const d=w.doc?DOCS.find(x=>x.map&&x.map.file.name===w.doc):DOCS[GROUPS[e.gi].i];
-  const r=d&&find(w.loc,d.blocks),txt=r?(r.c?r.c.text:r.b.text):'';
-  return {found:'원문에서 찾음',missing:'원문에 없음 — 수정본에서 고칠 수 없어요',twice:'원문에 두 번 넘게 나옴 — 수정본에서는 직접 고쳐야 해요','':''}[QMO.sel.findBefore(txt,before)];
+// 수정 전이 고칠 자리의 원문에 있나 — 다른 문서 자리(쌍 체크)면 그 문서에서
+function selFindMsg(e,f){
+  if(!f||!f.loc)return '고칠 자리를 모르는 수정이에요';
+  const d=f.doc?DOCS.find(x=>x.map&&x.map.file.name===f.doc):DOCS[GROUPS[e.gi].i];
+  const r=d&&find(f.loc,d.blocks),txt=r?(r.c?r.c.text:r.b.text):'';
+  return {found:'원문에서 찾음',missing:'원문에 없음 — 수정본에서 고칠 수 없어요',twice:'원문에 두 번 넘게 나옴 — 수정본에서는 직접 고쳐야 해요','':''}[QMO.sel.findBefore(txt,f.before)];
 }
 const selWhen=s=>{if(!s)return '';const d=new Date(s),p=x=>String(x).padStart(2,'0');return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
-// 자체수정의 고칠 자리 — 지적의 자리가 여럿이면 고른다(처음은 첫 다른 쪽 자리)
-function selLocField(e,d){
-  const ps=e.item.places;if(!ps.length)return '<div class="w">고칠 자리가 문서에 없어요</div>';
-  const g=GROUPS[e.gi],lab=p=>{const q=paneOf(g,p);return `${q>=0?paneName(q):''}${p.where||'자리'} · ${p.text.replace(/\s+/g,' ').slice(0,28)}${p.bad?' (다름)':''}`};
-  const at=ps.findIndex(p=>p.loc===d.loc&&(p.doc||null)===(d.doc||null));
-  if(ps.length===1)return `<div class="selloc1">고칠 자리 · ${esc(lab(ps[0]))}</div>`;
-  return `<label>고칠 자리<select id="selloc">${ps.map((p,i)=>`<option value="${i}"${i===at?' selected':''}>${esc(lab(p))}</option>`).join('')}</select></label>`;
+// 자체수정의 고칠 자리 목록 — 이름·표기 지적은 맞출 글(align)의 자리(원래 글), 그 밖은 지적의 자리
+const selFixRows=e=>e.item.align?e.item.align.places:e.item.places;
+const selSame=(a,b)=>a.loc===b.loc&&(a.doc||null)===(b.doc||null);
+// 자리마다 체크 칸과 수정 전·후. 기준이 있으면 기준 줄, 기준이 없는 1:1 지적은 '‘A’ 로 맞춤' 단추(11-23 사용자 결정)
+function selFixField(e,d){
+  const a=e.item.align,ps=selFixRows(e),fs=QMO.sel.fixesOf(d),g=GROUPS[e.gi];
+  const where=p=>{const q=paneOf(g,p),pl=e.item.places.find(x=>selSame(x,p));return `${q>=0?paneName(q):''}${(pl&&pl.where)||'자리'}`};
+  const io=(f,i)=>`<div class="selfio"><input class="selfb" data-i="${i}" value="${esc(f.before)}" placeholder="수정 전" aria-label="수정 전">`
+    +` → <input class="selfa" data-i="${i}" value="${esc(f.after)}" placeholder="수정 후" aria-label="수정 후"></div><div class="w selfind">${esc(selFindMsg(e,f))}</div>`;
+  let h='<div class="selfix"><div class="w">고칠 자리</div>';
+  const F=QMO.sel.form;
+  if(a&&a.ref!=null)h+=`<div class="w selref">기준: ${esc(a.places.filter(p=>F(p.text)===a.ref).map(where).join('·'))} ‘${esc(a.ref)}’</div>`;
+  else if(a){
+    const cur=fs.length&&fs.every(f=>f.after===fs[0].after)?fs[0].after:null;
+    h+='<div class="w">기준이 없어요 — 어느 쪽으로 맞출까요?</div><div class="selaligns">'
+      +a.options.map((t,k)=>`<button class="selalign${cur===t?' on':''}" data-k="${k}">‘${esc(t)}’ 로 맞춤 <span class="w">(${esc(a.places.filter(p=>F(p.text)===t).map(where).join('·'))})</span></button>`).join('')+'</div>';
+  }
+  if(!ps.length&&!fs.length)return h+'<div class="w">고칠 자리가 문서에 없어요</div></div>';
+  h+=ps.map((p,pi)=>{const i=fs.findIndex(f=>selSame(f,p)),ref=a&&a.ref!=null&&F(p.text)===a.ref;
+    return `<div class="selfrow" data-p="${pi}"><label class="selfl"><input type="checkbox" class="selfx" data-p="${pi}"${i>=0?' checked':''}> ${esc(where(p))}`
+      +`${ref?' <span class="w">(기준)</span>':''}</label>${i>=0?io(fs[i],i):''}</div>`}).join('');
+  // 지적의 자리에 없는 수정(옛 선별 파일에서 온 자리 모르는 수정 등)도 보인다
+  fs.forEach((f,i)=>{if(!ps.some(p=>selSame(f,p)))h+=`<div class="selfrow"><span class="selfl w">${f.loc?'지금 지적에 없는 자리':'자리 모름'}</span>${io(f,i)}</div>`});
+  return h+'</div>';
 }
 function selBox(gi,ci,fi){
   const e=selItemAt(gi,ci,fi);if(!e)return '';
   const d=selDec(e)||{},v=d.choice||'';
   const btn=(c,k)=>`<button data-pick="${c}" class="pk ${SG[c].cls}${v===c?' on':''}" aria-pressed="${v===c}">${c}<kbd>${k}</kbd></button>`;
   let h=`<div class="selbox"><div class="selbtns">${btn('검토사항O',1)}${btn('자체수정',2)}${btn('검토사항X',3)}</div>`;
-  if(v==='자체수정')h+=selLocField(e,d)+`<label>수정 전<input id="selbefore" value="${esc(d.before)}" placeholder="고치기 전 글"></label>`
-    +`<label>수정 후<input id="selafter" value="${esc(d.after)}" placeholder="고친 뒤 글"></label><div id="selfind" class="w">${esc(selFindMsg(e,d.before))}</div>`;
+  if(v==='자체수정')h+=selFixField(e,d);
   if(v==='검토사항O')h+=`<label>메모<input id="selnote" value="${esc(d.note)}" placeholder="의견서에 쓸 말 (선택)"></label>`;
   if(v==='검토사항X')h+=`<label>아닌 까닭<input id="selnote" value="${esc(d.note)}" placeholder="왜 지적이 아닌지 (선택)"></label>`;
   if(v)h+=`<div class="w">${selWhen(d.at)} · <a href="#" data-pick="">되돌리기 (0)</a></div>`;
@@ -209,7 +226,7 @@ function selPick(choice){
   selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,choice,selNow()));selPaint();
   if(choice&&choice!=='자체수정'){selNext();return}
   selRefreshBox();
-  if(choice==='자체수정'){const b=$('#selbefore');if(b)b.focus()}
+  if(choice==='자체수정'){const b=document.querySelector('#insp .selfb')||document.querySelector('#insp .selalign');if(b)b.focus()}
 }
 // 체크 하나의 지적들 — value 면 안 고른 것만 채우고, null 이면 (물어본 뒤) 모두 비운다
 function selRest(ck,value){
@@ -221,16 +238,30 @@ function selRest(ck,value){
 }
 function selText(id,val){
   const e=selCur();if(!e)return;
-  selMutate(st=>QMO.sel.setText(selRecIn(st,e.dk,e.name),e.key,{selbefore:'before',selafter:'after',selnote:'note'}[id],val,selNow()));
-  if(id==='selbefore'){const m=$('#selfind');if(m)m.textContent=selFindMsg(e,val)}
+  selMutate(st=>QMO.sel.setText(selRecIn(st,e.dk,e.name),e.key,{selnote:'note'}[id],val,selNow()));
   const w=$('#selwarn');if(w)w.hidden=SELOK;
 }
-// 고칠 자리 바꾸기 — 그 자리로 가서 반짝이고, 수정 전을 그 자리에서 다시 찾는다
-function selSetLoc(i){
-  const e=selCur(),p=e&&e.item.places[i];if(!p)return;
-  selMutate(st=>QMO.sel.setLoc(selRecIn(st,e.dk,e.name),e.item,p.loc,p.doc,selNow()));
-  selRefreshBox();const s=$('#selloc');if(s)s.focus();
-  const q=paneOf(GROUPS[e.gi],p);if(q>=0)flash(p.loc,q);
+// 자체수정 줄의 수정 전·후 — 수정 전이면 그 줄의 '원문에서 찾음'만 다시
+function selFixText(el){
+  const e=selCur();if(!e)return;
+  const i=+el.dataset.i,field=el.classList.contains('selfb')?'before':'after';
+  selMutate(st=>QMO.sel.setFix(selRecIn(st,e.dk,e.name),e.key,i,field,el.value,selNow()));
+  if(field==='before'){const m=el.closest('.selfrow').querySelector('.selfind');if(m)m.textContent=selFindMsg(e,QMO.sel.fixesOf(selDec(e))[i])}
+  const w=$('#selwarn');if(w)w.hidden=SELOK;
+}
+// 고칠 자리 더하기·빼기 — 더하면 그 자리로 가서 반짝이고 수정 전 칸에 커서
+function selToggleFix(pi,on){
+  const e=selCur(),p=e&&selFixRows(e)[pi];if(!p)return;
+  selMutate(st=>QMO.sel.toggleFix(selRecIn(st,e.dk,e.name),e.item,p.loc,p.doc||null,on,selNow()));
+  selRefreshBox();
+  if(on){const q=paneOf(GROUPS[e.gi],p);if(q>=0)flash(p.loc,q)}
+  const x=document.querySelector(`#insp .selfrow[data-p="${pi}"] ${on?'.selfb':'.selfx'}`);if(x)x.focus();
+}
+// 기준이 없는 지적 — 고른 글로 맞춤(다른 글의 자리마다 줄이 채워짐)
+function selAlign(k){
+  const e=selCur(),a=e&&e.item.align;if(!a||a.options[k]==null)return;
+  selMutate(st=>QMO.sel.alignTo(selRecIn(st,e.dk,e.name),e.item,a.options[k],selNow()));
+  selRefreshBox();const b=document.querySelectorAll('#insp .selalign')[k];if(b)b.focus();
 }
 // 다른 탭이 저장하면 이 탭도 따라간다
 window.addEventListener('storage',e=>{if(e.key!==SEL_KEY&&e.key!==null)return;selLoad();selPaint();selRefreshBox(true)});
@@ -239,7 +270,8 @@ const SEL_NOTYPE=/^(checkbox|radio|button|submit|reset|file|image|color|range)$/
 function selKey(e){
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const t=e.target,typing=t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!SEL_NOTYPE.test(t.type)));
-  if(typing){if(e.key==='Enter'&&/^sel(before|after|note)$/.test(t.id)){e.preventDefault();selNext()}return}
+  if(typing){if(e.key==='Enter'&&(t.id==='selnote'||(t.classList&&(t.classList.contains('selfb')||t.classList.contains('selfa'))))){e.preventDefault();selNext()}return}
+  if(t&&t.closest&&t.closest('#insp .selfix'))return;   // 자체수정 칸의 단추·체크 칸 — 숫자로 고른 값이 바뀌면 적어 둔 수정 전·후가 날아간다
   if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||!$('#opn').hidden||$('#chk').hidden)return;
   if(!selCur()||!document.querySelector('#insp .selbox'))return;     // 문서 블록을 눌러 읽는 중이면 화살표·숫자는 문서 몫
   if(e.key in PICK_KEYS){e.preventDefault();selPick(PICK_KEYS[e.key]);return}

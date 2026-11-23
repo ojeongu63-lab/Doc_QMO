@@ -4,7 +4,7 @@
 """
 from collections import OrderedDict, defaultdict
 
-from .base import K, check, clip, ev_row, evidence, finding, form_diff, place, result
+from .base import K, align_of, check, clip, ev_row, evidence, finding, form_diff, place, result
 from .places import names_check, presence_check, unavailable
 
 GROUP = "기본설계서 내"
@@ -66,10 +66,17 @@ def b03(m):
         same = K(a) == K(b) or sorted(K(x) for x in lines(a)) == sorted(K(x) for x in lines(b))
         spaced = same and K(a) == K(b) and form_diff(a, b)
         pl = [place(A, wa, a or "(빈칸)", not same or spaced), place(B, wb, b or "(빈칸)", not same or spaced)]
+        f = None
         if not same:
-            fs.append(finding(i, f"출처 불일치: 본문 표 '{clip(a) or '(빈칸)'}' vs 추적성 표 '{clip(b) or '(빈칸)'}'{note}", pl))
+            f = finding(i, f"출처 불일치: 본문 표 '{clip(a) or '(빈칸)'}' vs 추적성 표 '{clip(b) or '(빈칸)'}'{note}", pl)
         elif spaced:
-            fs.append(finding(i, f"표기 차이(공백): 본문 표 '{clip(a)}' / 추적성 표 '{clip(b)}'{note}", pl, view="형식"))
+            f = finding(i, f"표기 차이(공백): 본문 표 '{clip(a)}' / 추적성 표 '{clip(b)}'{note}", pl, view="형식")
+        if f is not None:
+            # 맞출 글 — 추적성 표가 합친 칸이거나 값이 여럿이면 그 칸의 원래 글을 알 수 없어 뺀다(빈칸이면 align_of 가 뺌)
+            al = align_of([(wa, None, a, True), (wb, None, b, True)]) if not note and len(trace[i]["vals"]) == 1 else None
+            if al:
+                f["align"] = al
+            fs.append(f)
         verdict = "출처 불일치" if not same else "표기 차이" if spaced else "같음"
         ev.append(ev_row(i, {A: a or "(빈칸)", B: b or "(빈칸)"}, {A: wa, B: wb},
                          verdict + (" — 추적성 표 합친 칸" if note else ""), [] if verdict == "같음" else [A, B]))

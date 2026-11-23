@@ -12,7 +12,7 @@
 from collections import Counter, OrderedDict
 
 from .. import ids as iu
-from .base import K, check, clip, ev_row, evidence, finding, form_diff, is_tbd, place, result
+from .base import K, align_of, check, clip, ev_row, evidence, finding, form_diff, is_tbd, place, result
 from .detail import SUB_LISTS, appendix_map, blank_tbd, dedup, ids_text, read_source, real
 from .places import collect, own_id_locs, table_label, unavailable
 
@@ -282,14 +282,22 @@ def t05(an, ds):
         if bad:
             pl = [place(f"부록 A {q} 이름", loc, n, True, docname(ds)) for n in bad for loc in names[n]]
             pl.append(place(f"기본설계서 {mp}", ml, mn, False, docname(an)))
-            fs.append(finding(q, "명칭 불일치: 부록 A " + ", ".join(f"'{clip(n, 40)}'" for n in bad)
-                              + f" vs 기본설계서 {mp} '{clip(mn, 40)}'", dedup(pl)))
+            f = finding(q, "명칭 불일치: 부록 A " + ", ".join(f"'{clip(n, 40)}'" for n in bad)
+                        + f" vs 기본설계서 {mp} '{clip(mn, 40)}'", dedup(pl))
+            al = align_of([(loc, docname(ds), n, True) for n in bad for loc in names[n]] + [(ml, docname(an), mn, False)])
+            if al:
+                f["align"] = al
+            fs.append(f)
         if spaced:
             n = spaced[0]
             _, same, sl = next(x for x in ref if K(x[1]) == K(n))
             pl = [place(f"부록 A {q} 이름", loc, n, True, docname(ds)) for loc in names[n]]
             pl.append(place("기본설계서", sl, same, False, docname(an)))
-            fs.append(finding(q, f"표기 차이(공백): 부록 A '{clip(n, 40)}' / 기본설계서 '{clip(same, 40)}'", dedup(pl), view="형식"))
+            f = finding(q, f"표기 차이(공백): 부록 A '{clip(n, 40)}' / 기본설계서 '{clip(same, 40)}'", dedup(pl), view="형식")
+            al = align_of([(loc, docname(ds), n, True) for loc in names[n]] + [(sl, docname(an), same, False)])
+            if al:
+                f["align"] = al
+            fs.append(f)
         verdict = " · ".join(x for x, on in (("명칭 불일치", bad), ("표기 차이", spaced)) if on) or "같음"
         ev.append(ev_row(q, {A: " / ".join(names), B: b_val}, {A: next(iter(names.values()))[0], B: ml},
                          verdict, [] if verdict == "같음" else [A, B]))

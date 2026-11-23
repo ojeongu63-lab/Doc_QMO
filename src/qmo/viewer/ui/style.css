@@ -153,7 +153,7 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 .selbox input{display:block;width:100%;box-sizing:border-box;margin-top:2px}
 .selbar button{font-size:12px;padding:3px 8px}.selmore{margin:2px 0;font-size:12px}.selmore:empty{display:none}
 .selcf{border-top:1px solid var(--line);padding:8px 0;font-size:13px}.selcf button{display:block;width:100%;text-align:left;margin-top:5px;font-size:12.5px}
-.selbox select{display:block;width:100%;box-sizing:border-box;margin-top:2px}.selloc1{font-size:12.5px;color:var(--sub);margin-top:7px}
+
 
 /* 의견서 화면 (opinion.js) */
 #opn .modal{width:min(1200px,96vw);max-height:92vh}
@@ -172,3 +172,11 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 .opnprev{font-size:12.5px;margin:6px 0;padding:6px;background:var(--line);border-radius:4px}
 .opnprev pre{white-space:pre-wrap;margin:4px 0 0;font:inherit}
 .opnfs{margin-top:4px}
+
+/* 자체수정 — 고칠 자리 목록 (select.js selFixField) */
+.selfix{margin:6px 0}.selfix>.w{margin:2px 0}
+.selaligns{display:flex;flex-direction:column;gap:4px;margin:4px 0}.selalign{text-align:left}.selalign.on{border-color:var(--acc);background:var(--accbg)}
+.selfrow{border-top:1px dashed var(--line);padding:4px 0}
+.selbox .selfl{display:flex;align-items:center;gap:6px;font-size:12.5px;margin-top:2px;color:var(--ink)}
+.selbox .selfl input{display:inline-block;width:auto;margin:0}
+.selfio{display:flex;align-items:center;gap:4px;margin:3px 0}.selbox .selfio input{flex:1;min-width:0;width:auto;margin:0;padding:3px 6px}

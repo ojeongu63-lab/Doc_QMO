@@ -4,11 +4,12 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
 
     build(docs, items, views, intro, sentences) → [구역 {title, docno, kind, rows}]
     template_line(item, views, home) → '- ‘장절’ 자리 — 문구( — 메모)'     검토사항O 지적 줄
-    minor_line(item, views, name)    → "- ‘장절’ 이름 ('수정 전' → '수정 후')"   자체수정 줄
+    minor_line(item, views, name, fix) → "- ‘장절’ 이름 ('수정 전' → '수정 후')"   자체수정 줄(고칠 자리 하나)
 
 - 구역: 묶음의 문서마다 하나, 기본설계서 → 상세설계서 → 그 밖.
 - 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서), 체크 하나 = 한 행(사용자 결정).
-- 자체수정: 고칠 자리가 있는 문서 구역의 첫 행(마이너 수정 사항). 쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역.
+- 자체수정: 고칠 자리마다 한 줄(item 의 fixes — 11-23), 그 자리가 있는 문서 구역의 첫 행(마이너 수정 사항).
+  쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역. 예전 꼴 item(before·after·loc·loc_doc)도 한 줄로 읽는다.
 - 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘(사용자 결정).
 item·line·row 꼴은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'.
 """
@@ -63,26 +64,39 @@ def template_line(item, views, home):
     return s + (f" — {note}" if note else "")
 
 
-def minor_line(item, views, name):
-    """자체수정 하나 → 마이너 줄. 수정 전·후는 검토자가 선별에서 적은 값 그대로"""
-    v = _view(views, item.get("loc_doc"), views[item["doc"]])
-    label = v.section_label(item.get("loc")) if (v and item.get("loc")) else ""
+def fixes_of(item):
+    """자체수정 item 의 고칠 자리들 [{loc, doc, before, after}] — fixes, 없으면 예전 꼴(before·after·loc·loc_doc) 한 줄"""
+    fs = item.get("fixes")
+    if isinstance(fs, list):
+        return [{"loc": f.get("loc"), "doc": f.get("doc"), "before": f.get("before") or "", "after": f.get("after") or ""}
+                for f in fs if isinstance(f, dict)]
+    if item.get("before") or item.get("after") or item.get("loc"):
+        return [{"loc": item.get("loc"), "doc": item.get("loc_doc"), "before": item.get("before") or "", "after": item.get("after") or ""}]
+    return []
+
+
+def minor_line(item, views, name, fix=None):
+    """자체수정의 고칠 자리 하나 → 마이너 줄. 수정 전·후는 검토자가 선별에서 적은 값 그대로. fix 가 없으면 예전 꼴의 첫 자리"""
+    if fix is None:
+        fix = (fixes_of(item) or [{}])[0]
+    v = _view(views, fix.get("doc"), views[item["doc"]])
+    label = v.section_label(fix.get("loc")) if (v and fix.get("loc")) else ""
     head = f"‘{label}’" if label else (item.get("title") or "")
-    b, a = item.get("before") or "", item.get("after") or ""
+    b, a = fix.get("before") or "", fix.get("after") or ""
     tail = f"('{b}' → '{a}')" if (b or a) else "(수정 내용 미기재)"
     return f"- {head} {name} {tail}"
 
 
-def _line(item, text):
-    return OrderedDict(key=item["key"], note=item.get("note") or "", text=text, template=text,
+def _line(item, text, key=None):
+    return OrderedDict(key=key or item["key"], note=item.get("note") or "", text=text, template=text,
                        source="template", reason="", looked=[])
 
 
-def _home_of_fix(docs, item):
-    f = item.get("loc_doc")
-    if f:
+def _home(docs, item, file):
+    """고칠 자리의 문서 차례 — 그 파일 이름의 문서, 없으면 결정이 저장된 문서"""
+    if file:
         for i, d in enumerate(docs):
-            if d.get("file") == f:
+            if d.get("file") == file:
                 return i
     return item["doc"]
 
@@ -92,7 +106,11 @@ def build(docs, items, views, intro, sentences):
     minors, groups = defaultdict(list), defaultdict(OrderedDict)
     for it in items:
         if it.get("choice") == "자체수정":
-            minors[_home_of_fix(docs, it)].append(it)
+            fs = fixes_of(it)
+            if not fs:
+                minors[it["doc"]].append((it, {}))
+            for f in fs:
+                minors[_home(docs, it, f.get("doc"))].append((it, f))
         elif it.get("choice") == "검토사항O":
             groups[it["doc"]].setdefault(it["check"], []).append(it)
     checks, default = sentences.get("checks", {}), sentences.get("default", {})
@@ -103,11 +121,13 @@ def build(docs, items, views, intro, sentences):
         docno = d.get("docno") or d.get("name") or ""
         rows = []
         if minors[i]:
+            name = lambda it: checks.get(it["check"], {}).get("minor") or it.get("check_name") or it["check"]   # noqa: E731
+            lines = [_line(it, minor_line(it, views, name(it), f), f"{it['key']}@{f.get('loc') or ''}@{f.get('doc') or ''}")
+                     for it, f in minors[i]]
+            seen = list(OrderedDict.fromkeys((it["doc"], it["key"]) for it, _ in minors[i]))
             rows.append(OrderedDict(key=f"{docno}|minor|", kind="minor", check="", check_name="마이너한 수정 사항",
-                                    head=intro, request="", state="열림",
-                                    lines=[_line(it, minor_line(it, views, checks.get(it["check"], {}).get("minor") or it.get("check_name") or it["check"]))
-                                           for it in minors[i]],
-                                    findings=[{"doc": it["doc"], "key": it["key"]} for it in minors[i]]))
+                                    head=intro, request="", state="열림", lines=lines,
+                                    findings=[{"doc": d, "key": k} for d, k in seen]))
         for cid, its in groups[i].items():
             s, name = checks.get(cid, {}), its[0].get("check_name") or cid
             rows.append(OrderedDict(key=f"{docno}|opinion|{cid}", kind="opinion", check=cid, check_name=name,

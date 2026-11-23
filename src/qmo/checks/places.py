@@ -20,7 +20,7 @@ from collections import Counter, OrderedDict
 
 from .. import ids as iu
 from ..config import CFG
-from .base import K, clip, ev_row, evidence, finding, form_diff, is_tbd, out_of_order, place, result
+from .base import K, align_of, clip, ev_row, evidence, finding, form_diff, is_tbd, out_of_order, place, result
 
 LAST = {"AN": ("an_trace", "rq", "rq_name", "추적성 표"), "DS": ("ds_appendix", "ds", "ds_name", "부록 A")}
 
@@ -191,7 +191,8 @@ def judge_names(vals, not_ref=()):
         bad = [v for g in others for v in groups[g]]
         out.append(dict(kind="불일치", bad=[v[0] for v in bad], desc=desc,
                         groups={g: [v[0] for v in groups[g]] for g in others},
-                        places=[place(v[0], v[2], v[1], True) for v in bad] + [place(v[0], v[2], v[1]) for v in rv]))
+                        places=[place(v[0], v[2], v[1], True) for v in bad] + [place(v[0], v[2], v[1]) for v in rv],
+                        align=align_of([(v[2], None, v[1], True) for v in bad] + [(v[2], None, v[1], False) for v in rv])))
     for g, vs in groups.items():
         clusters = []
         for v in vs:
@@ -201,7 +202,8 @@ def judge_names(vals, not_ref=()):
             desc = " / ".join(f"{'·'.join(v[0] for v in c)} '{clip(c[0][1])}'" for c in clusters)
             bad = [v for c in clusters[1:] for v in c]
             out.append(dict(kind="표기 차이", bad=[v[0] for v in bad], desc=desc,
-                            places=[place(v[0], v[2], v[1], v in bad) for c in clusters for v in c]))
+                            places=[place(v[0], v[2], v[1], v in bad) for c in clusters for v in c],
+                            align=align_of([(v[2], None, v[1], v in bad) for c in clusters for v in c])))
     return out
 
 
@@ -228,9 +230,12 @@ def names_check(cid, m, judge=None):
         got = judge(i, vals) if judge else judge_names(vals)
         for g in got:
             if g["kind"] == "표기 차이":
-                fs.append(finding(f"{i} — {'·'.join(g['bad'])}", "표기 차이(공백): " + g["desc"], g["places"], view="형식"))
+                f = finding(f"{i} — {'·'.join(g['bad'])}", "표기 차이(공백): " + g["desc"], g["places"], view="형식")
             else:
-                fs.append(finding(f"{i} — {'·'.join(g['bad'])}", f"{g.get('label', '명칭 불일치')}: {g['desc']}", g["places"]))
+                f = finding(f"{i} — {'·'.join(g['bad'])}", f"{g.get('label', '명칭 불일치')}: {g['desc']}", g["places"])
+            if g.get("align"):
+                f["align"] = g["align"]
+            fs.append(f)
         verdict = " · ".join(dict.fromkeys(g.get("label", "명칭 불일치") if g["kind"] != "표기 차이" else "표기 차이"
                                            for g in got)) or "같음"
         ev.append(ev_row(i, seen, at, verdict, [c for g in got for c in g["bad"]]))
