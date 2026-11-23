@@ -53,19 +53,20 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     if (Array.isArray(x.fixes)) return x.fixes.map(clean);
     return (x.before || x.after || x.loc) ? [clean(x)] : [];
   };
+  // 공백(줄바꿈·여러 칸)을 한 칸으로 정리한 꼴 — 맞출 글끼리 견줄 때(파이썬 checks/base.py spaced_form 과 같은 규칙)
+  S.form = function (t) { return String(t || '').split(/\s+/).filter(function (x) { return x; }).join(' '); };
   var setFixes = function (x, fs, now) { x.fixes = fs; delete x.before; delete x.after; if (now) x.at = now; };
   // 처음 채우기 — 맞출 글(align)의 기준이 있으면 기준과 글이 다른 자리마다(원래 글 → 기준), 기준이 없으면 빈 목록(검토자가 고름),
   // 공통-14 는 후보의 수정 전·후, 그 밖은 첫 다른 쪽 자리에 빈 한 줄
   var startFixes = function (item) {
     var a = item.align;
     if (a && a.ref != null) {
-      return a.places.filter(function (p) { return p.text !== a.ref; })
+      return a.places.filter(function (p) { return S.form(p.text) !== a.ref; })
         .map(function (p) { return { loc: p.loc, doc: p.doc || null, before: p.text, after: a.ref }; });
     }
     if (a) return [];
-    if (!item.loc) return [];
-    var f = item.fix || {};
-    return [{ loc: item.loc, doc: item.doc || null, before: f.before || '', after: f.after || '' }];
+    var f = item.fix || {};                          // 자리 없는 지적(표지에 문서번호 없음 등)도 수정 전·후를 적을 한 줄
+    return [{ loc: item.loc || null, doc: item.loc ? item.doc || null : null, before: f.before || '', after: f.after || '' }];
   };
 
   // 고르기. 다른 값으로 바꾸면 딸린 칸을 비우고(자체수정은 처음 채우기), 같은 값이면 둔다
@@ -119,7 +120,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     if (on) {
       if (at >= 0) return false;
       var a = item.align, t = a ? (p.text || '') : '';
-      fs.push({ loc: loc, doc: doc || null, before: t, after: a && a.ref != null && t !== a.ref ? a.ref : '' });
+      fs.push({ loc: loc, doc: doc || null, before: t, after: a && a.ref != null && S.form(t) !== a.ref ? a.ref : '' });
     } else {
       if (at < 0) return false;
       fs.splice(at, 1);
@@ -132,7 +133,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   S.alignTo = function (rec, item, text, now) {
     var x = rec.decisions[item.key], a = item.align;
     if (!x || x.choice !== '자체수정' || !a || a.options.indexOf(text) < 0) return false;
-    setFixes(x, a.places.filter(function (p) { return p.text !== text; })
+    setFixes(x, a.places.filter(function (p) { return S.form(p.text) !== text; })
       .map(function (p) { return { loc: p.loc, doc: p.doc || null, before: p.text, after: text }; }), now);
     return true;
   };
@@ -144,14 +145,16 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     items.forEach(function (it) {
       var x = rec.decisions[it.key];
       if (!x) return;
-      var changed = false;
+      var changed = false, fs = S.fixesOf(x);       // 예전 꼴의 고칠 자리는 x.loc 이다 — 바꾸기 전에 읽는다
       if (it.loc && x.loc && !placeOf(it, x.loc, x.doc)) {
         x.loc = it.loc; if (it.doc) x.doc = it.doc; else delete x.doc;
         changed = true;
       }
       if (x.choice === '자체수정') {
-        var fs = S.fixesOf(x), keep = fs.filter(function (f) { return placeOf(it, f.loc, f.doc); });
+        // 자리를 모르는 줄(자리 없는 지적, 옛 파일)은 그대로 둔다
+        var keep = fs.filter(function (f) { return !f.loc || placeOf(it, f.loc, f.doc); });
         if (keep.length !== fs.length) { setFixes(x, keep.length ? keep : startFixes(it)); changed = true; }
+        else if (changed) setFixes(x, fs);           // 예전 꼴이면 지금 고칠 자리를 fixes 로 굳힌다
       }
       if (changed) n++;
     });

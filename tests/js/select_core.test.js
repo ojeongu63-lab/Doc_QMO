@@ -204,7 +204,7 @@ const adoc = () => ({ name: 'ABC-AN-100_가짜_v1.0', map: { file: { docno: 'ABC
       align: { ref: '가나', options: ['가나', '가 나', '가 나다'], places: [{ loc: 's0/p5', doc: null, text: '가 나' },
         { loc: 's0/p7', doc: null, text: '가 나다' }, { loc: 's0/p6', doc: null, text: '가나' }] } },
     { title: 'RQ-2', message: '출처 불일치', places: [{ loc: 's0/p8', bad: true, text: 'A' }, { loc: 's0/p9', bad: true, text: 'B' }],
-      align: { ref: null, options: ['A', 'B '], places: [{ loc: 's0/p8', doc: null, text: 'A' }, { loc: 's0/p9', doc: null, text: 'B ' }] } }] }] });
+      align: { ref: null, options: ['A', 'B'], places: [{ loc: 's0/p8', doc: null, text: 'A' }, { loc: 's0/p9', doc: null, text: 'B ' }] } }] }] });   // 갈래는 공백 정리한 꼴, 자리 글은 원래 글
 
 t('fixesOf — 예전 꼴은 한 줄로, 없으면 빈 목록, 자체수정이 아니면 빈 목록', () => {
   eq(S.fixesOf({ choice: '자체수정', before: '앞', after: '뒤', loc: 's0/p1' }), [{ loc: 's0/p1', doc: null, before: '앞', after: '뒤' }]);
@@ -228,8 +228,8 @@ t('alignTo — 고른 글과 다른 자리마다, options 에 없는 글이나 �
   S.choose(r, y, '자체수정', NOW);
   assert(S.alignTo(r, y, 'A', NOW));
   eq(r.decisions[y.key].fixes, [{ loc: 's0/p9', doc: null, before: 'B ', after: 'A' }]);
-  assert(S.alignTo(r, y, 'B ', NOW));
-  eq(r.decisions[y.key].fixes, [{ loc: 's0/p8', doc: null, before: 'A', after: 'B ' }]);
+  assert(S.alignTo(r, y, 'B', NOW));
+  eq(r.decisions[y.key].fixes, [{ loc: 's0/p8', doc: null, before: 'A', after: 'B' }]);
   assert(!S.alignTo(r, y, 'Z', NOW));
   S.choose(r, x, '검토사항O', NOW);
   assert(!S.alignTo(r, x, '가나', NOW));
@@ -266,4 +266,36 @@ t('merge — fixes: 같은 자리면 칸마다 채움, 자리 묶음이 다르�
   eq(S.fixesOf(D.fill), [{ loc: 'a', doc: null, before: '앞', after: '뒤' }]);
   eq(S.fixesOf(D.blank), [B]);
   eq(m.conflicts.map(c => c.key), ['diff']);
+});
+
+t('refresh — 예전 꼴 결정의 자리가 이제 없으면 그 글을 다른 자리로 옮기지 않는다(최종 검토)', () => {
+  const d = { name: 'x', map: { file: { docno: 'X' } }, checks: [{ id: '상세-04', verdict: '부적합', findings: [
+    { title: 't', message: 'm', places: [{ loc: 's0/p20', bad: true }, { loc: 's0/p21', bad: true }] }] }] };
+  const [x] = S.items(d), r = rec();
+  r.decisions[x.key] = { choice: '자체수정', before: '예전 글', after: '새 글', loc: 's0/p10' };
+  eq(S.refresh(r, S.items(d)), 1);
+  eq(r.decisions[x.key].fixes, [{ loc: 's0/p20', doc: null, before: '', after: '' }]);
+});
+
+t('자리 없는 지적 — 자체수정 칸이 한 줄 있고, refresh 가 적어 둔 글을 지우지 않는다(최종 검토)', () => {
+  const d = { name: 'x', map: { file: { docno: 'X' } }, checks: [{ id: '공통-01', verdict: '부적합', findings: [
+    { title: '표지', message: '문서번호 없음', places: [{ where: '표지', loc: null, bad: true }] }] }] };
+  const [x] = S.items(d), r = rec();
+  S.choose(r, x, '자체수정', NOW);
+  eq(r.decisions[x.key].fixes, [{ loc: null, doc: null, before: '', after: '' }]);
+  r.decisions[x.key] = { choice: '자체수정', before: '앞 글', after: '뒤 글', loc: null };   // 예전 꼴
+  eq(S.refresh(r, S.items(d)), 0);
+  eq(S.fixesOf(r.decisions[x.key]), [{ loc: null, doc: null, before: '앞 글', after: '뒤 글' }]);
+});
+
+t('줄바꿈·두 칸 띄움만 다른 글은 같은 글 — 기준과 같으면 고칠 자리가 아님(최종 검토)', () => {
+  const d = { name: 'x', map: { file: { docno: 'X' } }, checks: [{ id: '기본-01', verdict: '부적합', findings: [
+    { title: 't', message: 'm', places: [{ loc: 'a', bad: false }, { loc: 'b', bad: false }, { loc: 'c', bad: true }],
+      align: { ref: '예약 요청 접수', options: ['예약 요청 접수', '예약요청 접수'], places: [{ loc: 'a', doc: null, text: '예약 요청\n접수' },
+        { loc: 'b', doc: null, text: '예약 요청 접수' }, { loc: 'c', doc: null, text: '예약요청 접수' }] } }] }] };
+  const [x] = S.items(d), r = rec();
+  S.choose(r, x, '자체수정', NOW);
+  eq(r.decisions[x.key].fixes, [{ loc: 'c', doc: null, before: '예약요청 접수', after: '예약 요청 접수' }]);
+  assert(S.alignTo(r, x, '예약요청 접수', NOW));
+  eq(r.decisions[x.key].fixes.map(f => [f.loc, f.before]), [['a', '예약 요청\n접수'], ['b', '예약 요청 접수']]);   // 수정 전은 원래 글
 });

@@ -514,3 +514,20 @@ def test_opinion_storage_blocked_warns(tmp_path, docs):
     r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPEN + "const w=document.querySelector('#opnsavewarn');"
                "return {shown:!!w&&!w.hidden,text:w?w.textContent:''}", before=BLOCK, server=True)
     assert r["shown"] and "자동 저장" in r["text"]
+
+
+def test_digit_keys_do_nothing_inside_fix_panel(tmp_path, docs):
+    """자체수정 칸의 단추·체크 칸에 커서가 있을 때 숫자를 눌러도 고른 값이 바뀌지 않는다 — 적어 둔 수정 전·후가 날아가지 않게(최종 검토)"""
+    d, hs = aligned(docs, tie=True)
+    r = ui_run(tmp_path, d, ST + DETAIL + """
+      document.querySelector('#chk .fd').click();key('2');const b=document.querySelector('#insp .selalign');b.focus();
+      key('1',b);key('0',b);const c=document.querySelector('#insp .selfx');c.focus();key('3',c);return st().fd[0][1]""")
+    assert r == "자체수정"
+
+
+def test_fix_row_for_finding_without_place(tmp_path, docs):
+    """문서에 자리가 없는 지적(공통-17 '표 없음')도 자체수정 칸에 수정 전·후를 적을 수 있다(최종 검토)"""
+    r = ui_run(tmp_path, docs, "setTab('common');showTab('chk');"
+               "const f=Array.from(document.querySelectorAll('#chk .fd')).find(x=>/표 없음/.test(x.textContent));f.click();key('2');"
+               "return {inputs:document.querySelectorAll('#insp .selfb').length,text:document.querySelector('#insp .selfix').textContent}")
+    assert r["inputs"] == 1 and "자리 모름" in r["text"]

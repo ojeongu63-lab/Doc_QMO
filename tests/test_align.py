@@ -57,3 +57,11 @@ def test_t05_align(an, ds):
     f = next(x for x in CHECKS["추적-05"]["fn"](a, d)["findings"] if x["message"].startswith("명칭 불일치"))
     assert f["align"]["ref"] == orig and orig + " 기능" in f["align"]["options"]
     assert {p["doc"] for p in f["align"]["places"]} == {a["file"]["name"], d["file"]["name"]}
+
+
+def test_align_groups_by_spacing_form():
+    """칸 안 줄바꿈·두 칸 띄움만 다른 글은 같은 글로 본다(form_diff 와 같게) — 기준이 사라지거나 틀린 단추가 나오지 않게. 수정 전은 원래 글(최종 검토)"""
+    a = align_of([("a", None, "예약 요청\n접수", False), ("b", None, "예약 요청 접수", False), ("c", None, "예약요청 접수", True)])
+    assert a["ref"] == "예약 요청 접수" and a["options"] == ["예약 요청 접수", "예약요청 접수"]
+    assert [p["text"] for p in a["places"]] == ["예약 요청\n접수", "예약 요청 접수", "예약요청 접수"]
+    assert align_of([("a", None, "가  나", True), ("b", None, "가 나", False)]) is None        # 두 칸 띄움만 다르면 갈래 하나

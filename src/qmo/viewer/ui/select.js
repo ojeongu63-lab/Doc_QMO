@@ -179,14 +179,15 @@ function selFixField(e,d){
   const io=(f,i)=>`<div class="selfio"><input class="selfb" data-i="${i}" value="${esc(f.before)}" placeholder="수정 전" aria-label="수정 전">`
     +` → <input class="selfa" data-i="${i}" value="${esc(f.after)}" placeholder="수정 후" aria-label="수정 후"></div><div class="w selfind">${esc(selFindMsg(e,f))}</div>`;
   let h='<div class="selfix"><div class="w">고칠 자리</div>';
-  if(a&&a.ref!=null)h+=`<div class="w selref">기준: ${esc(a.places.filter(p=>p.text===a.ref).map(where).join('·'))} ‘${esc(a.ref)}’</div>`;
+  const F=QMO.sel.form;
+  if(a&&a.ref!=null)h+=`<div class="w selref">기준: ${esc(a.places.filter(p=>F(p.text)===a.ref).map(where).join('·'))} ‘${esc(a.ref)}’</div>`;
   else if(a){
     const cur=fs.length&&fs.every(f=>f.after===fs[0].after)?fs[0].after:null;
     h+='<div class="w">기준이 없어요 — 어느 쪽으로 맞출까요?</div><div class="selaligns">'
-      +a.options.map((t,k)=>`<button class="selalign${cur===t?' on':''}" data-k="${k}">‘${esc(t)}’ 로 맞춤 <span class="w">(${esc(a.places.filter(p=>p.text===t).map(where).join('·'))})</span></button>`).join('')+'</div>';
+      +a.options.map((t,k)=>`<button class="selalign${cur===t?' on':''}" data-k="${k}">‘${esc(t)}’ 로 맞춤 <span class="w">(${esc(a.places.filter(p=>F(p.text)===t).map(where).join('·'))})</span></button>`).join('')+'</div>';
   }
   if(!ps.length&&!fs.length)return h+'<div class="w">고칠 자리가 문서에 없어요</div></div>';
-  h+=ps.map((p,pi)=>{const i=fs.findIndex(f=>selSame(f,p)),ref=a&&a.ref!=null&&p.text===a.ref;
+  h+=ps.map((p,pi)=>{const i=fs.findIndex(f=>selSame(f,p)),ref=a&&a.ref!=null&&F(p.text)===a.ref;
     return `<div class="selfrow" data-p="${pi}"><label class="selfl"><input type="checkbox" class="selfx" data-p="${pi}"${i>=0?' checked':''}> ${esc(where(p))}`
       +`${ref?' <span class="w">(기준)</span>':''}</label>${i>=0?io(fs[i],i):''}</div>`}).join('');
   // 지적의 자리에 없는 수정(옛 선별 파일에서 온 자리 모르는 수정 등)도 보인다
@@ -270,6 +271,7 @@ function selKey(e){
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const t=e.target,typing=t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!SEL_NOTYPE.test(t.type)));
   if(typing){if(e.key==='Enter'&&(t.id==='selnote'||(t.classList&&(t.classList.contains('selfb')||t.classList.contains('selfa'))))){e.preventDefault();selNext()}return}
+  if(t&&t.closest&&t.closest('#insp .selfix'))return;   // 자체수정 칸의 단추·체크 칸 — 숫자로 고른 값이 바뀌면 적어 둔 수정 전·후가 날아간다
   if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||!$('#opn').hidden||$('#chk').hidden)return;
   if(!selCur()||!document.querySelector('#insp .selbox'))return;     // 문서 블록을 눌러 읽는 중이면 화살표·숫자는 문서 몫
   if(e.key in PICK_KEYS){e.preventDefault();selPick(PICK_KEYS[e.key]);return}

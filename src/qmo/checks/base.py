@@ -49,11 +49,18 @@ def place(where, loc, text="", bad=False, doc=None):
     return p
 
 
+def spaced_form(text):
+    """공백(줄바꿈·여러 칸)을 한 칸으로 정리한 꼴 — 맞출 글의 갈래를 견줄 때. 선별 계산(select_core.js S.form)과 같은 규칙"""
+    return " ".join(str(text or "").split())
+
+
 def align_of(entries):
     """이름·표기 지적의 맞출 글 — 선별 '자체수정'이 수정 전·후를 미리 채우는 바탕(LLM 없이).
     entries = [(자리, 문서 파일 이름 또는 None, 그 자리에서 읽은 원래 글, 다른 쪽인가)]. 자리가 겹치면 처음 것만, 자리·글이 빈 것은 뺀다.
     → {ref: '같음' 쪽 자리 글이 모두 같으면 그 글 아니면 None, options: 글 갈래(많이 쓴 차례, 같으면 먼저 나온 차례),
        places: [{loc, doc, text}]}. 갈래가 둘보다 적으면 None.
+    갈래·기준은 공백을 한 칸으로 정리한 꼴로 본다 — 칸 안 줄바꿈·두 칸 띄움은 표기 차이가 아니므로(form_diff 와 같게).
+    수정 전으로 쓰는 places 의 text 는 원래 글 그대로.
     text 는 줄이지 않은 원래 글이다 — 자리 글(place 의 text)은 화면용으로 공백을 한 칸으로 줄여서 수정 전으로 쓸 수 없다."""
     seen, places, good = set(), [], []
     for loc, doc, text, bad in entries:
@@ -65,12 +72,14 @@ def align_of(entries):
             good.append(text)
     count = OrderedDict()
     for p in places:
-        count[p["text"]] = count.get(p["text"], 0) + 1
+        f = spaced_form(p["text"])
+        count[f] = count.get(f, 0) + 1
     if len(count) < 2:
         return None
     order = list(count)
     options = sorted(order, key=lambda t: (-count[t], order.index(t)))
-    ref = good[0] if good and len(set(good)) == 1 else None
+    forms = {spaced_form(t) for t in good}
+    ref = forms.pop() if len(forms) == 1 else None
     return OrderedDict(ref=ref, options=options, places=places)
 
 
