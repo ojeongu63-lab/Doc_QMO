@@ -119,8 +119,8 @@ td.fhit,.blk.fhit{outline:3px solid var(--bad)!important;outline-offset:-3px;bac
 td.fref,.blk.fref{outline:2px dashed var(--ok)!important;outline-offset:-2px}
 .flash{animation:flash 1.4s}
 @keyframes flash{0%,60%{background:var(--hit)}}
-#evid,#picker,#selm{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
-#evid[hidden],#picker[hidden],#selm[hidden]{display:none}
+#evid,#picker,#selm,#opn{position:fixed;inset:0;z-index:25;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center}
+#evid[hidden],#picker[hidden],#selm[hidden],#opn[hidden]{display:none}
 .modal{background:var(--panel);border-radius:10px;width:min(1200px,94vw);max-height:86vh;overflow:auto;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.25)}
 #picker .modal,#selm .modal{width:min(640px,94vw)}
 .modal h3{margin:0 0 6px;font-size:15px}.modal .w{color:var(--sub);font-size:12.5px}
@@ -154,3 +154,21 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 .selbar button{font-size:12px;padding:3px 8px}.selmore{margin:2px 0;font-size:12px}.selmore:empty{display:none}
 .selcf{border-top:1px solid var(--line);padding:8px 0;font-size:13px}.selcf button{display:block;width:100%;text-align:left;margin-top:5px;font-size:12.5px}
 .selbox select{display:block;width:100%;box-sizing:border-box;margin-top:2px}.selloc1{font-size:12.5px;color:var(--sub);margin-top:7px}
+
+/* 의견서 화면 (opinion.js) */
+#opn .modal{width:min(1200px,96vw);max-height:92vh}
+.opnhead{display:flex;align-items:center;gap:8px}.opnhead h3{margin:0;flex:1}
+.opnbar{flex-wrap:wrap}.opnbar input{padding:2px 6px}
+.opnerr{color:var(--bad);white-space:pre-wrap}.opnwarn{color:var(--bad)}
+.opnsec{margin:16px 0 6px;padding:5px 8px;background:var(--line);border-radius:4px;font-size:13.5px}
+.opnrow{border:1px solid var(--line);border-radius:6px;padding:8px 10px;margin:8px 0}
+.opnrow.edited{border-color:var(--acc)}
+.opnrh{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:13px}.opnrh button{margin-left:auto}
+.opnrh .opnreset{margin-left:0}
+.opnfirst{margin:4px 0 2px}
+.opntext{width:100%;box-sizing:border-box;font:inherit;font-size:13px;line-height:1.5;padding:6px;resize:vertical;
+  color:var(--ink);background:var(--panel);border:1px solid var(--line);border-radius:6px}
+.opnline{font-size:12px;color:var(--sub);margin:2px 0}.opnline.ag{color:var(--ok)}.opnline.fail{color:var(--bad)}
+.opnprev{font-size:12.5px;margin:6px 0;padding:6px;background:var(--line);border-radius:4px}
+.opnprev pre{white-space:pre-wrap;margin:4px 0 0;font:inherit}
+.opnfs{margin-top:4px}

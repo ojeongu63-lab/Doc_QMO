@@ -70,7 +70,7 @@ function selBar(){
   return `<div id="selbar" class="selbar"><div><b id="selcnt"></b></div>`
     +`<div class="selrow"><label><input type="checkbox" id="selopen"${SELOPEN?' checked':''}> 안 고른 것만</label></div>`
     +`<div class="selrow"><button id="seldl" title="이 묶음의 선별 결과를 파일 하나로 — 다른 컴퓨터·다른 사람에게 넘길 때">선별 파일 내려받기</button>`
-    +`<button id="selup" title="선별 파일을 불러와 지금 고른 것과 합쳐요">불러오기</button></div><div id="selmore" class="selmore"></div>`
+    +`<button id="selup" title="선별 파일을 불러와 지금 고른 것과 합쳐요">불러오기</button>${opnButton()}</div><div id="selmore" class="selmore"></div>`
     +`<div id="selwarn" class="selwarn"${SELOK?' hidden':''}>자동 저장이 안 됩니다 — 선별 파일로 내려받으세요</div>`
     +`<div class="w">지적을 누르고 1 검토사항O · 2 자체수정 · 3 검토사항X · 0 되돌림 · ↑↓ 이동</div></div>`;
 }
@@ -240,7 +240,7 @@ function selKey(e){
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const t=e.target,typing=t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!SEL_NOTYPE.test(t.type)));
   if(typing){if(e.key==='Enter'&&/^sel(before|after|note)$/.test(t.id)){e.preventDefault();selNext()}return}
-  if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||$('#chk').hidden)return;
+  if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||!$('#opn').hidden||$('#chk').hidden)return;
   if(!selCur()||!document.querySelector('#insp .selbox'))return;     // 문서 블록을 눌러 읽는 중이면 화살표·숫자는 문서 몫
   if(e.key in PICK_KEYS){e.preventDefault();selPick(PICK_KEYS[e.key]);return}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){
