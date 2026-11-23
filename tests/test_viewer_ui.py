@@ -95,14 +95,14 @@ def test_no_reviewer_name(tmp_path, docs):
 def test_self_fix_fields(tmp_path, docs):
     r = ui_run(tmp_path, docs, ST + DETAIL + """
       document.querySelector('#chk .fd').click();key('2');
-      const s=st(),a=document.activeElement.id,[gi,ci,fi]=curF,x=selItemAt(gi,ci,fi);
+      const s=st(),a=document.activeElement.className,[gi,ci,fi]=curF,x=selItemAt(gi,ci,fi);
       const hit=find(x.item.loc,DOCS[GROUPS[gi].i].blocks),txt=hit.c?hit.c.text:hit.b.text;
-      const b=document.querySelector('#selbefore');
-      b.value='없는 글자';b.dispatchEvent(new Event('input',{bubbles:true}));const miss=document.querySelector('#selfind').textContent;
-      b.value=txt;b.dispatchEvent(new Event('input',{bubbles:true}));const found=document.querySelector('#selfind').textContent;
-      return {s,a,miss,found,saved:SEL.docs[x.dk].decisions[x.item.key].before===txt}""")
+      const b=document.querySelector('.selfb'),msg=()=>document.querySelector('.selfrow .selfind').textContent;
+      b.value='없는 글자';b.dispatchEvent(new Event('input',{bubbles:true}));const miss=msg();
+      b.value=txt;b.dispatchEvent(new Event('input',{bubbles:true}));const found=msg();
+      return {s,a,miss,found,saved:SEL.docs[x.dk].decisions[x.item.key].fixes[0].before===txt}""")
     assert r["s"]["fd"][0][1] == "자체수정" and r["s"]["fd"][0][2]   # 자체수정은 넘어가지 않음
-    assert r["a"] == "selbefore" and "원문에 없음" in r["miss"] and "원문에서 찾음" in r["found"] and r["saved"]
+    assert "selfb" in r["a"] and "원문에 없음" in r["miss"] and "원문에서 찾음" in r["found"] and r["saved"]
 
 
 def test_bulk_rest_and_clear(tmp_path, docs):
@@ -158,7 +158,7 @@ def test_choose_keeps_list_scroll(tmp_path, docs):
 
 def test_keys_ignored_in_inputs(tmp_path, docs):
     r = ui_run(tmp_path, docs, ST + DETAIL + """
-      document.querySelector('#chk .fd').click();key('2');key('1',document.querySelector('#selbefore'));
+      document.querySelector('#chk .fd').click();key('2');key('1',document.querySelector('.selfb'));
       const q=document.querySelector('#q');q.focus();key('3',q);return st().fd[0][1]""")
     assert r == "자체수정"
 
@@ -210,13 +210,13 @@ def test_download_file_shape(tmp_path, docs):
 def test_import_merges_and_conflicts(tmp_path, docs):
     r = ui_run(tmp_path, docs, AT + LOAD + D + DETAIL + """
       const fd=document.querySelectorAll('#chk .fd');fd[0].click();key('1');fd[1].click();key('2');
-      document.querySelector('#selafter').value='가';document.querySelector('#selafter').dispatchEvent(new Event('input',{bubbles:true}));
+      document.querySelector('.selfa').value='가';document.querySelector('.selfa').dispatchEvent(new Event('input',{bubbles:true}));
       const a=at(0),b=at(1),c=at(2);
       await load({qmo_selection:1,docs:{[a.dk]:{name:'n',decisions:{[a.key]:dec('검토사항X'),[b.key]:dec('자체수정',{after:'나'}),[c.key]:dec('검토사항X')}}}});
       const s1=document.querySelector('#selmore').textContent,open=!document.querySelector('#selm').hidden;
       document.querySelector('[data-resolve="0:theirs"]').click();
       return {s1,open,s2:document.querySelector('#selmore').textContent,
-              ch:[a,b,c].map(x=>SEL.docs[x.dk].decisions[x.key].choice),after:SEL.docs[b.dk].decisions[b.key].after}""")
+              ch:[a,b,c].map(x=>SEL.docs[x.dk].decisions[x.key].choice),after:QMO.sel.fixesOf(SEL.docs[b.dk].decisions[b.key])[0].after}""")
     assert "엇갈림 2개" in r["s1"] and r["open"]                 # 불러오면 엇갈림 창이 바로 뜸
     assert "엇갈림 1개" in r["s2"]
     assert r["ch"] == ["검토사항X", "자체수정", "검토사항X"] and r["after"] == "가"   # 고른 쪽 · 아직 안 고른 엇갈림은 내 것 · 새 결정은 들어옴
@@ -310,18 +310,82 @@ def two_places(docs):
     return d, hs[0], hs[1]
 
 
-def test_fix_location_choice(tmp_path, docs):
+def test_fix_places_add_remove(tmp_path, docs):
     d, h0, h1 = two_places(docs)
     r = ui_run(tmp_path, d, AT + DETAIL + f"""
       document.querySelector('#chk .fd').click();key('2');
-      const s=document.querySelector('#selloc'),n=s.options.length,first=s.value;
-      s.value='1';s.dispatchEvent(new Event('change',{{bubbles:true}}));
-      const a=at(0),x=SEL.docs[a.dk].decisions[a.key];
-      const b=document.querySelector('#selbefore');b.value={json.dumps(h1["text"])};b.dispatchEvent(new Event('input',{{bubbles:true}}));
-      return {{n,first,loc:x.loc,flash:E(0,x.loc).classList.contains('flash'),find:document.querySelector('#selfind').textContent,
-               label:document.querySelector('#selloc').selectedOptions[0].textContent}}""")
-    assert r["n"] == 2 and r["first"] == "0" and r["loc"] == h1["loc"] and r["flash"]
-    assert "원문에서 찾음" in r["find"] and "본문" in r["label"]
+      const rows=()=>Array.from(document.querySelectorAll('#insp .selfrow')),on=()=>rows().map(x=>x.querySelector('.selfx').checked);
+      const first=on(),a=at(0),fx=()=>SEL.docs[a.dk].decisions[a.key].fixes;
+      const c=rows()[1].querySelector('.selfx');c.checked=true;c.dispatchEvent(new Event('change',{{bubbles:true}}));
+      const two=fx().map(f=>f.loc),flash=E(0,{json.dumps(h1["loc"])}).classList.contains('flash');
+      const b=document.querySelectorAll('#insp .selfb')[1];b.value={json.dumps(h1["text"])};b.dispatchEvent(new Event('input',{{bubbles:true}}));
+      const find=rows()[1].querySelector('.selfind').textContent,label=rows()[1].textContent;
+      const c0=rows()[0].querySelector('.selfx');c0.checked=false;c0.dispatchEvent(new Event('change',{{bubbles:true}}));
+      return {{first,two,flash,find,label,left:fx().map(f=>[f.loc,f.before])}}""")
+    assert r["first"] == [True, False] and r["two"] == [h0["loc"], h1["loc"]] and r["flash"]
+    assert "원문에서 찾음" in r["find"] and "본문" in r["label"] and r["left"] == [[h1["loc"], h1["text"]]]
+
+
+def aligned(docs, tie=False):
+    """상세-04 첫 지적을 이름 지적처럼 — 제목 세 곳(견본의 진짜 자리·글), 맞출 글(align) 붙임. tie 면 두 곳이 1:1"""
+    d = json.loads(json.dumps(docs))
+    hs = [b for b in d[1]["blocks"] if b["type"] == "heading"][:3]
+    f = next(r for r in d[1]["checks"] if r["id"] == "상세-04")["findings"][0]
+    use = hs[:2] if tie else hs
+    f["places"] = [{"where": w, "loc": h["loc"], "text": h["text"], "bad": tie or k < 2} for k, (w, h) in enumerate(zip(["목록", "본문", "부록 A"], use))]
+    f["align"] = {"ref": None if tie else hs[2]["text"], "options": [h["text"] for h in use],
+                  "places": [{"loc": h["loc"], "doc": None, "text": h["text"]} for h in use]}
+    return d, hs
+
+
+def test_align_prefill_rows(tmp_path, docs):
+    d, hs = aligned(docs)
+    r = ui_run(tmp_path, d, AT + DETAIL + """
+      document.querySelector('#chk .fd').click();key('2');const a=at(0);
+      return {fx:SEL.docs[a.dk].decisions[a.key].fixes.map(f=>[f.before,f.after]),ref:document.querySelector('#insp .selref').textContent,
+              finds:Array.from(document.querySelectorAll('#insp .selfrow .selfind')).map(x=>x.textContent).filter(Boolean),
+              vals:Array.from(document.querySelectorAll('#insp .selfa')).map(x=>x.value)}""")
+    assert r["fx"] == [[hs[0]["text"], hs[2]["text"]], [hs[1]["text"], hs[2]["text"]]]
+    assert hs[2]["text"] in r["ref"] and len(r["finds"]) == 2 and all("원문에서 찾음" in x for x in r["finds"])
+    assert r["vals"] == [hs[2]["text"]] * 2
+
+
+def test_align_buttons_for_tie(tmp_path, docs):
+    d, hs = aligned(docs, tie=True)
+    r = ui_run(tmp_path, d, AT + DETAIL + """
+      document.querySelector('#chk .fd').click();key('2');const a=at(0),fx=()=>SEL.docs[a.dk].decisions[a.key].fixes.map(f=>[f.loc,f.before,f.after]);
+      const bs=()=>Array.from(document.querySelectorAll('#insp .selalign')),n=bs().length,empty=fx();
+      bs()[0].click();const one=fx(),on0=bs()[0].classList.contains('on');
+      bs()[1].click();return {n,empty,one,on0,two:fx(),on1:bs()[1].classList.contains('on')}""")
+    h0, h1 = hs[0], hs[1]
+    assert r["n"] == 2 and r["empty"] == [] and r["on0"] and r["on1"]
+    assert r["one"] == [[h1["loc"], h1["text"], h0["text"]]] and r["two"] == [[h0["loc"], h0["text"], h1["text"]]]
+
+
+def test_fixes_survive_reload(tmp_path, docs):
+    d, hs = aligned(docs)
+    prof = tmp_path / "p"
+    ui_run(tmp_path, d, DETAIL + """
+      document.querySelector('#chk .fd').click();key('2');const x=document.querySelector('#insp .selfa');
+      x.value='고친 뒤';x.dispatchEvent(new Event('input',{bubbles:true}));await wait(200);return 1""", profile=prof)
+    r = ui_run(tmp_path, d, DETAIL + """document.querySelector('#chk .fd').click();
+      return Array.from(document.querySelectorAll('#insp .selfa')).map(x=>x.value)""", profile=prof)
+    assert r == ["고친 뒤", hs[2]["text"]]
+
+
+def test_legacy_decision_shows_as_one_row(tmp_path, docs):
+    """예전 꼴(수정 전·후 한 벌) 결정이 브라우저에 남아 있어도 한 줄로 보인다"""
+    f = next(r for r in docs[1]["checks"] if r["id"] == "상세-04")["findings"][0]
+    key = f"상세-04|{f['title']}|{f['message']}"
+    old = {"docs": {"XYZ-DS-001": {"name": docs[1]["name"], "decisions": {key: {
+        "choice": "자체수정", "note": "", "before": "TBD", "after": "RQ-FR-RS-BK-001", "loc": f["places"][0]["loc"],
+        "check": "상세-04", "title": f["title"], "message": f["message"], "at": "2026-11-20T00:00:00Z"}}}}, "conflicts": []}
+    r = ui_run(tmp_path, docs, DETAIL + """document.querySelector('#chk .fd').click();
+      return {rows:document.querySelectorAll('#insp .selfrow .selfx:checked').length,
+              b:document.querySelector('#insp .selfb').value,a:document.querySelector('#insp .selfa').value,
+              find:document.querySelector('#insp .selfrow .selfind').textContent}""",
+               before="localStorage.setItem('qmo.sel.v1'," + json.dumps(json.dumps(old, ensure_ascii=False), ensure_ascii=False) + ")")
+    assert r["rows"] == 1 and r["b"] == "TBD" and r["a"] == "RQ-FR-RS-BK-001" and "원문에서 찾음" in r["find"]
 
 
 # ---------------------------------------------------------------- 의견서 (설계: docs/superpowers/specs/2026-11-20-검토의견서-design.md)
