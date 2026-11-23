@@ -11,8 +11,9 @@
     summary    무엇을 몇 개 견줬나
     skipped    못 한 부분과 까닭(일부만 못 했으면 판정은 남은 부분으로)
     notes      판정에 영향 없는 참고
-    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}], (candidate), (fix)}]
+    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}], (candidate), (fix), (align)}]
                candidate = 지적이 아니라 후보(공통-13·14), fix = 공통-14 의 {before, after} — 선별 '자체수정'에 미리 채움
+               align = 이름·표기 지적(기본-01·03, 상세-01, 추적-05)의 맞출 글 {ref, options, places: [{loc, doc, text}]} — align_of
                loc 이 None 이면 문서에 없는 자리('목차에 없음' 같은) — 칠할 곳 없이 목록에만 보인다
                doc = 그 자리가 있는 문서의 파일 이름(쌍 체크 추적-01~05 만) — 뷰어가 기본·상세 칸을 고른다
     evidence   근거 표 {how, cols, rows: [{key, values: {칸: 글}, locs: {칸: 자리}, verdict, bad: [칸…]}]}
@@ -46,6 +47,31 @@ def place(where, loc, text="", bad=False, doc=None):
     if doc:
         p["doc"] = doc
     return p
+
+
+def align_of(entries):
+    """이름·표기 지적의 맞출 글 — 선별 '자체수정'이 수정 전·후를 미리 채우는 바탕(LLM 없이).
+    entries = [(자리, 문서 파일 이름 또는 None, 그 자리에서 읽은 원래 글, 다른 쪽인가)]. 자리가 겹치면 처음 것만, 자리·글이 빈 것은 뺀다.
+    → {ref: '같음' 쪽 자리 글이 모두 같으면 그 글 아니면 None, options: 글 갈래(많이 쓴 차례, 같으면 먼저 나온 차례),
+       places: [{loc, doc, text}]}. 갈래가 둘보다 적으면 None.
+    text 는 줄이지 않은 원래 글이다 — 자리 글(place 의 text)은 화면용으로 공백을 한 칸으로 줄여서 수정 전으로 쓸 수 없다."""
+    seen, places, good = set(), [], []
+    for loc, doc, text, bad in entries:
+        if not loc or not (text or "").strip() or (loc, doc) in seen:
+            continue
+        seen.add((loc, doc))
+        places.append(OrderedDict(loc=loc, doc=doc, text=text))
+        if not bad:
+            good.append(text)
+    count = OrderedDict()
+    for p in places:
+        count[p["text"]] = count.get(p["text"], 0) + 1
+    if len(count) < 2:
+        return None
+    order = list(count)
+    options = sorted(order, key=lambda t: (-count[t], order.index(t)))
+    ref = good[0] if good and len(set(good)) == 1 else None
+    return OrderedDict(ref=ref, options=options, places=places)
 
 
 def finding(title, message, places=(), view=None, candidate=False):
