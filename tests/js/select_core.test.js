@@ -43,13 +43,13 @@ t('items — 미수행·오류 체크는 고를 것 없음, 검토 안 한 문�
 t('choose — 기록, 값을 바꾸면 딸린 칸 비움, 같은 값이면 둠, null 이면 지움', () => {
   const r = rec(), [a] = S.items(doc());
   S.choose(r, a, '검토사항X', NOW);
-  eq(r.decisions[a.key], { choice: '검토사항X', note: '', before: '', after: '', loc: 's0/p4', check: '상세-04',
+  eq(r.decisions[a.key], { choice: '검토사항X', note: '', loc: 's0/p4', check: '상세-04',
                            title: '3.2 목록', message: '출처 다름', at: NOW });
   assert(S.setText(r, a.key, 'note', '상위 개념 이름', NOW));
   S.choose(r, a, '검토사항X', NOW);
   eq(r.decisions[a.key].note, '상위 개념 이름');
   S.choose(r, a, '자체수정', NOW);
-  eq([r.decisions[a.key].note, r.decisions[a.key].before, r.decisions[a.key].after], ['', '', '']);
+  eq([r.decisions[a.key].note, r.decisions[a.key].fixes], ['', [{ loc: 's0/p4', doc: null, before: '', after: '' }]]);   // 첫 다른 쪽 자리에 빈 한 줄
   S.choose(r, a, null, NOW);
   eq(r.decisions, {});
 });
@@ -57,19 +57,21 @@ t('choose — 기록, 값을 바꾸면 딸린 칸 비움, 같은 값이면 둠, 
 t('choose — 공통-14 를 자체수정으로 고르면 수정 전·후를 미리 채움(검토자가 적은 것이 있으면 둠)', () => {
   const r = rec(), c = S.items(doc())[2];
   S.choose(r, c, '자체수정', NOW);
-  eq([r.decisions[c.key].before, r.decisions[c.key].after], ['데이타', '데이터']);
-  S.setText(r, c.key, 'after', '데이터를', NOW);
+  eq(r.decisions[c.key].fixes, [{ loc: 's0/p1', doc: null, before: '데이타', after: '데이터' }]);
+  assert(S.setFix(r, c.key, 0, 'after', '데이터를', NOW));
   S.choose(r, c, '자체수정', NOW);
-  eq(r.decisions[c.key].after, '데이터를');
+  eq(r.decisions[c.key].fixes[0].after, '데이터를');
 });
 
-t('setText — 그 값에 딸린 칸만, 고르지 않은 지적은 안 됨', () => {
+t('setText — 메모는 검토사항O·X 만, 고르지 않은 지적은 안 됨', () => {
   const r = rec(), [a, b] = S.items(doc());
-  S.choose(r, a, '자체수정', NOW);
-  assert(S.setText(r, a.key, 'before', '앞', NOW));
-  assert(!S.setText(r, a.key, 'note', '메모', NOW));
+  S.choose(r, a, '검토사항O', NOW);
+  assert(S.setText(r, a.key, 'note', '메모', NOW));
+  assert(!S.setText(r, a.key, 'before', '앞', NOW));
   assert(!S.setText(r, b.key, 'note', '메모', NOW));
-  eq(r.decisions[a.key].before, '앞');
+  S.choose(r, b, '자체수정', NOW);
+  assert(!S.setText(r, b.key, 'note', '메모', NOW));                 // 자체수정의 글 칸은 fixes
+  eq(r.decisions[a.key].note, '메모');
 });
 
 t('tally', () => {
@@ -101,7 +103,7 @@ t('merge — 같음·한쪽만·한쪽만 글은 묻지 않고, 값이나 글이
   const m = S.merge(mine, theirs), D = m.docs['ABC-DS-100'].decisions;
   eq(Object.keys(D).sort(), ['diffChoice', 'diffText', 'fill', 'onlyMine', 'onlyTheirs', 'same']);
   eq(D.onlyTheirs.note, '영희 메모');
-  eq([D.fill.before, D.fill.after], ['앞', '뒤']);
+  eq(S.fixesOf(D.fill), [{ loc: null, doc: null, before: '앞', after: '뒤' }]);   // 예전 꼴끼리도 칸마다 채움
   eq(D.diffChoice.choice, '검토사항O');
   eq(m.conflicts.map(c => [c.doc, c.key, c.mine.choice, c.theirs.choice]),
      [['ABC-DS-100', 'diffChoice', '검토사항O', '검토사항X'], ['ABC-DS-100', 'diffText', '자체수정', '자체수정']]);
@@ -170,20 +172,98 @@ t('items.places — 자리가 있는 곳만, 차례대로(고칠 자리 고르�
   eq(a.places, [{ loc: 's0/p3', doc: null, where: '', text: '', bad: false }, { loc: 's0/p4', doc: null, where: '', text: '', bad: true }]);
 });
 
-t('setLoc — 자체수정만, 그 지적의 자리 가운데서만', () => {
+t('toggleFix — 그 지적의 자리만 더하고 뺌, 자체수정만', () => {
   const r = rec(), [a, b] = S.items(doc());
   S.choose(r, a, '자체수정', NOW);
-  assert(S.setLoc(r, a, 's0/p3', null, NOW));
-  eq(r.decisions[a.key].loc, 's0/p3');
-  assert(!S.setLoc(r, a, 's9/p9', null, NOW));                      // 지적에 없는 자리
+  assert(S.toggleFix(r, a, 's0/p3', null, true, NOW));
+  eq(r.decisions[a.key].fixes, [{ loc: 's0/p4', doc: null, before: '', after: '' }, { loc: 's0/p3', doc: null, before: '', after: '' }]);
+  assert(!S.toggleFix(r, a, 's0/p3', null, true, NOW));               // 이미 있음
+  assert(!S.toggleFix(r, a, 's9/p9', null, true, NOW));               // 지적에 없는 자리
+  assert(S.toggleFix(r, a, 's0/p4', null, false, NOW));
+  eq(r.decisions[a.key].fixes.map(f => f.loc), ['s0/p3']);
   S.choose(r, b, '검토사항O', NOW);
-  assert(!S.setLoc(r, b, 's0/p9', null, NOW));                      // 자체수정이 아님
+  assert(!S.toggleFix(r, b, 's0/p9', null, true, NOW));               // 자체수정이 아님
 });
 
-t('refresh — 판이 바뀌어 고칠 자리가 이제 지적에 없으면 지금 첫 다른 쪽 자리로, 있으면 둠', () => {
+t('refresh — fixes 가운데 지금 지적에 없는 자리는 버리고, 다 빠지면 처음처럼 다시 채움', () => {
   const r = rec(), [a, b] = S.items(doc());
-  S.choose(r, a, '자체수정', NOW); S.setLoc(r, a, 's0/p3', null, NOW);
-  S.choose(r, b, '자체수정', NOW); r.decisions[b.key].loc = 's7/p7';    // 옛 판의 자리
-  eq(S.refresh(r, S.items(doc())), 1);
-  eq([r.decisions[a.key].loc, r.decisions[b.key].loc], ['s0/p3', 's0/p9']);
+  S.choose(r, a, '자체수정', NOW); S.toggleFix(r, a, 's0/p3', null, true, NOW);
+  r.decisions[a.key].fixes[0].loc = 's7/p7';                          // 옛 판의 자리
+  S.choose(r, b, '자체수정', NOW); r.decisions[b.key].fixes = [{ loc: 's7/p8', doc: null, before: '앞', after: '뒤' }];
+  eq(S.refresh(r, S.items(doc())), 2);
+  eq(r.decisions[a.key].fixes.map(f => f.loc), ['s0/p3']);
+  eq(r.decisions[b.key].fixes, [{ loc: 's0/p9', doc: null, before: '', after: '' }]);
+  eq(S.refresh(r, S.items(doc())), 0);
+});
+
+// 이름·표기 지적 — 체크가 붙인 align(맞출 글)으로 미리 채우기
+const adoc = () => ({ name: 'ABC-AN-100_가짜_v1.0', map: { file: { docno: 'ABC-AN-100' } }, checks: [
+  { id: '기본-01', verdict: '부적합', findings: [
+    { title: 'RQ-1 — 본문 표·부록', message: "명칭 불일치", places: [{ loc: 's0/p5', bad: true, text: '가 나' },
+      { loc: 's0/p7', bad: true, text: '가 나다' }, { loc: 's0/p6', bad: false, text: '가나' }],
+      align: { ref: '가나', options: ['가나', '가 나', '가 나다'], places: [{ loc: 's0/p5', doc: null, text: '가 나' },
+        { loc: 's0/p7', doc: null, text: '가 나다' }, { loc: 's0/p6', doc: null, text: '가나' }] } },
+    { title: 'RQ-2', message: '출처 불일치', places: [{ loc: 's0/p8', bad: true, text: 'A' }, { loc: 's0/p9', bad: true, text: 'B' }],
+      align: { ref: null, options: ['A', 'B '], places: [{ loc: 's0/p8', doc: null, text: 'A' }, { loc: 's0/p9', doc: null, text: 'B ' }] } }] }] });
+
+t('fixesOf — 예전 꼴은 한 줄로, 없으면 빈 목록, 자체수정이 아니면 빈 목록', () => {
+  eq(S.fixesOf({ choice: '자체수정', before: '앞', after: '뒤', loc: 's0/p1' }), [{ loc: 's0/p1', doc: null, before: '앞', after: '뒤' }]);
+  eq(S.fixesOf({ choice: '자체수정' }), []);
+  eq(S.fixesOf({ choice: '자체수정', fixes: [{ loc: 'a', before: 'x' }] }), [{ loc: 'a', doc: null, before: 'x', after: '' }]);
+  eq(S.fixesOf({ choice: '검토사항O', loc: 's0/p1' }), []);
+  eq(S.fixesOf(null), []);
+});
+
+t('items 에 align, choose — 기준이 있으면 다른 자리마다 미리 채움(원래 글 그대로), 없으면 빈 목록', () => {
+  const r = rec(), [x, y] = S.items(adoc());
+  eq(x.align.ref, '가나');
+  S.choose(r, x, '자체수정', NOW);
+  eq(r.decisions[x.key].fixes, [{ loc: 's0/p5', doc: null, before: '가 나', after: '가나' }, { loc: 's0/p7', doc: null, before: '가 나다', after: '가나' }]);
+  S.choose(r, y, '자체수정', NOW);
+  eq(r.decisions[y.key].fixes, []);                                   // 1:1 — 검토자가 단추로 고른다
+});
+
+t('alignTo — 고른 글과 다른 자리마다, options 에 없는 글이나 자체수정이 아니면 안 됨', () => {
+  const r = rec(), [x, y] = S.items(adoc());
+  S.choose(r, y, '자체수정', NOW);
+  assert(S.alignTo(r, y, 'A', NOW));
+  eq(r.decisions[y.key].fixes, [{ loc: 's0/p9', doc: null, before: 'B ', after: 'A' }]);
+  assert(S.alignTo(r, y, 'B ', NOW));
+  eq(r.decisions[y.key].fixes, [{ loc: 's0/p8', doc: null, before: 'A', after: 'B ' }]);
+  assert(!S.alignTo(r, y, 'Z', NOW));
+  S.choose(r, x, '검토사항O', NOW);
+  assert(!S.alignTo(r, x, '가나', NOW));
+});
+
+t('toggleFix — align 자리를 더하면 원래 글을 수정 전으로, 기준과 다르면 수정 후는 기준', () => {
+  const r = rec(), [x] = S.items(adoc());
+  S.choose(r, x, '자체수정', NOW);
+  assert(S.toggleFix(r, x, 's0/p5', null, false, NOW));
+  assert(S.toggleFix(r, x, 's0/p5', null, true, NOW));
+  assert(S.toggleFix(r, x, 's0/p6', null, true, NOW));               // 기준 자리 — 수정 후는 비워 둠
+  eq(r.decisions[x.key].fixes.slice(1), [{ loc: 's0/p5', doc: null, before: '가 나', after: '가나' }, { loc: 's0/p6', doc: null, before: '가나', after: '' }]);
+});
+
+t('setFix — 그 줄의 수정 전·후만, 자체수정만', () => {
+  const r = rec(), [x] = S.items(adoc());
+  S.choose(r, x, '자체수정', NOW);
+  assert(S.setFix(r, x.key, 1, 'after', '가나 다', NOW));
+  eq(r.decisions[x.key].fixes[1].after, '가나 다');
+  assert(!S.setFix(r, x.key, 5, 'after', 'x', NOW));
+  assert(!S.setFix(r, x.key, 0, 'note', 'x', NOW));
+  const old = { decisions: { k: { choice: '자체수정', before: '앞', after: '', loc: 's0/p1' } } };   // 예전 꼴도 고치면 fixes 로
+  assert(S.setFix(old, 'k', 0, 'after', '뒤', NOW));
+  eq([old.decisions.k.fixes, 'before' in old.decisions.k], [[{ loc: 's0/p1', doc: null, before: '앞', after: '뒤' }], false]);
+});
+
+t('merge — fixes: 같은 자리면 칸마다 채움, 자리 묶음이 다르면 엇갈림, 한쪽이 비면 다른 쪽', () => {
+  const fx = (fixes) => ({ choice: '자체수정', note: '', fixes: fixes, at: NOW });
+  const A = { loc: 'a', doc: null, before: '앞', after: '' }, A2 = { loc: 'a', doc: null, before: '', after: '뒤' };
+  const B = { loc: 'b', doc: null, before: 'x', after: 'y' }, E = { loc: 'c', doc: null, before: '', after: '' };
+  const m = S.merge(st({ fill: fx([A]), diff: fx([A]), blank: fx([E]), same: fx([A, B]) }),
+                    st({ fill: fx([A2]), diff: fx([B]), blank: fx([B]), same: fx([A, B]) }));
+  const D = m.docs['ABC-DS-100'].decisions;
+  eq(S.fixesOf(D.fill), [{ loc: 'a', doc: null, before: '앞', after: '뒤' }]);
+  eq(S.fixesOf(D.blank), [B]);
+  eq(m.conflicts.map(c => c.key), ['diff']);
 });

@@ -1,14 +1,15 @@
 // 선별 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 select.js. 시험: tests/js/select_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 저장소 꼴: {docs: {문서키: {name, decisions: {열쇠: 결정}}}}
-// 결정: {choice, note, before, after, loc, (doc), check, title, message, at} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
-//       loc = 고칠 자리, doc = 그 자리가 다른 문서에 있으면(쌍 체크) 그 파일 이름
+// 결정: {choice, note, loc, (doc), check, title, message, at, (fixes)} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
+//       loc = 지적의 첫 다른 쪽 자리, doc = 그 자리가 다른 문서에 있으면(쌍 체크) 그 파일 이름
+//       자체수정은 fixes = [{loc, doc, before, after}] — 고칠 자리마다 수정 전·후(11-23). 예전 꼴(before·after·loc 한 벌)은 fixesOf 가 한 줄로 읽는다
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
 (function () {
   var S = QMO.sel = {};
   S.CHOICES = ['검토사항O', '자체수정', '검토사항X'];
-  var FIELDS = { '검토사항O': ['note'], '자체수정': ['before', 'after'], '검토사항X': ['note'] };
-  var TEXTS = ['note', 'before', 'after'];
+  var FIELDS = { '검토사항O': ['note'], '자체수정': [], '검토사항X': ['note'] };   // 자체수정의 글 칸은 fixes(setFix)
+  var TEXTS = ['note'], FIX = ['before', 'after'];
   var copy = function (x) { return JSON.parse(JSON.stringify(x)); };
 
   // 결정을 담는 문서의 이름 — 파일 이름의 문서번호(판이 바뀌어도 이어지게), 못 읽었으면 화면 이름
@@ -39,54 +40,120 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var pl = places.filter(function (p) { return p.bad; })[0] || places[0];
         out.push({ key: k, check: r.id, ci: ci, fi: fi, title: f.title, message: f.message,
                    candidate: !!f.candidate, fix: f.fix || null, loc: pl ? pl.loc : null, doc: (pl && pl.doc) || null,
-                   places: places });
+                   places: places, align: f.align ? copy(f.align) : null });
       });
     });
     return out;
   };
 
-  // 고르기. 다른 값으로 바꾸면 딸린 칸을 비우고, 같은 값이면 둔다. 공통-14 자체수정은 비어 있으면 후보의 글로 채운다
+  // 자체수정의 고칠 자리마다 수정 전·후. 예전 꼴(before·after·loc 한 벌)은 한 줄로 읽는다. 자체수정이 아니면 빈 목록
+  var clean = function (f) { return { loc: f.loc || null, doc: f.doc || null, before: f.before || '', after: f.after || '' }; };
+  S.fixesOf = function (x) {
+    if (!x || x.choice !== '자체수정') return [];
+    if (Array.isArray(x.fixes)) return x.fixes.map(clean);
+    return (x.before || x.after || x.loc) ? [clean(x)] : [];
+  };
+  var setFixes = function (x, fs, now) { x.fixes = fs; delete x.before; delete x.after; if (now) x.at = now; };
+  // 처음 채우기 — 맞출 글(align)의 기준이 있으면 기준과 글이 다른 자리마다(원래 글 → 기준), 기준이 없으면 빈 목록(검토자가 고름),
+  // 공통-14 는 후보의 수정 전·후, 그 밖은 첫 다른 쪽 자리에 빈 한 줄
+  var startFixes = function (item) {
+    var a = item.align;
+    if (a && a.ref != null) {
+      return a.places.filter(function (p) { return p.text !== a.ref; })
+        .map(function (p) { return { loc: p.loc, doc: p.doc || null, before: p.text, after: a.ref }; });
+    }
+    if (a) return [];
+    if (!item.loc) return [];
+    var f = item.fix || {};
+    return [{ loc: item.loc, doc: item.doc || null, before: f.before || '', after: f.after || '' }];
+  };
+
+  // 고르기. 다른 값으로 바꾸면 딸린 칸을 비우고(자체수정은 처음 채우기), 같은 값이면 둔다
   S.choose = function (rec, item, choice, now) {
     var d = rec.decisions;
     if (!choice) { delete d[item.key]; return rec; }
-    var old = d[item.key];
-    var x = { choice: choice, note: '', before: '', after: '', loc: item.loc, check: item.check,
+    var old = d[item.key], same = !!old && old.choice === choice;
+    var x = { choice: choice, note: same ? (old.note || '') : '', loc: item.loc, check: item.check,
               title: item.title, message: item.message, at: now };
     if (item.doc) x.doc = item.doc;
-    if (old && old.choice === choice) TEXTS.forEach(function (k) { x[k] = old[k] || ''; });
-    if (choice === '자체수정' && item.fix && !x.before && !x.after) { x.before = item.fix.before; x.after = item.fix.after; }
+    if (choice === '자체수정') x.fixes = same ? S.fixesOf(old) : startFixes(item);
     d[item.key] = x;
     return rec;
   };
 
-  // 딸린 칸에 적기 — 그 값에 딸린 칸만. 적었으면 true
+  // 딸린 칸에 적기 — 그 값에 딸린 칸만(검토사항O·X 의 메모). 적었으면 true
   S.setText = function (rec, key, field, text, now) {
     var x = rec.decisions[key];
-    if (!x || FIELDS[x.choice].indexOf(field) < 0) return false;
+    if (!x || !FIELDS[x.choice] || FIELDS[x.choice].indexOf(field) < 0) return false;
     x[field] = text; x.at = now;
     return true;
   };
 
-  var onItem = function (item, loc, doc) {
-    return item.places.some(function (p) { return p.loc === loc && (p.doc || null) === (doc || null); });
-  };
-  // 자체수정의 고칠 자리를 그 지적의 다른 자리로 — 그 지적에 있는 자리만. 바꿨으면 true
-  S.setLoc = function (rec, item, loc, doc, now) {
-    var x = rec.decisions[item.key];
-    if (!x || x.choice !== '자체수정' || !onItem(item, loc, doc)) return false;
-    x.loc = loc; if (doc) x.doc = doc; else delete x.doc;
-    x.at = now;
+  // 자체수정 i 번째 줄의 수정 전·후 고치기
+  S.setFix = function (rec, key, i, field, text, now) {
+    var x = rec.decisions[key];
+    if (!x || x.choice !== '자체수정' || FIX.indexOf(field) < 0) return false;
+    var fs = S.fixesOf(x);
+    if (!fs[i]) return false;
+    fs[i][field] = text;
+    setFixes(x, fs, now);
     return true;
   };
 
-  // 지금 결과에 맞춘다 — 고칠 자리가 이제 그 지적에 없으면(판이 바뀜) 지금의 첫 다른 쪽 자리로. 고친 결정 수
+  // 그 지적의 자리인가 — 맞출 글의 자리(원래 글이 있음) 먼저, 없으면 지적의 자리
+  var placeOf = function (item, loc, doc) {
+    var hit = function (p) { return p.loc === loc && (p.doc || null) === (doc || null); };
+    return (item.align && item.align.places.filter(hit)[0]) || item.places.filter(hit)[0] || null;
+  };
+  var fixAt = function (fs, loc, doc) {
+    for (var i = 0; i < fs.length; i++) if (fs[i].loc === loc && (fs[i].doc || null) === (doc || null)) return i;
+    return -1;
+  };
+  // 고칠 자리 더하기·빼기 — 그 지적의 자리만. 맞출 글이 있는 자리면 수정 전 = 그 자리의 원래 글, 기준과 다르면 수정 후 = 기준
+  S.toggleFix = function (rec, item, loc, doc, on, now) {
+    var x = rec.decisions[item.key];
+    if (!x || x.choice !== '자체수정') return false;
+    var p = placeOf(item, loc, doc);
+    if (!p) return false;
+    var fs = S.fixesOf(x), at = fixAt(fs, loc, doc);
+    if (on) {
+      if (at >= 0) return false;
+      var a = item.align, t = a ? (p.text || '') : '';
+      fs.push({ loc: loc, doc: doc || null, before: t, after: a && a.ref != null && t !== a.ref ? a.ref : '' });
+    } else {
+      if (at < 0) return false;
+      fs.splice(at, 1);
+    }
+    setFixes(x, fs, now);
+    return true;
+  };
+
+  // 맞출 글 고르기(기준이 없는 1:1 지적) — 고른 글과 글이 다른 자리마다(원래 글 → 고른 글)
+  S.alignTo = function (rec, item, text, now) {
+    var x = rec.decisions[item.key], a = item.align;
+    if (!x || x.choice !== '자체수정' || !a || a.options.indexOf(text) < 0) return false;
+    setFixes(x, a.places.filter(function (p) { return p.text !== text; })
+      .map(function (p) { return { loc: p.loc, doc: p.doc || null, before: p.text, after: text }; }), now);
+    return true;
+  };
+
+  // 지금 결과에 맞춘다(판이 바뀜) — 지적의 자리가 이제 없으면 지금의 첫 다른 쪽 자리로, 자체수정의 고칠 자리 가운데 없어진 곳은 버리고
+  // 다 빠지면 처음처럼 다시 채운다(다른 자리에 몰래 적용하지 않음). 고친 결정 수
   S.refresh = function (rec, items) {
     var n = 0;
     items.forEach(function (it) {
       var x = rec.decisions[it.key];
-      if (!x || !it.loc || onItem(it, x.loc, x.doc)) return;
-      x.loc = it.loc; if (it.doc) x.doc = it.doc; else delete x.doc;
-      n++;
+      if (!x) return;
+      var changed = false;
+      if (it.loc && x.loc && !placeOf(it, x.loc, x.doc)) {
+        x.loc = it.loc; if (it.doc) x.doc = it.doc; else delete x.doc;
+        changed = true;
+      }
+      if (x.choice === '자체수정') {
+        var fs = S.fixesOf(x), keep = fs.filter(function (f) { return placeOf(it, f.loc, f.doc); });
+        if (keep.length !== fs.length) { setFixes(x, keep.length ? keep : startFixes(it)); changed = true; }
+      }
+      if (changed) n++;
     });
     return n;
   };
@@ -115,6 +182,29 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 두 결정을 견준다 → 'same' | 'fill'(한쪽에만 있는 글을 채우면 같아짐) | 'conflict'
+  var fixKey = function (fs) { return fs.map(function (f) { return (f.loc || '') + '\u0001' + (f.doc || ''); }).join('\u0002'); };
+  var blank = function (fs) { return fs.every(function (f) { return !f.before && !f.after; }); };
+  function cmpFixes(fa, fb) {
+    if (fixKey(fa) === fixKey(fb)) {
+      var fill = false;
+      for (var i = 0; i < fa.length; i++) {
+        for (var j = 0; j < FIX.length; j++) {
+          var x = fa[i][FIX[j]], y = fb[i][FIX[j]];
+          if (x === y) continue;
+          if (x && y) return 'conflict';
+          fill = true;
+        }
+      }
+      return fill ? 'fill' : 'same';
+    }
+    if (blank(fb)) return 'same';                    // 저쪽이 비었으면 내 것
+    if (blank(fa)) return 'fill';                    // 내 것이 비었으면 저쪽
+    return 'conflict';
+  }
+  function mergeFixes(fa, fb) {
+    if (fixKey(fa) !== fixKey(fb)) return blank(fa) ? copy(fb) : fa;
+    return fa.map(function (f, i) { var g = copy(f); FIX.forEach(function (k) { if (!g[k] && fb[i][k]) g[k] = fb[i][k]; }); return g; });
+  }
   function compare(a, b) {
     if (a.choice !== b.choice) return 'conflict';
     var fill = false;
@@ -123,6 +213,11 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       if (x === y) continue;
       if (x && y) return 'conflict';
       fill = true;
+    }
+    if (a.choice === '자체수정') {
+      var c = cmpFixes(S.fixesOf(a), S.fixesOf(b));
+      if (c === 'conflict') return c;
+      if (c === 'fill') fill = true;
     }
     return fill ? 'fill' : 'same';
   }
@@ -138,8 +233,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var t = copy(src.decisions[k]), m = D[k];
         if (!m) { D[k] = t; added++; return; }
         var c = compare(m, t);
-        if (c === 'fill') TEXTS.forEach(function (f) { if (!m[f] && t[f]) m[f] = t[f]; });
-        else if (c === 'conflict') conflicts.push({ doc: dk, key: k, mine: copy(m), theirs: t });
+        if (c === 'fill') {
+          TEXTS.forEach(function (f) { if (!m[f] && t[f]) m[f] = t[f]; });
+          if (m.choice === '자체수정') setFixes(m, mergeFixes(S.fixesOf(m), S.fixesOf(t)));
+        } else if (c === 'conflict') conflicts.push({ doc: dk, key: k, mine: copy(m), theirs: t });
       });
     });
     return { docs: docs, conflicts: conflicts, added: added };
