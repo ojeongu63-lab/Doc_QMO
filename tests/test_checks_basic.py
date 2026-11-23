@@ -10,7 +10,7 @@ NAME = {"RQ-FR-RS-BK-001": "예약 요청 접수", "RQ-FR-RS-BK-002": "예약 �
 
 
 def an_doc(tmp_path, *, list_names=None, table_names=None, trace_names=None, trace_rows=None, sources=None,
-           trace_sources=None, prio=None, prio_table=True, trace=True, list_order=None):
+           trace_sources=None, prio=None, prio_table=True, trace=True, list_order=None, trace_head=None):
     """요구사항 3개짜리 가짜 기본설계서. 위치마다 이름·출처·우선순위를 바꿔 넣을 수 있다."""
     ln = {**NAME, **(list_names or {})}
     tn = {**NAME, **(table_names or {})}
@@ -30,7 +30,8 @@ def an_doc(tmp_path, *, list_names=None, table_names=None, trace_names=None, tra
                        [L("출처"), {"text": src[i], "cs": 3}]])]
     if trace:
         rows = trace_rows or [[tsrc[i], i, rn[i]] for i in RQ]
-        els += [("h", 1, "요구사항 추적성"), ("t", [[L("출처"), L("기본설계서 식별자"), L("식별자 명")], *rows])]
+        head = [L(x) for x in (trace_head or ["출처", "기본설계서 식별자", "식별자 명"])]
+        els += [("h", 1, "요구사항 추적성"), ("t", [head, *rows])]
     p = build_hwpx(tmp_path / "가짜_기본설계서.hwpx", els)
     return {r["id"]: r for r in run_checks(build_map(convert(p), p.name)) if r["id"].startswith("기본-")}
 
@@ -78,6 +79,24 @@ def test_b03_source(tmp_path):
     assert r["verdict"] == "부적합"
     assert [f["title"] for f in r["findings"]] == ["RQ-FR-RS-BK-002"]      # 001 같음, 003 줄 차례만 다름 → 같음
     assert r["findings"][0]["message"].endswith("(추적성 표는 출처 칸을 여러 요구사항 줄에 걸쳐 합쳐 적음)")
+
+
+UPPER = "상위 문서(운영개념기술서, 현황분석서 등) 항목"
+
+
+def test_b03_reads_upper_doc_column_as_source(tmp_path):
+    """추적성 표의 출처 칸 이름이 '출처'가 아니라 '상위문서 … 항목'이어도 출처로 읽어 견준다(11-24)"""
+    r = an_doc(tmp_path, trace_head=[UPPER, "기본설계서 식별자", "식별자 명"],
+               trace_sources={"RQ-FR-RS-BK-002": "운영개념기술서 9장"})["기본-03"]
+    assert r["verdict"] == "부적합" and r["skipped"] == []
+    assert [f["title"] for f in r["findings"]] == ["RQ-FR-RS-BK-002"]
+
+
+def test_b03_prefers_column_named_source(tmp_path):
+    """'출처' 칸과 '상위문서 …' 칸이 함께 있으면 '출처' 칸을 쓴다"""
+    rows = [["다른 글", "운영개념기술서 3장", i, NAME[i]] for i in RQ]
+    r = an_doc(tmp_path, trace_head=[UPPER, "출처", "기본설계서 식별자", "식별자 명"], trace_rows=rows)["기본-03"]
+    assert r["verdict"] == "적합"
 
 
 def test_b04_priority(tmp_path):
