@@ -3,6 +3,7 @@
 
 가리킨 자리 = spots(자리를 잘라 실은 지적의 전체)가 있으면 그것, 없으면 places 가운데 bad 이고 loc 이 있는 것.
 (문서 파일 이름, loc) 쌍으로 견준다 — doc 이 비면 그 결과가 붙은 문서. 후보(candidate)·자리 없는 지적에는 붙이지 않는다.
+설정 [overlap] weak_only 의 체크(공통-18)는 owner 에 통째로 들어가도 into 를 붙이지 않는다 — 같은 자리의 다른 지적으로만 보인다.
 overlap = {total, into, near, more, same}. near 는 화면용(함께 가리킨 자리 수 차례, near_max 개까지), same 은 자르지 않은 전체를
 문서·체크마다 지적 차례로 — 선별 화면이 '대표가 있다'를 같은 자리의 대표 지적으로 가린다(select_core.js S.loose).
 base.py 가 run_all 끝에서 부르므로 base 를 가져오지 않는다.
@@ -25,6 +26,7 @@ def attach(results, names):
     """results = 문서마다의 체크 결과 목록(run_all 의 출력), names = 같은 차례의 파일 이름 → 지적에 overlap 을 덧붙인다(제자리)"""
     cfg = CFG.get("overlap", {})
     owner, near_max = cfg.get("owner", "공통-06"), cfg.get("near_max", 8)
+    weak = set(cfg.get("weak_only", []))         # 이 체크의 지적은 강한 후보로 치지 않는다(into 없음) — 같은 자리 정보는 그대로
     rows = []                                    # (문서 차례, 체크 차례, 지적 차례, 체크 ID, 지적, 가리킨 자리 집합)
     for di, rs in enumerate(results):
         for ci, r in enumerate(rs):
@@ -38,7 +40,7 @@ def attach(results, names):
             cover.setdefault(di, set()).update(ss)
     for di, ci, fi, cid, f, ss, sp in rows:
         into = None
-        if cid != owner:
+        if cid != owner and cid not in weak:
             for dj in [di] + [d for d in range(len(results)) if d != di]:
                 if ss <= cover.get(dj, set()):
                     into = OrderedDict(doc=names[dj], check=owner)

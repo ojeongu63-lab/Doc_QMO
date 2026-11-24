@@ -5,6 +5,7 @@ from qmo import sample
 from qmo.checks import run_checks, run_pair_checks
 from qmo.checks.base import finding, place
 from qmo.checks.overlap import attach
+from qmo.config import CFG
 from qmo.server import review
 
 OWNER = {"doc": sample.DS_NAME, "check": "공통-06"}
@@ -101,6 +102,24 @@ def test_candidates_not_in_same():
     assert own["overlap"]["same"] == [{"doc": "D.hwpx", "check": "상세-04", "fis": [0]}]
     assert other["overlap"]["same"] == [{"doc": "D.hwpx", "check": "공통-06", "fis": [0]}]
     assert "overlap" not in cand
+
+
+def test_weak_only_checks_are_never_strong():
+    """설정 weak_only 의 체크(공통-18)는 공통-06 이 자리를 모두 가리켜도 into 가 없다 — 같은 자리 정보는 그대로(사용자 결정 11-24)"""
+    own, blue, other = fd(["p1"]), fd(["p1"]), fd(["p1"])
+    attach([[res("공통-06", own), res("공통-18", blue), res("상세-04", other)]], ["D.hwpx"])
+    assert blue["overlap"]["into"] is None
+    assert [x["check"] for x in blue["overlap"]["near"]] == ["공통-06", "상세-04"]
+    assert other["overlap"]["into"] == {"doc": "D.hwpx", "check": "공통-06"}                 # 다른 체크는 그대로 강한 후보
+    assert "공통-18" in [x["check"] for x in own["overlap"]["near"]]                          # 대표 쪽에서도 여전히 보인다
+
+
+def test_weak_only_absent_in_old_config(monkeypatch):
+    """설정에 weak_only 가 없으면(옛 설정) 모든 체크가 전처럼 강한 후보가 될 수 있다"""
+    monkeypatch.setitem(CFG, "overlap", {"owner": "공통-06"})
+    own, blue = fd(["p1"]), fd(["p1"])
+    attach([[res("공통-06", own), res("공통-18", blue)]], ["D.hwpx"])
+    assert blue["overlap"]["into"] == {"doc": "D.hwpx", "check": "공통-06"}
 
 
 def test_strong_prefers_home_doc_then_others():
