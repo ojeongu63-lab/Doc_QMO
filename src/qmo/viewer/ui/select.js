@@ -3,7 +3,7 @@
 // 저장소 꼴: {docs: {문서키: {name, decisions}}, conflicts: [불러온 파일과의 엇갈림 — 아직 안 고른 것]}
 // 바꿀 때마다 저장된 것을 다시 읽어 그 위에 바꾼다(selMutate) — 다른 탭에서 고른 것을 덮어쓰지 않게
 const SEL_KEY='qmo.sel.v1';
-let SEL={docs:{},conflicts:[]},SELOK=true,SELOPEN=false,SELASK=null;   // SELASK = 대표 고르는 칸을 연 지적(후보 없이 4·포함 단추를 누름)
+let SEL={docs:{},conflicts:[]},SELOK=true,SELOPEN=false;
 const SG={'검토사항O':{tag:'O',cls:'o'},'자체수정':{tag:'자체',cls:'s'},'검토사항X':{tag:'X',cls:'x'},'포함':{tag:'포함',cls:'i'}};
 const PICK_KEYS={'1':'검토사항O','2':'자체수정','3':'검토사항X','4':'포함','0':null};
 const selNorm=o=>({docs:(o&&o.docs)||{},conflicts:(o&&Array.isArray(o.conflicts))?o.conflicts:[]});
@@ -209,7 +209,6 @@ const selStrong=it=>{const o=it.overlap&&it.overlap.into,i=o?selFileDoc(o.doc):-
 // 다른 문서의 체크면 앞에 [기본]·[상세] — 묶음의 두 문서에 같은 체크 ID(공통-06 등)가 있어서
 const selDocTag=(dk,own)=>{if(dk===own)return '';const i=selKeyDoc(dk);return `[${(i>=0&&{AN:'기본',DS:'상세'}[kindOf(DOCS[i])])||dk}] `};
 const selCkName=(x,own)=>selDocTag(x.doc,own)+x.check;
-const selAskOf=e=>e.dk+'\u0001'+e.key;
 // 대표 없는 포함(묶음 전체, 네 탭) → [{dk, key, into, (same)}]. file(파일 이름)이 있어야 같은 자리의 대표 지적으로 가린다(overlap.same 의 doc 이 파일 이름)
 const selLoose=()=>UNIT?QMO.sel.loose(UNIT.docs.map(i=>{const d=DOCS[i],dk=QMO.sel.docKey(d);
   return {dk,items:QMO.sel.items(d),rec:selRecOf(dk),file:(d.map&&d.map.file&&d.map.file.name)||null}})):[];
@@ -219,21 +218,6 @@ function selNearRows(it){
   return o.near.map(x=>{const i=selFileDoc(x.doc);if(i<0)return null;const r=(DOCS[i].checks||[]).find(c=>c.id===x.check),f=r&&(r.findings||[])[x.fi];
     return {dk:QMO.sel.docKey(DOCS[i]),check:x.check,fi:x.fi,shared:x.shared,title:f?f.title:''}}).filter(Boolean);
 }
-// 대표 고르는 칸(값 '문서 키|체크 ID') — 같은 자리 체크(함께 가리킨 자리 수 합이 큰 것부터) → 이 묶음에서 지적이 있는 나머지 체크(자기 문서 먼저). 자기 체크는 뺀다
-// 값을 바꾸기만 해서는 저장하지 않는다 — Enter·'확정' 단추로 저장(selIntoOk), Esc 로 닫음(selIntoEsc). Chrome 은 ↑↓ 만으로 change 를 내서(11-24 사용자 결정)
-function selIntoBox(e,d){
-  const own=e.dk+'|'+e.item.check,sum={},near=[],rest=[],seen={};
-  selNearRows(e.item).forEach(x=>{const k=x.dk+'|'+x.check;if(k===own)return;if(!(k in sum)){sum[k]=0;near.push(k)}sum[k]+=x.shared});
-  near.sort((a,b)=>sum[b]-sum[a]);
-  const ds=UNIT.docs.filter(i=>QMO.sel.docKey(DOCS[i])===e.dk).concat(UNIT.docs.filter(i=>QMO.sel.docKey(DOCS[i])!==e.dk));
-  ds.forEach(i=>{const dk=QMO.sel.docKey(DOCS[i]);QMO.sel.items(DOCS[i]).forEach(it=>{const k=dk+'|'+it.check;if(k===own||k in sum||seen[k])return;seen[k]=1;rest.push(k)})});
-  const now=d.choice===QMO.sel.INTO&&d.into?d.into.doc+'|'+d.into.check:'',lost=now&&!(now in sum)&&rest.indexOf(now)<0;   // 지금 결과에 없는 대표(불러온 파일 등)도 보이게
-  const opt=(k,n)=>{const p=k.lastIndexOf('|'),x={doc:k.slice(0,p),check:k.slice(p+1)},r=selCkOf(x.doc,x.check);
-    return `<option value="${esc(k)}"${k===now?' selected':''}>${esc(selCkName(x,e.dk)+(r?' '+r.name:''))}${n?` · 같은 자리 ${esc(n)}곳`:''}</option>`};
-  const os=near.length?`<optgroup label="같은 자리">${near.map(k=>opt(k,sum[k])).join('')}</optgroup><optgroup label="그 밖의 체크">${rest.map(k=>opt(k)).join('')}</optgroup>`:rest.map(k=>opt(k)).join('');
-  return `<label for="selinto">${now?'대표 바꾸기':'어느 체크에 포함할까요'}</label><div class="selintorow"><select id="selinto">${now?'':'<option value="">대표 체크 고르기…</option>'}${lost?opt(now):''}${os}</select>`
-    +`<button id="selintook" title="고른 체크에 포함하고 다음 안 고른 지적으로 (Enter)">확정</button></div><div class="selintohelp">↑↓ 고르기 · Enter 확정 · Esc 닫기</div>`;
-}
 // 포함을 고른 뒤 — 대표 체크, 대표 없는 포함이면 그 사실. 같은 자리로 가렸으면(그 자리를 가리킨 대표 체크의 지적이 검토사항O·자체수정이 아님) 그렇게 적는다
 function selIntoNow(e,d){
   const x=d.into;if(!x)return '';
@@ -241,28 +225,30 @@ function selIntoNow(e,d){
   const why=lo&&(lo.same?`같은 자리를 가리킨 ${esc(n)} 지적 가운데 검토사항O·자체수정으로 고른 것이 없어요`:`${esc(n)} 에 검토사항O·자체수정으로 고른 지적이 아직 없어요`);
   return `<div class="selto">→ ${esc(n)}${r?' '+esc(r.name):''}</div>`+(lo?`<div class="selloose">대표 없음 — ${why}</div>`:'');
 }
-// 같은 자리의 다른 지적 — 고른 값과 상관없이 늘 보인다. 누르면 그 지적으로(selJump)
-function selNearBox(e){
-  const o=e.item.overlap,rs=selNearRows(e.item);if(!rs.length&&!(o&&o.more))return '';
+// 같은 자리의 다른 지적 — 고른 값과 상관없이 늘 보인다. 줄의 링크는 그 지적으로(selJump), 옆 [여기에 포함]은 지금 지적을 그 체크로 포함(selHere).
+// 지금 대표인 체크의 줄은 단추 대신 '여기에 포함됨'. '… 외 m개' 는 단추 없이 수만
+function selNearBox(e,d){
+  const o=e.item.overlap,rs=selNearRows(e.item),to=d.choice===QMO.sel.INTO&&d.into;if(!rs.length&&!(o&&o.more))return '';
   return `<div class="selnear"><div class="w">같은 자리의 다른 지적</div>`
-    +rs.map(x=>`<a href="#" data-near="${esc(x.dk+'|'+x.check+'|'+x.fi)}">${esc(selDocTag(x.dk,e.dk)+x.check)} · ${esc(x.title)} · ${esc(x.shared)}/${esc(o.total)}곳 같음</a>`).join('')
+    +rs.map(x=>{const k=esc(x.dk+'|'+x.check+'|'+x.fi);
+      return `<div class="selnr"><a href="#" data-near="${k}">${esc(selDocTag(x.dk,e.dk)+x.check)} · ${esc(x.title)} · ${esc(x.shared)}/${esc(o.total)}곳 같음</a>`
+        +(to&&to.doc===x.dk&&to.check===x.check?'<span class="selherenow">여기에 포함됨</span>'
+          :`<button class="selhere" data-here="${k}" title="이 지적을 그 체크에 묶어요 — 의견서에는 그쪽 행만 나가요">여기에 포함</button>`)+'</div>'}).join('')
     +(o.more?`<div class="w">… 외 ${esc(o.more)}개</div>`:'')+'</div>';
 }
-// 넷째 단추 글: 포함으로 골랐으면 그 대표, 아니면 강한 후보의 대표, 후보가 없으면 '포함 …'(누르면 대표 고르는 칸)
+// 넷째 단추(포함)는 대표를 알 때만 — 포함으로 골랐으면 그 대표, 아니면 강한 후보의 대표. 후보가 없으면 단추 없이 같은 자리 줄의 [여기에 포함]으로
 function selBox(gi,ci,fi){
   const e=selItemAt(gi,ci,fi);if(!e)return '';
   const d=selDec(e)||{},v=d.choice||'',I=QMO.sel.INTO,to=selStrong(e.item),at=v===I&&d.into?d.into:to;
   const btn=(c,k,t)=>`<button data-pick="${c}" class="pk ${SG[c].cls}${v===c?' on':''}" aria-pressed="${v===c}">${t||c}<kbd>${k}</kbd></button>`;
-  let h=`<div class="selbox"><div class="selbtns">${btn('검토사항O',1)}${btn('자체수정',2)}${btn('검토사항X',3)}${btn(I,4,at?`포함 → ${esc(selCkName(at,e.dk))}`:'포함 …')}</div>`;
+  let h=`<div class="selbox"><div class="selbtns">${btn('검토사항O',1)}${btn('자체수정',2)}${btn('검토사항X',3)}${at?btn(I,4,`포함 → ${esc(selCkName(at,e.dk))}`):''}</div>`;
   if(to)h+=`<div class="selwhy">가리킨 ${esc(e.item.overlap.total)}곳 모두 ${esc(selCkName(to,e.dk))} 이 가리킴</div>`;
   if(v==='자체수정')h+=selFixField(e,d);
   if(v==='검토사항O')h+=`<label>메모<input id="selnote" value="${esc(d.note)}" placeholder="의견서에 쓸 말 (선택)"></label>`;
   if(v==='검토사항X')h+=`<label>아닌 까닭<input id="selnote" value="${esc(d.note)}" placeholder="왜 지적이 아닌지 (선택)"></label>`;
-  if(v===I)h+=selIntoNow(e,d);
-  if(v===I||SELASK===selAskOf(e))h+=selIntoBox(e,d);
-  if(v===I)h+=`<label>메모<input id="selnote" value="${esc(d.note)}" placeholder="왜 같은 문제인지 (선택)"></label>`;
+  if(v===I)h+=selIntoNow(e,d)+`<label>메모<input id="selnote" value="${esc(d.note)}" placeholder="왜 같은 문제인지 (선택)"></label>`;
   if(v)h+=`<div class="w">${selWhen(d.at)} · <a href="#" data-pick="">되돌리기 (0)</a></div>`;
-  return h+selNearBox(e)+'</div>';
+  return h+selNearBox(e,d)+'</div>';
 }
 // 오른쪽 선별 칸만 다시 그린다(문서 스크롤은 그대로). quiet: 다른 탭의 변화라면 이 탭에서 글을 쓰는 중엔 건드리지 않음
 function selRefreshBox(quiet){
@@ -283,7 +269,6 @@ function selNext(){
 function selPick(choice){
   const e=selCur();if(!e)return;
   if(choice===QMO.sel.INTO){selInto(e);return}
-  SELASK=null;
   selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,choice,selNow()));selPaint();
   if(choice&&choice!=='자체수정'){selNext();return}
   selRefreshBox();
@@ -298,22 +283,20 @@ function selRest(ck,value){
   selPaint();selRefreshBox();
 }
 // 포함(키 4·넷째 단추) — 이미 포함이면 그 대표, 아니면 강한 후보의 대표로 고르고 다음 안 고른 지적으로.
-// 대표를 모르면(후보 없음) 넘어가지 않고 대표 고르는 칸을 열어 커서를 둔다 — 도구가 대표를 짐작해 채우지 않는다
+// 대표를 모르면(후보 없음) 아무것도 저장하지 않고 알리기만 — 도구가 대표를 짐작해 채우지 않는다. 같은 자리 줄이 있으면 그 줄의 [여기에 포함]으로
 function selInto(e){
   const d=selDec(e),to=d&&d.choice===QMO.sel.INTO&&d.into?d.into:selStrong(e.item);
-  if(!to){SELASK=selAskOf(e);selRefreshBox();const s=document.querySelector('#insp #selinto');if(s)s.focus();return}
-  selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,QMO.sel.INTO,selNow(),to));selPaint();selNext();
+  if(!to){note(selNearRows(e.item).length?'같은 자리의 다른 지적에서 [여기에 포함]을 누르세요':'이 지적과 같은 자리를 가리키는 다른 지적이 없어요');return}
+  selFold(e,to);
 }
-// 대표 고르는 칸의 확정(Enter·'확정' 단추) — 고른 체크로 포함하고 키 4 처럼 다음 안 고른 지적으로. 빈 첫 줄이면 아무것도 안 함
-function selIntoOk(val){
-  const e=selCur(),p=val.lastIndexOf('|');if(!e||p<0)return;
-  SELASK=null;
-  selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,QMO.sel.INTO,selNow(),{doc:val.slice(0,p),check:val.slice(p+1)}));selPaint();selNext();
+// 지적 e 를 into({doc: 문서 키, check})로 포함하고 다음 안 고른 지적으로 — 이미 포함이면 대표만 바뀌고 메모는 남는다(choose)
+function selFold(e,into){
+  selMutate(st=>QMO.sel.choose(selRecIn(st,e.dk,e.name),e.item,QMO.sel.INTO,selNow(),into));selPaint();selNext();
 }
-// 대표 고르는 칸의 Esc — 저장하지 않고 닫는다(이미 포함이면 지금 대표로 다시 그림). 커서가 칸에서 빠져 목록 쪽 키가 다시 먹는다
-function selIntoEsc(){
-  SELASK=null;const a=document.activeElement;if(a&&a.blur)a.blur();selRefreshBox();
-}
+// 같은 자리 줄의 값 '문서 키|체크|지적 차례' — 문서 키에 '|' 가 들어도 뒤에서 자른다
+const selNearKey=s=>{const p=s.split('|'),fi=+p.pop(),check=p.pop();return {doc:p.join('|'),check,fi}};
+// 같은 자리 줄의 [여기에 포함] — 지금 지적을 그 줄의 (문서, 체크)로 포함
+const selHere=s=>{const e=selCur(),x=selNearKey(s);if(e)selFold(e,{doc:x.doc,check:x.check})};
 // 지적 하나로 간다(문서 키·체크·지적 차례) — 그 체크가 다른 탭에 있으면 탭을 바꾼다. 같은 자리의 다른 지적·대표 없는 포함 알림이 쓴다
 function selJump(dk,check,fi){
   const i=selKeyDoc(dk),t=TABS.find(x=>check.indexOf(x.pre)===0);if(i<0||!t)return;
@@ -322,7 +305,7 @@ function selJump(dk,check,fi){
   const gi=GROUPS.findIndex(g=>g.i===i&&(g.checks||[]).some(r=>r.id===check)),r=gi>=0?GROUPS[gi].checks.find(x=>x.id===check):null;
   if(r&&(r.findings||[])[fi])selGo({gi,ci:GROUPS[gi].checks.indexOf(r),fi});
 }
-const selNearGo=s=>{const p=s.split('|'),fi=+p.pop(),ck=p.pop();selJump(p.join('|'),ck,fi)};
+const selNearGo=s=>{const x=selNearKey(s);selJump(x.doc,x.check,x.fi)};
 function selLooseGo(){
   const x=selLoose()[0],i=x?selKeyDoc(x.dk):-1;if(i<0)return;
   const it=QMO.sel.items(DOCS[i]).find(y=>y.key===x.key);if(it)selJump(x.dk,it.check,it.fi);
@@ -348,12 +331,12 @@ function selOwnFill(ck){
   if(n)note(`${n}개를 포함 → ${r.id} 로 골랐어요(네 탭 합계). 되돌리려면 그 지적에서 0`);
 }
 // 포함 쪽 누름 — 이 파일이 app.js 보다 먼저 붙어 이것이 먼저 돈다. app.js 의 처리에는 걸리는 것이 없다.
-// 대표 고르는 칸의 change 는 듣지 않는다(값만 바뀌어서는 저장하지 않음 — 확정은 '확정' 단추와 selKey 의 Enter)
+// [여기에 포함]은 같은 줄 링크(data-near)의 형제라 링크는 따라 눌리지 않는다
 document.addEventListener('click',e=>{
   const t=e.target;if(!t||!t.closest)return;
+  const hr=t.closest('[data-here]');if(hr){selHere(hr.dataset.here);return}
   const nr=t.closest('[data-near]');if(nr){e.preventDefault();selNearGo(nr.dataset.near);return}
   if(t.closest('[data-selloose]')){e.preventDefault();selLooseGo();return}
-  if(t.closest('#selintook')){const s=document.querySelector('#insp #selinto');if(s)selIntoOk(s.value);return}
   const ow=t.closest('button.selinto');if(ow)selOwnFill(ow.dataset.ck);
 });
 function selText(id,val){
@@ -386,13 +369,10 @@ function selAlign(k){
 // 다른 탭이 저장하면 이 탭도 따라간다
 window.addEventListener('storage',e=>{if(e.key!==SEL_KEY&&e.key!==null)return;selLoad();selPaint();selRefreshBox(true)});
 // 키보드 — 오른쪽에 선별 칸이 보일 때만(지적을 누른 뒤). 글 쓰는 칸·목록 상자·창이 열려 있으면 안 먹는다(입력 칸의 Enter 는 다음 지적으로)
-// 대표 고르는 칸: Enter = 확정(그 체크로 포함하고 다음으로), Esc = 저장 없이 닫기(칸·'확정' 단추 어디에 커서가 있든)
 const SEL_NOTYPE=/^(checkbox|radio|button|submit|reset|file|image|color|range)$/i;
 function selKey(e){
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   const t=e.target,typing=t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!SEL_NOTYPE.test(t.type)));
-  if(e.key==='Escape'&&t&&(t.id==='selinto'||t.id==='selintook')){e.preventDefault();selIntoEsc();return}
-  if(t&&t.id==='selinto'){if(e.key==='Enter'){e.preventDefault();selIntoOk(t.value)}return}
   if(typing){if(e.key==='Enter'&&(t.id==='selnote'||(t.classList&&(t.classList.contains('selfb')||t.classList.contains('selfa'))))){e.preventDefault();selNext()}return}
   if(t&&t.closest&&t.closest('#insp .selfix'))return;   // 자체수정 칸의 단추·체크 칸 — 숫자로 고른 값이 바뀌면 적어 둔 수정 전·후가 날아간다
   if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||!$('#opn').hidden||$('#chk').hidden)return;
