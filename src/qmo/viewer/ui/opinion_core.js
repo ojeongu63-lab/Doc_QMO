@@ -89,7 +89,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 저장된 것과 합친다 — 줄은 메모와 틀 줄이 같을 때만(틀 줄이 바뀌었으면 문서 판이 바뀐 것 — 옛 판에서 대조한 줄은 버림)
-  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음이 같을 때만.
+  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음과 '함께 검출' 문장(together, 옛 기록은 빈 글)이 같을 때만.
   // 줄 묶음이 바뀌었으면 고친 글은 prev(전에 고친 글)로 보인다
   O.merge = function (sections, store) {
     var docs = (store && store.docs) || {};
@@ -105,7 +105,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
               (o.source !== 'agent' && !o.reason)) return ln;
           return put(ln, o);
         });
-        if (x.edited != null) { if (same(x.keys, keysOf(r))) r.edited = x.edited; else r.prev = x.edited; }
+        if (x.edited != null) { if (same(x.keys, keysOf(r)) && (x.together || '') === (r.together || '')) r.edited = x.edited; else r.prev = x.edited; }
       });
     });
     return sections;
@@ -121,8 +121,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var old = d.rows[r.key], lines = {};
         if (old && old.lines) Object.keys(old.lines).forEach(function (k) { lines[k] = old.lines[k]; });
         r.lines.forEach(function (ln) { lines[ln.key] = copy(ln); });
-        var x = { keys: keysOf(r), lines: lines, edited: r.edited != null ? r.edited : null };
-        if (!r.dirty && !r.reset && old) { x.keys = old.keys; x.edited = old.edited; }
+        var x = { keys: keysOf(r), together: r.together || '', lines: lines, edited: r.edited != null ? r.edited : null };
+        if (!r.dirty && !r.reset && old) { x.keys = old.keys; x.together = old.together || ''; x.edited = old.edited; }
         d.rows[r.key] = x;
       });
     });

@@ -107,7 +107,7 @@ def _home(docs, item, file):
 
 def _together(docs, folds, i, cid, sentences):
     """대표 행(문서 i, 체크 cid)을 가리킨 포함들 → '함께 검출' 문장, 없으면 ''. 체크 차례로, 같은 체크는 한 번.
-    포함된 지적이 다른 문서 구역 것이면 문서 종류를 앞에 붙인다"""
+    체크 번호는 적지 않고 이름만(받는 기관은 번호를 모른다). 포함된 지적이 다른 문서 구역 것이면 문서 종류를 앞에 붙인다"""
     ids = list(CHECKS)
     got = {}
     for f in folds:
@@ -116,7 +116,7 @@ def _together(docs, folds, i, cid, sentences):
         j, c = f.get("doc"), f.get("check")
         kind = docs[j].get("kind") if isinstance(j, int) and 0 <= j < len(docs) else None
         pre = (KIND_NAME[kind] + " ") if (j != i and kind in KIND_NAME) else ""
-        got.setdefault((j, c), f"{pre}{c}({f.get('check_name') or c})")
+        got.setdefault((j, c), f"{pre}{f.get('check_name') or c}")
     if not got:
         return ""
     order = sorted(got, key=lambda k: (ids.index(k[1]) if k[1] in ids else len(ids), k[1], k[0] if isinstance(k[0], int) else -1))

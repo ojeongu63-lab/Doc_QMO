@@ -130,7 +130,8 @@ def test_minor_empty_fixes(rv, S):
 
 
 def name(cid):
-    return f"{cid}({CHECKS[cid]['name']})"
+    """의견서에는 체크 번호 없이 이름만 적는다(받는 기관은 번호를 모른다)"""
+    return CHECKS[cid]["name"]
 
 
 def test_folds_add_together_sentence(rv, S):

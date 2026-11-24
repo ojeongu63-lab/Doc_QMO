@@ -111,6 +111,21 @@ t('remember·merge — 에이전트 줄은 메모가 같을 때만, 고친 글�
   eq(again[1].rows[1].edited, '고침');
 });
 
+t('merge — 고친 행도 together 가 바뀌면 옛 글을 쓰지 않는다(같으면 그대로, 옛 꼴 기록은 빈 글로 본다)', () => {
+  const withT = (txt) => { const s = secs(); s[1].rows[1].together = txt; return s; };
+  const store = O.remember({ docs: {} }, withT('같은 자리에서 A'));
+  const e = O.merge(withT('같은 자리에서 A'), store); edit(e[1].rows[1], '고친 글'); O.remember(store, e);
+  const same1 = O.merge(withT('같은 자리에서 A'), store)[1].rows[1];
+  eq([same1.edited, same1.prev], ['고친 글', null]);
+  const diff = O.merge(withT('같은 자리에서 A·B'), store)[1].rows[1];
+  eq([diff.edited, diff.prev], [null, '고친 글']);
+  const gone = O.merge(withT(''), store)[1].rows[1];
+  eq([gone.edited, gone.prev], [null, '고친 글']);
+  const old = { docs: { D: { rows: { 'D|opinion|상세-04': { keys: ['k1', 'k2'], lines: {}, edited: '옛 글' } } } } };   // together 없이 저장된 기록
+  eq(O.merge(withT(''), old)[1].rows[1].edited, '옛 글');
+  eq(O.merge(withT('같은 자리에서 A'), old)[1].rows[1].prev, '옛 글');
+});
+
 t('merge_saved — 사라졌다 돌아온 행의 고친 글이 다시 보임', () => {
   const s = secs(); edit(s[1].rows[1], '고침');
   const store = O.remember({ docs: {} }, s);

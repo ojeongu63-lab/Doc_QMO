@@ -80,7 +80,7 @@ def test_draft_passes_folds(base):  # noqa: F811
     """folds 를 실어 보내면 대표 행의 together 가 채워지고, 없으면 빈 글"""
     folds = [{"doc": 1, "check": "추적-03", "check_name": "역방향 출처 존재", "into_doc": 1, "into_check": "상세-04"}]
     row = post(base + "/api/opinion", {"docs": DOCS, "items": [ITEM], "folds": folds})["sections"][1]["rows"][0]
-    assert "추적-03(역방향 출처 존재)" in row["together"]
+    assert "역방향 출처 존재" in row["together"] and "추적-03" not in row["together"]
     assert post(base + "/api/opinion", {"docs": DOCS, "items": [ITEM]})["sections"][1]["rows"][0]["together"] == ""
 
 
