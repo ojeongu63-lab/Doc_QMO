@@ -1,5 +1,6 @@
 """공통-01~13, 15~18 — 가짜 기본설계서로 판정을 확인한다(실제 회사 문서는 쓰지 않음)."""
 from qmo.checks import run_checks
+from qmo.checks.base import cut, place
 from qmo.docmap import build_map
 from qmo.hwpx import convert
 from qmo.sample import B, L, _p, build_hwpx
@@ -211,3 +212,16 @@ def test_c15_c16_c17(tmp_path):
         ("종류코드 표", "표 없음 — 앞 장절 제목에 '종류 코드'의 낱말이 차례대로 들어 있고 머리글에 '코드', '코드 이름' 칸이 있는 표를 찾지 못함")]
     assert ("요구사항 목록", "내용 행 없음: 요구사항 목록") in [(x["title"], x["message"]) for x in r17["findings"]]
     assert doc(tmp_path, body=[("p", "식별자 없음")], list_ids=[])["공통-15"]["verdict"] == "적합"
+
+
+def test_cut_helper():
+    pl = [place("가", f"s0/p{i}", "TBD", True) for i in range(3)] + [place("나", "s0/p9", "", False)]
+    assert cut(pl, 4) == (pl, None)                                          # 안 잘림
+    shown, spots = cut(pl, 2)
+    assert shown == pl[:2] and spots == [[None, "s0/p0"], [None, "s0/p1"], [None, "s0/p2"]]   # 다른 쪽 자리 전체
+
+
+def test_c06_keeps_all_spots_when_cut(tmp_path):
+    rows = [[L("필드"), L("값")]] + [[f"항목{i}", "TBD"] for i in range(31)]
+    f = doc(tmp_path, body=[("h", 2, "데이터"), ("t", rows)])["공통-06"]["findings"][0]
+    assert f["message"].startswith("TBD 31곳") and len(f["places"]) == 30 and len(f["spots"]) == 31

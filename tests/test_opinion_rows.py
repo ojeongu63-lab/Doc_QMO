@@ -127,3 +127,35 @@ def test_minor_empty_fixes(rv, S):
     fx = dict(it(rv, 1, "상세-04", 0, "자체수정"), fixes=[])
     line = build(rv[0], [fx], rv[1], INTRO, S)[1]["rows"][0]["lines"][0]["text"]
     assert line == "- SED 출처 — 빈칸·TBD 출처 기입 양식 (수정 내용 미기재)"
+
+
+def name(cid):
+    """의견서에는 체크 번호 없이 이름만 적는다(받는 기관은 번호를 모른다)"""
+    return CHECKS[cid]["name"]
+
+
+def test_folds_add_together_sentence(rv, S):
+    items = [it(rv, 1, "공통-06", 1, "검토사항O")]
+    folds = [{"doc": 1, "check": c, "check_name": CHECKS[c]["name"], "into_doc": 1, "into_check": "공통-06"} for c in ("추적-03", "상세-04", "상세-04")]
+    row = next(r for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["check"] == "공통-06")
+    assert row["together"] == f"이 사항은 {name('상세-04')}·{name('추적-03')} 검토에서도 함께 검출되었으며, 위 사항을 조치하면 함께 해결됩니다."
+    assert [r["check"] for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["kind"] == "opinion"] == ["공통-06"]
+
+
+def test_no_folds_no_sentence(rv, S):
+    rows = [r for s in build(rv[0], [it(rv, 1, "공통-06", 1, "검토사항O")], rv[1], INTRO, S) for r in s["rows"] if r["kind"] == "opinion"]
+    assert rows[0]["together"] == ""
+
+
+def test_together_names_other_doc(rv, S):
+    """포함된 지적이 다른 문서 구역 것이면 문서 종류를 붙인다. 손으로 묶은(자리가 다른) 포함에도 맞는 문장 — '같은 자리에서'로 시작하지 않는다(사용자 결정 11-24)"""
+    items = [it(rv, 0, "공통-17", 0, "검토사항O")]
+    folds = [{"doc": 1, "check": "추적-03", "check_name": CHECKS["추적-03"]["name"], "into_doc": 0, "into_check": "공통-17"}]
+    row = next(r for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["check"] == "공통-17")
+    assert row["together"] == f"이 사항은 상세설계서 {name('추적-03')} 검토에서도 함께 검출되었으며, 위 사항을 조치하면 함께 해결됩니다."
+
+
+def test_fold_without_row_is_ignored(rv, S):
+    folds = [{"doc": 1, "check": "상세-04", "check_name": "x", "into_doc": 1, "into_check": "공통-06"}]
+    secs = build(rv[0], [], rv[1], INTRO, S, folds)
+    assert all(r["kind"] == "none" for s in secs for r in s["rows"])

@@ -11,7 +11,8 @@
     summary    무엇을 몇 개 견줬나
     skipped    못 한 부분과 까닭(일부만 못 했으면 판정은 남은 부분으로)
     notes      판정에 영향 없는 참고
-    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}], (candidate), (fix), (align)}]
+    findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}], (candidate), (fix), (align), (spots), (overlap)}]
+               spots = places 를 잘라 실었을 때 가리킨 자리 전체 [[doc, loc], …], overlap = 같은 자리를 가리킨 다른 체크(overlap.py)
                candidate = 지적이 아니라 후보(공통-13·14), fix = 공통-14 의 {before, after} — 선별 '자체수정'에 미리 채움
                align = 이름·표기 지적(기본-01·03, 상세-01, 추적-05)의 맞출 글 {ref, options, places: [{loc, doc, text}]} — align_of
                loc 이 None 이면 문서에 없는 자리('목차에 없음' 같은) — 칠할 곳 없이 목록에만 보인다
@@ -23,6 +24,7 @@ import re
 from collections import OrderedDict
 
 from .. import ids as iu
+from .overlap import attach
 
 K = iu.k
 CHECKS = OrderedDict()          # 체크 ID → {id, group, view, name, target, fn}
@@ -83,11 +85,27 @@ def align_of(entries):
     return OrderedDict(ref=ref, options=options, places=places)
 
 
-def finding(title, message, places=(), view=None, candidate=False):
-    """지적 하나. candidate=True 면 지적이 아니라 후보(반자동 체크 — 검토자가 맞는지 고른다)"""
+def cut(places, n):
+    """화면에 실을 자리 places[:n] 과, 잘렸을 때(len(places) > n) 그 지적이 가리킨 자리 전체 [[doc, loc], …](차례 그대로·겹침 없이).
+    안 잘렸으면 spots 는 None. 잘린 뒤에 가려진 자리까지 '같은 자리' 로 견주려고(overlap.py) — 가리킨 자리는 bad 이고 loc 이 있는 것"""
+    places = list(places)
+    if len(places) <= n:
+        return places, None
+    seen = OrderedDict()
+    for p in places:
+        if p["bad"] and p["loc"]:
+            seen.setdefault((p.get("doc"), p["loc"]), None)
+    return places[:n], [[d, loc] for d, loc in seen]
+
+
+def finding(title, message, places=(), view=None, candidate=False, spots=None):
+    """지적 하나. candidate=True 면 지적이 아니라 후보(반자동 체크 — 검토자가 맞는지 고른다).
+    spots = places 를 잘라 실었을 때 가리킨 자리 전체(cut)"""
     f = OrderedDict(title=title, message=message, view=view, places=list(places))
     if candidate:
         f["candidate"] = True
+    if spots is not None:
+        f["spots"] = spots
     return f
 
 
@@ -157,6 +175,7 @@ def run_all(maps):
         if an is not None:
             rs += run_pair_checks(an, m)
         out.append(rs)
+    attach(out, [m["file"]["name"] for m in maps])
     return out
 
 

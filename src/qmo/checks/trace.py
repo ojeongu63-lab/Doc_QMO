@@ -12,7 +12,7 @@
 from collections import Counter, OrderedDict
 
 from .. import ids as iu
-from .base import K, align_of, check, clip, ev_row, evidence, finding, form_diff, is_tbd, place, result
+from .base import K, align_of, check, clip, cut, ev_row, evidence, finding, form_diff, is_tbd, place, result
 from .detail import SUB_LISTS, appendix_map, blank_tbd, dedup, ids_text, read_source, real
 from .places import collect, own_id_locs, table_label, unavailable
 
@@ -97,10 +97,10 @@ def t01(an, ds):
         where = said(cs)
         if e is None:
             pl = [place(f"{c['where']} {c['who']}", c["loc"], c["text"], True, docname(ds)) for c in cs]
-            pl = dedup(pl)[:20]
+            pl, spots = cut(dedup(pl), 20)
             if lst:
                 pl.append(place(f"{table_label(an, 'item_list')} — 이 ID 없음", lst["loc"], "", False, docname(an)))
-            fs.append(finding(q, f"기본설계서에 없는 요구사항 — 인용한 곳: {where}", pl))
+            fs.append(finding(q, f"기본설계서에 없는 요구사항 — 인용한 곳: {where}", pl, spots=spots))
         ev.append(ev_row(q, {A: where, B: (f"있음 — {e['name']}" if e["name"] else "있음") if e else "(없음)"},
                          {A: cs[0]["loc"], B: e["loc"] if e else None},
                          "있음" if e else "기본설계서에 없음", [] if e else [B]))

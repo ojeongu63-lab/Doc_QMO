@@ -36,7 +36,52 @@ t('request — O·자체수정만, 문서 열쇠를 앞에 붙인 열쇠, 넣지
   eq(q.items[1].fixes, [{ loc: 's0/p1', doc: null, before: '데이타', after: '데이터' }]);   // 자체수정은 고칠 자리마다
   r.decisions[its[3].key] = { choice: '자체수정', before: '앞', after: '뒤', loc: 's0/p1', check: '공통-14' };     // 예전 꼴 결정
   eq(O.request([an, ds], dk => recs[dk]).items[1].fixes, [{ loc: 's0/p1', doc: null, before: '앞', after: '뒤' }]);
-  eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0 });                            // 안 고름: AN 4 + DS 1
+  eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0, into: 0, loose: 0 });                            // 안 고름: AN 4 + DS 1
+});
+
+t('request — 포함은 items 에서 빠지고 folds 로, skipped 에 포함·대표 없는 포함', () => {
+  // 문서 하나: 공통-06 지적 1개(검토사항O), 상세-04 지적 1개(포함 → 공통-06), 추적-03 지적 1개(포함 → 없는 체크 '공통-99')
+  const d = { name: 'ABC-DS-100_가짜', path: '샘플/ABC-DS-100.hwpx',
+    map: { kind: 'DS', file: { name: 'ABC-DS-100_가짜.hwpx', docno: 'ABC-DS-100', title: '가짜' } }, checks: [
+      { id: '공통-06', name: 'TBD·미작성', verdict: '부적합', findings: [{ title: '3 목록', message: 'TBD', places: [{ loc: 's0/p2', bad: true }] }] },
+      { id: '상세-04', name: '출처 기입 양식', verdict: '부적합', findings: [{ title: '3.2 목록', message: '출처 빔', places: [{ loc: 's0/p4', bad: true }] }] },
+      { id: '추적-03', name: '역방향 출처 존재', verdict: '부적합', findings: [{ title: '4 추적', message: '없음', places: [{ loc: 's0/p6', bad: true }] }] }] };
+  const rec = { decisions: {} }, its = S.items(d);
+  S.choose(rec, its.find(x => x.check === '공통-06'), '검토사항O', NOW);
+  S.choose(rec, its.find(x => x.check === '상세-04'), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-06' });
+  S.choose(rec, its.find(x => x.check === '추적-03'), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-99' });
+  const q = O.request([d], () => rec);
+  eq(q.items.map(x => x.check), ['공통-06']);
+  eq(q.folds, [{ doc: 0, check: '상세-04', check_name: '출처 기입 양식', into_doc: 0, into_check: '공통-06' }]);   // 대표 없는 포함(추적-03)은 folds 에 안 싣는다
+  eq([q.skipped.into, q.skipped.loose], [2, 1]);
+});
+
+t('request — 같은 자리의 대표 지적이 검토사항X 면 대표 없는 포함: folds 에 안 싣고(함께 검출 문장이 거짓이 되지 않게) 넣지 않은 것으로 센다', () => {
+  // 상세-04 #0 은 4.2 칸(s0/p4), 그 칸을 가리킨 공통-06 지적은 #1. #0 은 다른 칸(s0/p2)
+  const FILE = 'ABC-DS-100_가짜.hwpx';
+  const d = { name: 'ABC-DS-100_가짜', path: '샘플/ABC-DS-100.hwpx',
+    map: { kind: 'DS', file: { name: FILE, docno: 'ABC-DS-100', title: '가짜' } }, checks: [
+      { id: '공통-06', name: 'TBD·미작성', verdict: '부적합', findings: [
+        { title: '4.1 목록', message: 'TBD', places: [{ loc: 's0/p2', bad: true }] },
+        { title: '4.2 목록', message: 'TBD', places: [{ loc: 's0/p4', bad: true }] }] },
+      { id: '상세-04', name: '출처 기입 양식', verdict: '부적합', findings: [
+        { title: '4.2 출처', message: '출처 빔', places: [{ loc: 's0/p4', bad: true }],
+          overlap: { total: 1, into: { doc: FILE, check: '공통-06' }, near: [{ doc: FILE, check: '공통-06', fi: 1, shared: 1 }], more: 0,
+                     same: [{ doc: FILE, check: '공통-06', fis: [1] }] } }] }] };
+  const rec = { decisions: {} }, its = S.items(d), at = (c, fi) => its.find(x => x.check === c && x.fi === fi);
+  S.choose(rec, at('상세-04', 0), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-06' });
+  S.choose(rec, at('공통-06', 0), '검토사항O', NOW);
+  S.choose(rec, at('공통-06', 1), '검토사항X', NOW);
+  const q = O.request([d], () => rec);
+  eq([q.items.map(x => x.title), q.folds, q.skipped.into, q.skipped.loose], [['4.1 목록'], [], 1, 1]);
+  S.choose(rec, at('공통-06', 1), '검토사항O', NOW);
+  const q2 = O.request([d], () => rec);
+  eq([q2.folds, q2.skipped.into, q2.skipped.loose], [[{ doc: 0, check: '상세-04', check_name: '출처 기입 양식', into_doc: 0, into_check: '공통-06' }], 1, 0]);
+});
+
+t('body — 함께 검출 문장은 지적 줄 뒤, 요청 앞', () => {
+  eq(O.body({ head: '머리', lines: [{ text: '- 줄' }], together: '같은 자리에서 …', request: '요청' }), '머리\n- 줄\n같은 자리에서 …\n요청');
+  eq(O.body({ head: '머리', lines: [{ text: '- 줄' }], together: '', request: '요청' }), '머리\n- 줄\n요청');
 });
 
 const edit = (r, t) => { r.edited = t; r.dirty = true; };
@@ -86,6 +131,21 @@ t('remember·merge — 에이전트 줄은 메모가 같을 때만, 고친 글�
   eq([m.edited, m.prev], [null, '고침']);
   const again = O.merge(secs(), O.remember(store, O.merge(c, store)));             // 전에 고친 글은 저장해도 남는다
   eq(again[1].rows[1].edited, '고침');
+});
+
+t('merge — 고친 행도 together 가 바뀌면 옛 글을 쓰지 않는다(같으면 그대로, 옛 꼴 기록은 빈 글로 본다)', () => {
+  const withT = (txt) => { const s = secs(); s[1].rows[1].together = txt; return s; };
+  const store = O.remember({ docs: {} }, withT('같은 자리에서 A'));
+  const e = O.merge(withT('같은 자리에서 A'), store); edit(e[1].rows[1], '고친 글'); O.remember(store, e);
+  const same1 = O.merge(withT('같은 자리에서 A'), store)[1].rows[1];
+  eq([same1.edited, same1.prev], ['고친 글', null]);
+  const diff = O.merge(withT('같은 자리에서 A·B'), store)[1].rows[1];
+  eq([diff.edited, diff.prev], [null, '고친 글']);
+  const gone = O.merge(withT(''), store)[1].rows[1];
+  eq([gone.edited, gone.prev], [null, '고친 글']);
+  const old = { docs: { D: { rows: { 'D|opinion|상세-04': { keys: ['k1', 'k2'], lines: {}, edited: '옛 글' } } } } };   // together 없이 저장된 기록
+  eq(O.merge(withT(''), old)[1].rows[1].edited, '옛 글');
+  eq(O.merge(withT('같은 자리에서 A'), old)[1].rows[1].prev, '옛 글');
 });
 
 t('merge_saved — 사라졌다 돌아온 행의 고친 글이 다시 보임', () => {

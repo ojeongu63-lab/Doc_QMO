@@ -2,6 +2,8 @@
 
 ui_run(tmp_path, docs, script) — script 는 뷰어가 뜬 뒤 도는 async 함수 몸통. return 한 값이 JSON 으로 돌아온다.
 쓸 수 있는 도우미: wait(ms), key('3'[, 요소]) — keydown 을 보냄(요소를 안 주면 지금 커서가 있는 요소).
+선별 도우미: DEC(문서 키, 체크, fi) — 브라우저에 저장된 결정(없으면 {}), CUR() — 지금 연 지적 [체크, fi], TAG() — 지금 지적 줄의 꼬리표 글.
+지적 열기는 파이썬 OPEN(탭, 체크, fi[, doc=문서 차례]) 가 JS 를 만든다.
 """
 import html as H
 import json
@@ -19,7 +21,18 @@ CHROME = shutil.which("google-chrome") or shutil.which("chromium") or shutil.whi
 pytestmark = pytest.mark.skipif(not CHROME, reason="Chrome 없음")
 
 HELP = ("const wait=ms=>new Promise(r=>setTimeout(r,ms));"
-        "const key=(k,el)=>(el||document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));")
+        "const key=(k,el)=>(el||document.activeElement||document.body).dispatchEvent(new KeyboardEvent('keydown',{key:k,bubbles:true,cancelable:true}));"
+        "const DEC=(dk,c,fi)=>{const d=DOCS.find(x=>QMO.sel.docKey(x)===dk),it=d&&QMO.sel.items(d).find(x=>x.check===c&&x.fi===fi);"
+        "const s=JSON.parse(localStorage.getItem('qmo.sel.v1')||'{}'),r=(s.docs||{})[dk];return (it&&r&&r.decisions[it.key])||{}};"
+        "const CUR=()=>curF?[GROUPS[curF[0]].checks[curF[1]].id,curF[2]]:null;"
+        "const TAG=()=>{const s=document.querySelector('#chk .fd.on .sg');return s?s.textContent:''};")
+
+
+def OPEN(tab, check, fi, doc=None):
+    """그 탭을 열고 그 체크의 fi 번째 지적을 누르는 JS. doc = 문서 차례(DOCS) — 공통 탭처럼 묶음이 문서마다 있을 때"""
+    d, c = "null" if doc is None else int(doc), json.dumps(check, ensure_ascii=False)
+    return (f"setTab('{tab}');showTab('chk');{{const gi=GROUPS.findIndex(g=>({d}===null||g.i==={d})&&(g.checks||[]).some(r=>r.id==={c}));"
+            f"const ci=GROUPS[gi].checks.findIndex(r=>r.id==={c});document.querySelector('#chk .fd[data-f=\"'+gi+':'+ci+':{int(fi)}\"]').click()}}")
 
 
 def ui_run(tmp_path, docs, script, profile=None, before="", server=False):
@@ -115,10 +128,10 @@ def test_bulk_rest_and_clear(tmp_path, docs):
       const clr=document.querySelector(`.selclr[data-ck="${ck}"]`);clr.click();const kept=c();
       ok=true;clr.click();return {a,one,sel,kept,asked,b:c()}""")
     n = int(r["a"].split("/")[1].split()[0])
-    assert r["a"] == f"고름 {n}/{n} ✓ · O 1 · 자체 0 · X {n - 1}" and r["one"] == "검토사항O"   # 나머지만 채움 — 먼저 고른 O 는 그대로
+    assert r["a"] == f"고름 {n}/{n} ✓ · O 1 · 자체 0 · 포함 0 · X {n - 1}" and r["one"] == "검토사항O"   # 나머지만 채움 — 먼저 고른 O 는 그대로
     assert not r["sel"]                                       # 일괄 채움은 단추로만(목록 상자는 화살표로 값이 바뀔 수 있어서)
     assert r["kept"] == r["a"] and r["asked"] == 2            # 비우기는 먼저 묻고, 아니라면 그대로
-    assert r["b"] == f"고름 0/{n} · O 0 · 자체 0 · X 0"
+    assert r["b"] == f"고름 0/{n} · O 0 · 자체 0 · 포함 0 · X 0"
 
 
 def test_choices_survive_reload(tmp_path, docs):
@@ -203,7 +216,7 @@ def test_download_file_shape(tmp_path, docs):
       return {name:__name,file:JSON.parse(await __blob.text()),k:at(0)}""")
     f, k = r["file"], r["k"]
     assert re.fullmatch(r"선별_XYZ-AN-001_XYZ-DS-001_\d{8}\.json", r["name"]), r["name"]
-    assert f["qmo_selection"] == 1 and sorted(f["docs"]) == ["XYZ-DS-001"]      # 결정이 있는 문서만
+    assert f["qmo_selection"] == 2 and sorted(f["docs"]) == ["XYZ-DS-001"]      # 결정이 있는 문서만
     assert f["docs"]["XYZ-DS-001"]["decisions"][k["key"]]["choice"] == "검토사항O"
 
 
@@ -388,6 +401,129 @@ def test_legacy_decision_shows_as_one_row(tmp_path, docs):
     assert r["rows"] == 1 and r["b"] == "TBD" and r["a"] == "RQ-FR-RS-BK-001" and "원문에서 찾음" in r["find"]
 
 
+# ---------------------------------------------------------------- 겹친 지적 묶기 — '포함' (설계: docs/superpowers/specs/2026-11-24-겹친-지적-묶기-design.md)
+# 견본 쌍: 상세-04·05·06·추적-03 의 0번이 강한 후보(대표 공통-06), 상세-04 1번은 후보 없음. 상세설계서 문서 키 XYZ-DS-001
+def test_into_button_and_key(tmp_path, docs):
+    """강한 후보: 단추 글에 대표가 보이고, 4 를 누르면 '포함 → 공통-06' 으로 저장되고 현황 줄에 센다"""
+    r = ui_run(tmp_path, docs, OPEN("detail", "상세-04", 0) + "const b=document.querySelector('#insp [data-pick=\"포함\"]').textContent;"
+               "const why=document.querySelector('#insp .selwhy').textContent;key('4');await wait(50);"
+               "return {b,why,dec:DEC('XYZ-DS-001','상세-04',0),bar:document.querySelector('#selcnt').textContent,more:document.querySelector('#selmore').textContent}")
+    assert "공통-06" in r["b"] and "1곳 모두" in r["why"]
+    assert r["dec"]["choice"] == "포함" and r["dec"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-06"}
+    assert "포함 1" in r["bar"] and "대표 없는 포함 1개" in r["more"]
+
+
+def test_loose_follows_head_choice(tmp_path, docs):
+    """대표(공통-06)를 검토사항O 로 고르면 알림이 사라지고, X 로 바꾸면 다시 뜬다"""
+    r = ui_run(tmp_path, docs, OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("common", "공통-06", 1, doc=1) +
+               "key('1');await wait(50);const a=document.querySelector('#selmore').textContent;" + OPEN("common", "공통-06", 1, doc=1) +
+               "key('3');await wait(50);return [a,document.querySelector('#selmore').textContent]")
+    assert "대표 없는 포함" not in r[0] and "대표 없는 포함 1개" in r[1]
+
+
+def test_owner_card_fills_strong_candidates(tmp_path, docs):
+    """공통-06 카드의 단추 — 강한 후보 넷 가운데 안 고른 것만 포함으로"""
+    r = ui_run(tmp_path, docs, OPEN("detail", "상세-05", 0) + "key('3');await wait(50);setTab('common');showTab('chk');await wait(50);"
+               "const b=document.querySelector('button.selinto');const t=b.textContent;b.click();await wait(50);"
+               "return {t,d:['상세-04','상세-05','상세-06','추적-03'].map(c=>DEC('XYZ-DS-001',c,0).choice)}")
+    assert "3개" in r["t"] and r["d"] == ["포함", "검토사항X", "포함", "포함"]
+
+
+def test_near_list_jumps(tmp_path, docs):
+    r = ui_run(tmp_path, docs, OPEN("common", "공통-06", 1, doc=1) + "const a=Array.from(document.querySelectorAll('#insp .selnear a'));"
+               "const n=a.map(x=>x.textContent);a[0].click();await wait(80);return {n,cur:CUR()}")
+    assert len(r["n"]) == 4 and "상세-04" in r["n"][0] and "1/1곳" in r["n"][0] and r["cur"] == ["상세-04", 0]
+
+
+def test_manual_into_without_candidate(tmp_path, docs):
+    """후보가 없는 지적: 4 는 넘어가지 않고 대표 고르는 칸으로, 목록에 자기 체크는 없다. 고른 대표는 Enter 로 확정(다음 지적으로 넘어가므로 다시 열어 본다)"""
+    r = ui_run(tmp_path, docs, OPEN("detail", "상세-04", 1) + "key('4');await wait(50);const s=document.querySelector('#selinto');"
+               "const o=Array.from(s.options).map(x=>x.value);const f=document.activeElement===s;"
+               "s.value='XYZ-DS-001|공통-10';s.dispatchEvent(new Event('change',{bubbles:true}));key('Enter',s);await wait(50);"
+               + OPEN("detail", "상세-04", 1) +
+               "return {o,f,dec:DEC('XYZ-DS-001','상세-04',1),tag:TAG(),lo:(document.querySelector('#insp .selloose')||{}).textContent||''}")
+    assert r["f"] and not any(v.endswith("|상세-04") for v in r["o"]) and "XYZ-DS-001|공통-06" in r["o"]
+    assert r["dec"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and "포함→공통-10" in r["tag"]
+    assert r["lo"] == "대표 없음 — 공통-10 에 검토사항O·자체수정으로 고른 지적이 아직 없어요"      # 같은 자리가 없는 체크 — 체크 단위로 본다
+
+
+# 대표 고르는 칸은 Enter·'확정' 단추로만 저장한다(사용자 결정 11-24) — Chrome 은 닫힌 목록 상자에서 ↑↓ 만 눌러도 change 를 내서,
+# 자체수정·메모를 적어 둔 지적에서 4 를 잘못 누르고 ↓ 로 넘어가려 하면 적어 둔 글이 말없이 지워졌다
+CHANGE = "const pick=(s,v)=>{s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))};"
+
+
+def test_into_chooser_needs_enter(tmp_path, docs):
+    """대표 고르는 칸: 값을 바꾸는 것만으로는 저장하지 않는다 — 적어 둔 자체수정이 남고, Enter 로 확정한다"""
+    r = ui_run(tmp_path, docs, CHANGE + OPEN("detail", "상세-04", 1) + "key('2');"
+               "const b=document.querySelector('#insp .selfb'),a=document.querySelector('#insp .selfa');"
+               "b.value='고칠 글';b.dispatchEvent(new Event('input',{bubbles:true}));a.value='고친 글';a.dispatchEvent(new Event('input',{bubbles:true}));"
+               "key('4',document.body);await wait(50);const s=document.querySelector('#insp #selinto'),f=document.activeElement===s;"
+               "pick(s,'XYZ-DS-001|공통-10');await wait(50);"
+               "const kept=DEC('XYZ-DS-001','상세-04',1),shown=['.selfb','.selfa'].map(c=>(document.querySelector('#insp '+c)||{}).value);"
+               "key('Enter',s);await wait(50);return {f,kept,shown,dec:DEC('XYZ-DS-001','상세-04',1),cur:CUR()}")
+    assert r["f"]                                                                    # 자체수정 지적에서도 4 는 칸으로 커서
+    assert r["kept"]["choice"] == "자체수정" and [(x["before"], x["after"]) for x in r["kept"]["fixes"]] == [("고칠 글", "고친 글")]
+    assert r["shown"] == ["고칠 글", "고친 글"]                                        # 화면의 수정 전·후도 그대로
+    assert r["dec"]["choice"] == "포함" and r["dec"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"}
+    assert r["cur"] != ["상세-04", 1]                                                 # Enter 로 확정하면 다음 안 고른 지적으로
+
+
+def test_into_chooser_escape_keeps_decision(tmp_path, docs):
+    """Esc: 저장하지 않고 칸에서 나온다 — 그 뒤 ↓ 는 다음 지적으로 간다. 이미 포함인 지적의 '대표 바꾸기' 칸은 지금 대표로 되돌려 보인다"""
+    r = ui_run(tmp_path, docs, CHANGE + OPEN("detail", "상세-04", 1) + "key('1');await wait(50);" + OPEN("detail", "상세-04", 1) +
+               "const n=document.querySelector('#insp #selnote');n.value='메모 글';n.dispatchEvent(new Event('input',{bubbles:true}));"
+               "key('4',document.body);await wait(50);const s=document.querySelector('#insp #selinto');"
+               "pick(s,'XYZ-DS-001|공통-10');key('Escape',s);await wait(50);"
+               "const a=DEC('XYZ-DS-001','상세-04',1),act=document.activeElement.tagName,box=!!document.querySelector('#insp #selinto'),"
+               "note=document.querySelector('#insp #selnote').value;"
+               "key('ArrowDown');await wait(50);const cur=CUR(),b=DEC('XYZ-DS-001','상세-04',1);"
+               + OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("detail", "상세-04", 0) +
+               "const t=document.querySelector('#insp #selinto'),v0=t.value;t.focus();pick(t,'XYZ-DS-001|공통-10');key('Escape',t);await wait(50);"
+               "return {a,act,box,note,cur,b,v0,c:DEC('XYZ-DS-001','상세-04',0),v1:(document.querySelector('#insp #selinto')||{}).value,"
+               "act2:document.activeElement.tagName}")
+    assert r["a"]["choice"] == "검토사항O" and r["a"]["note"] == "메모 글" and r["b"] == r["a"]   # 저장하지 않음 — 결정·메모 그대로
+    assert r["act"] == "BODY" and not r["box"] and r["note"] == "메모 글"                 # 칸을 닫고 커서는 칸 밖, 메모 칸은 그대로
+    assert r["cur"] != ["상세-04", 1]                                                      # 목록 쪽 키가 다시 먹는다
+    assert r["v0"] == "XYZ-DS-001|공통-06" and r["c"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-06"}
+    assert r["v1"] == "XYZ-DS-001|공통-06" and r["act2"] == "BODY"                          # '대표 바꾸기'는 지금 대표로 되돌려 보인다
+
+
+def test_into_chooser_ok_button(tmp_path, docs):
+    """마우스: 값을 고르고 '확정' 단추를 누르면 저장된다. 빈 첫 줄이면 저장하지 않는다. '대표 바꾸기'도 확정해야 바뀌고 메모는 남는다"""
+    r = ui_run(tmp_path, docs, CHANGE + OPEN("detail", "상세-04", 1) + "document.querySelector('#insp [data-pick=\"포함\"]').click();await wait(50);"
+               "const ok=()=>document.querySelector('#insp #selintook'),s=document.querySelector('#insp #selinto');"
+               "const text=ok().textContent,help=(document.querySelector('#insp .selintohelp')||{}).textContent||'';"
+               "ok().click();await wait(50);const a=DEC('XYZ-DS-001','상세-04',1),stay=CUR(),still=!!document.querySelector('#insp #selinto');"
+               "pick(s,'XYZ-DS-001|공통-10');await wait(50);const b=DEC('XYZ-DS-001','상세-04',1);"
+               "ok().click();await wait(50);const c=DEC('XYZ-DS-001','상세-04',1),moved=CUR();"
+               + OPEN("detail", "상세-04", 1) +
+               "const n=document.querySelector('#insp #selnote');n.value='같은 칸';n.dispatchEvent(new Event('input',{bubbles:true}));"
+               "pick(document.querySelector('#insp #selinto'),'XYZ-DS-001|공통-06');await wait(50);const d=DEC('XYZ-DS-001','상세-04',1);"
+               "ok().click();await wait(50);return {text,help,a,stay,still,b,c,moved,d,e:DEC('XYZ-DS-001','상세-04',1)}")
+    assert r["text"] == "확정" and r["help"] == "↑↓ 고르기 · Enter 확정 · Esc 닫기"
+    assert r["a"] == {} and r["stay"] == ["상세-04", 1] and r["still"]                   # 빈 첫 줄 — 아무 일도 없음
+    assert r["b"] == {}                                                                  # 값만 바꾸면 저장 안 함
+    assert r["c"]["choice"] == "포함" and r["c"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and r["moved"] != ["상세-04", 1]
+    assert r["d"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and r["d"]["note"] == "같은 칸"   # 대표 바꾸기도 값만으로는 안 바뀜
+    assert r["e"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-06"} and r["e"]["note"] == "같은 칸"   # 확정하면 바뀌고 메모는 남는다
+
+
+# 최종 검토의 재현: 상세-04 #0(4.2 칸) → 포함(공통-06), 공통-06 #0(4.1 — 다른 칸) → 검토사항O, 공통-06 #1(4.2 — 같은 칸) → 검토사항X
+SAME_X = (OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("common", "공통-06", 0, doc=1) + "key('1');await wait(50);"
+          + OPEN("common", "공통-06", 1, doc=1) + "key('3');await wait(50);")
+
+
+def test_loose_judged_at_same_place(tmp_path, docs):
+    """같은 자리를 가리킨 대표 지적이 검토사항X 면 대표 체크의 다른 지적이 검토사항O 여도 대표 없음 — 그 자리의 대표 지적을 O 로 고르면 사라진다"""
+    r = ui_run(tmp_path, docs, SAME_X + "const a=document.querySelector('#selmore').textContent;"
+               + OPEN("detail", "상세-04", 0) + "const lo=(document.querySelector('#insp .selloose')||{}).textContent||'';"
+               + OPEN("common", "공통-06", 1, doc=1) + "key('1');await wait(50);"
+               + "return {a,lo,b:document.querySelector('#selmore').textContent}")
+    assert "대표 없는 포함 1개" in r["a"]
+    assert r["lo"] == "대표 없음 — 같은 자리를 가리킨 공통-06 지적 가운데 검토사항O·자체수정으로 고른 것이 없어요"
+    assert "대표 없는 포함" not in r["b"]
+
+
 # ---------------------------------------------------------------- 의견서 (설계: docs/superpowers/specs/2026-11-20-검토의견서-design.md)
 # 가짜 서버 — window.__ans[주소 앞부분] = 답({status, body} 또는 그것을 돌려주는 함수(주소, 요청)). 받은 요청은 window.__req
 STUB = ("window.__req=[];window.__ans={};"
@@ -396,7 +532,7 @@ STUB = ("window.__req=[];window.__ans={};"
         "if(!k)return new Response('{}',{status:404});let a=window.__ans[k];if(typeof a==='function')a=a(u,o);"
         "return new Response(a.raw!==undefined?a.raw:JSON.stringify(a.body),{status:a.status||200,"
         "headers:{'Content-Type':a.type||'application/json'}})};")
-OPEN = "document.querySelector('#opnopen').click();await wait(300);"
+OPN_OPEN = "document.querySelector('#opnopen').click();await wait(300);"
 ROWS = ("const rows=()=>Array.from(document.querySelectorAll('#opn .opnrow')).map(r=>({key:r.dataset.row,"
         "text:r.querySelector('textarea').value,meta:r.textContent}));")
 TYPE = ("const type=(key,v)=>{const t=document.querySelector(`#opn textarea[data-row=\"${key}\"]`);t.value=v;"
@@ -424,6 +560,51 @@ def ans(obj):
     return "window.__ans['api/opinion']={body:" + json.dumps(obj, ensure_ascii=False) + "};"
 
 
+def test_opinion_warns_loose(tmp_path, docs):
+    """대표 없는 포함은 의견서 화면에 알리고, 요청의 items 에도 folds 에도 없다('넣지 않음' 줄에 포함으로 센다)"""
+    a, _ = opn_answer(docs, [])
+    r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPN_OPEN
+               + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
+               + "return {folds:q.folds,items:q.items.length,skip:document.querySelector('#opnskip').textContent,"
+               + "loose:(document.querySelector('#opnloose')||{}).textContent||''}", server=True)
+    assert "대표 없는 포함 1개" in r["loose"] and "· 포함 1" in r["skip"]
+    assert r["folds"] == [] and r["items"] == 0
+
+
+def test_opinion_loose_at_same_place(tmp_path, docs):
+    """최종 검토의 재현 — 같은 자리의 대표 지적이 검토사항X: 의견서 화면에 대표 없는 포함, 요청의 folds 에 없어 공통-06 행에 '함께 검출' 문장이 안 붙는다"""
+    from qmo.agent.docview import DocView
+    from qmo.opinion.rows import build, load_sentences
+    a, _ = opn_answer(docs, [(1, "공통-06", 0, "검토사항O")])
+    r = ui_run(tmp_path, docs, STUB + ans(a) + SAME_X + OPN_OPEN + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
+               + "return {q,skip:document.querySelector('#opnskip').textContent,loose:(document.querySelector('#opnloose')||{}).textContent||''}",
+               server=True)
+    q = r["q"]
+    assert q["folds"] == [] and [(x["check"], x["fi"]) for x in q["items"]] == [("공통-06", 0)]
+    assert "대표 없는 포함 1개" in r["loose"] and "· 포함 1" in r["skip"]
+    secs = build(q["docs"], q["items"], [DocView(d["blocks"], d["map"]) for d in docs], "안내", load_sentences(), q["folds"])
+    row = next(x for s in secs for x in s["rows"] if x["key"] == "XYZ-DS-001|opinion|공통-06")
+    assert row["together"] == "" and len(row["lines"]) == 1
+
+
+def test_opinion_warns_old_server(tmp_path, docs):
+    """새 화면이 옛 서버(folds 를 모름)와 이야기하면 — 포함을 보냈는데 답의 행에 together 가 하나도 없으면 알린다(최종 검토)"""
+    a, _ = opn_answer(docs, [(1, "공통-06", 1, "검토사항O")])                       # 새 서버: 행마다 together(빈 글이라도)
+    old = json.loads(json.dumps(a))
+    for s in old["sections"]:
+        for row in s["rows"]:
+            del row["together"]
+    look = ("const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body),w=document.querySelector('#opnold');"
+            "return {folds:q.folds.length,text:w?w.textContent:''}")
+    fold = OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("common", "공통-06", 1, doc=1) + "key('1');await wait(50);"
+    r = ui_run(tmp_path, docs, STUB + ans(old) + fold + OPN_OPEN + look, server=True)
+    assert r == {"folds": 1, "text": "서버가 옛 판이라 '포함'이 의견서에 반영되지 않았습니다 — 서버를 다시 켠 뒤 새로고침하세요"}
+    r = ui_run(tmp_path, docs, STUB + ans(a) + fold + OPN_OPEN + look, profile=tmp_path / "p2", server=True)
+    assert r == {"folds": 1, "text": ""}                                                # together 가 있으면 새 서버
+    r = ui_run(tmp_path, docs, STUB + ans(old) + DETAIL + OPN_OPEN + look, profile=tmp_path / "p3", server=True)
+    assert r == {"folds": 0, "text": ""}                                                # 포함을 안 보냈으면 알릴 것 없음
+
+
 def test_opinion_button_only_on_server(tmp_path, docs):
     q = DETAIL + "return !!document.querySelector('#opnopen')"
     assert ui_run(tmp_path, docs, q) is False
@@ -432,7 +613,7 @@ def test_opinion_button_only_on_server(tmp_path, docs):
 
 def test_opinion_opens_with_template_rows(tmp_path, docs):
     a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
-    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPEN
+    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPN_OPEN
                + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
                + "return {items:q.items.map(x=>x.key),docs:q.docs.map(d=>d.docno),rows:rows(),"
                + "first:document.querySelector('#opn .opnfirst').textContent,skip:document.querySelector('#opnskip').textContent}",
@@ -452,7 +633,7 @@ def test_edit_not_overwritten_by_agent(tmp_path, docs):
         {"state": "done", "done": 2, "total": 2, "lines": {keys[0]: line(keys[0], "- 에이전트 줄 1"), keys[1]: line(keys[1], "- 에이전트 줄 2")}},
         ensure_ascii=False) + "};window.__ans['api/opinion/agent']={body:{job:'j1'}};")
     r = ui_run(tmp_path, docs, STUB + ans(a) + agent + ROWS + TYPE + DETAIL
-               + "const fd=()=>document.querySelectorAll('#chk .fd');fd()[0].click();key('1');fd()[2].click();key('1');" + OPEN
+               + "const fd=()=>document.querySelectorAll('#chk .fd');fd()[0].click();key('1');fd()[2].click();key('1');" + OPN_OPEN
                + "type('XYZ-DS-001|opinion|상세-04','내가 고친 글');document.querySelector('#opnrun').click();await wait(2500);"
                + "const sent=JSON.parse(window.__req.find(x=>x.u==='api/opinion/agent').body);"
                + "return {rows:rows(),facts:sent.facts.map(f=>[f.key,f.head.length>0,f.template.slice(0,2)]),"
@@ -467,10 +648,10 @@ def test_edit_not_overwritten_by_agent(tmp_path, docs):
 def test_opinion_saved_across_reload(tmp_path, docs):
     a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
     prof = tmp_path / "prof"
-    ui_run(tmp_path, docs, STUB + ans(a) + TYPE + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPEN
+    ui_run(tmp_path, docs, STUB + ans(a) + TYPE + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPN_OPEN
            + "const w=document.querySelector('#opnwho');w.value='피검토기관';w.dispatchEvent(new Event('input',{bubbles:true}));"
            + "type('XYZ-DS-001|opinion|상세-04','고친 글');await wait(500);return 1", profile=prof, server=True)
-    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL + OPEN
+    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL + OPN_OPEN
                + "return {who:document.querySelector('#opnwho').value,rows:rows()}", profile=prof, server=True)
     assert r["who"] == "피검토기관" and r["rows"][1]["text"] == "고친 글"
 
@@ -481,7 +662,7 @@ def test_lost_job_keeps_lines(tmp_path, docs):
              "lines": {keys[0]: {"key": keys[0], "text": "- 받은 줄", "source": "agent", "reason": "", "looked": []}}}
     poll = ("let __n=0;window.__ans['api/opinion/agent?job=']=()=>(++__n===1?{body:" + json.dumps(first, ensure_ascii=False)
             + "}:{status:404,body:{error:'에이전트 일을 찾지 못했어요'}});window.__ans['api/opinion/agent']={body:{job:'j1'}};")
-    r = ui_run(tmp_path, docs, STUB + ans(a) + poll + ROWS + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPEN
+    r = ui_run(tmp_path, docs, STUB + ans(a) + poll + ROWS + DETAIL + "document.querySelector('#chk .fd').click();key('1');" + OPN_OPEN
                + "document.querySelector('#opnrun').click();await wait(3600);"
                + "return {rows:rows(),note:document.querySelector('#note').textContent,run:document.querySelector('#opnrun').disabled}",
                server=True)
@@ -492,7 +673,7 @@ def test_download_request_shape(tmp_path, docs):
     a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
     x = "window.__ans['api/opinion/xlsx']={raw:'PK',type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'};"
     r = ui_run(tmp_path, docs, CATCH + STUB + ans(a) + x + TYPE + DETAIL + "document.querySelector('#chk .fd').click();key('1');"
-               + OPEN + "type('XYZ-DS-001|opinion|상세-04','고친 글');document.querySelector('#opndl').click();await wait(300);"
+               + OPN_OPEN + "type('XYZ-DS-001|opinion|상세-04','고친 글');document.querySelector('#opndl').click();await wait(300);"
                + "return {name:__name,body:JSON.parse(window.__req.find(x=>x.u==='api/opinion/xlsx').body)}", server=True)
     b = r["body"]
     assert re.fullmatch(r"검토의견서_XYZ-AN-001_XYZ-DS-001_\d{8}\.xlsx", r["name"]), r["name"]
@@ -504,14 +685,14 @@ def test_download_request_shape(tmp_path, docs):
 
 def test_opinion_form_missing_message(tmp_path, docs):
     r = ui_run(tmp_path, docs, STUB + "window.__ans['api/opinion']={status:409,body:{error:'양식 파일이 없습니다 — templates/ 에 넣으세요'}};"
-               + DETAIL + OPEN + "return document.querySelector('#opn').textContent", server=True)
+               + DETAIL + OPN_OPEN + "return document.querySelector('#opn').textContent", server=True)
     assert "양식 파일이 없습니다" in r
 
 
 def test_opinion_storage_blocked_warns(tmp_path, docs):
     """브라우저 저장이 막히면 의견서 칸에도 알린다(선별 화면과 같게)"""
     a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
-    r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPEN + "const w=document.querySelector('#opnsavewarn');"
+    r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPN_OPEN + "const w=document.querySelector('#opnsavewarn');"
                "return {shown:!!w&&!w.hidden,text:w?w.textContent:''}", before=BLOCK, server=True)
     assert r["shown"] and "자동 저장" in r["text"]
 

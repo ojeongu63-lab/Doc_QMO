@@ -1,14 +1,17 @@
 // 선별 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 select.js. 시험: tests/js/select_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 저장소 꼴: {docs: {문서키: {name, decisions: {열쇠: 결정}}}}
-// 결정: {choice, note, loc, (doc), check, title, message, at, (fixes)} — choice 는 CHOICES 가운데 하나. 안 고름 = 기록 없음
+// 결정: {choice, note, loc, (doc), check, title, message, at, (fixes), (into)} — choice 는 ALL(CHOICES + 포함) 가운데 하나. 안 고름 = 기록 없음
+//       포함 = 다른 체크의 지적과 같은 문제라 그 체크(대표)에 묶는다. into = {doc: 문서 키(docKey), check: 체크 ID} — 대표가 있는 곳
 //       loc = 지적의 첫 다른 쪽 자리, doc = 그 자리가 다른 문서에 있으면(쌍 체크) 그 파일 이름
 //       자체수정은 fixes = [{loc, doc, before, after}] — 고칠 자리마다 수정 전·후(11-23). 예전 꼴(before·after·loc 한 벌)은 fixesOf 가 한 줄로 읽는다
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
 (function () {
   var S = QMO.sel = {};
-  S.CHOICES = ['검토사항O', '자체수정', '검토사항X'];
-  var FIELDS = { '검토사항O': ['note'], '자체수정': [], '검토사항X': ['note'] };   // 자체수정의 글 칸은 fixes(setFix)
+  S.CHOICES = ['검토사항O', '자체수정', '검토사항X'];   // 체크 카드의 '나머지 모두 →' 단추가 이것으로 그려진다 — 포함은 지적마다 대표를 골라야 해서 여기 넣지 않는다
+  S.INTO = '포함';
+  S.ALL = S.CHOICES.concat([S.INTO]);
+  var FIELDS = { '검토사항O': ['note'], '자체수정': [], '검토사항X': ['note'], '포함': ['note'] };   // 자체수정의 글 칸은 fixes(setFix)
   var TEXTS = ['note'], FIX = ['before', 'after'];
   var copy = function (x) { return JSON.parse(JSON.stringify(x)); };
 
@@ -40,7 +43,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var pl = places.filter(function (p) { return p.bad; })[0] || places[0];
         out.push({ key: k, check: r.id, ci: ci, fi: fi, title: f.title, message: f.message,
                    candidate: !!f.candidate, fix: f.fix || null, loc: pl ? pl.loc : null, doc: (pl && pl.doc) || null,
-                   places: places, align: f.align ? copy(f.align) : null });
+                   places: places, align: f.align ? copy(f.align) : null, overlap: f.overlap ? copy(f.overlap) : null });
       });
     });
     return out;
@@ -70,14 +73,17 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 고르기. 다른 값으로 바꾸면 딸린 칸을 비우고(자체수정은 처음 채우기), 같은 값이면 둔다
-  S.choose = function (rec, item, choice, now) {
+  // 포함은 into({doc, check} 둘 다)와 함께만 — 없으면 아무것도 바꾸지 않는다
+  S.choose = function (rec, item, choice, now, into) {
     var d = rec.decisions;
     if (!choice) { delete d[item.key]; return rec; }
+    if (choice === S.INTO && !(into && into.doc && into.check)) return rec;
     var old = d[item.key], same = !!old && old.choice === choice;
     var x = { choice: choice, note: same ? (old.note || '') : '', loc: item.loc, check: item.check,
               title: item.title, message: item.message, at: now };
     if (item.doc) x.doc = item.doc;
     if (choice === '자체수정') x.fixes = same ? S.fixesOf(old) : startFixes(item);
+    if (choice === S.INTO) x.into = { doc: into.doc, check: into.check };
     d[item.key] = x;
     return rec;
   };
@@ -162,12 +168,45 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   S.tally = function (items, rec) {
-    var n = { total: items.length, O: 0, self: 0, X: 0, none: 0 };
+    var n = { total: items.length, O: 0, self: 0, into: 0, X: 0, none: 0 };
     items.forEach(function (it) {
       var x = rec.decisions[it.key], c = x && x.choice;
-      if (c === '검토사항O') n.O++; else if (c === '자체수정') n.self++; else if (c === '검토사항X') n.X++; else n.none++;
+      if (c === '검토사항O') n.O++; else if (c === '자체수정') n.self++; else if (c === '포함') n.into++; else if (c === '검토사항X') n.X++; else n.none++;
     });
     return n;
+  };
+
+  // 대표 없는 포함 — units = [{dk, items, rec, (file)}](묶음의 문서마다, file = 그 문서의 파일 이름 map.file.name).
+  // 포함이 가리킨 문서(units 에서 dk 가 into.doc 인 것)·체크의 지적 가운데 검토사항O·자체수정인 것이 없으면 대표 없음(가리킨 문서가 units 에 없어도).
+  // 포함한 지적이 그 체크와 같은 자리를 가리켰으면(overlap.same 에 그 문서 파일·체크가 있음) 같은 자리의 지적만 본다 — 다른 칸의 지적이
+  // 검토사항O 여도 이 자리의 문제는 의견서에 안 나가서(최종 검토). 같은 자리가 없거나(손으로 고름) file 을 모르면(옛 호출) 체크 단위.
+  // → [{dk, key, into, (same: true — 같은 자리로 가렸음)}]
+  S.loose = function (units) {
+    var out = [];
+    units.forEach(function (u) {
+      u.items.forEach(function (it) {
+        var x = u.rec.decisions[it.key];
+        if (!x || x.choice !== S.INTO || !x.into) return;
+        var head = false, same = false;
+        units.forEach(function (v) {
+          if (v.dk !== x.into.doc) return;
+          var fis = null;                              // 같은 자리를 가리킨 대표 체크의 지적 차례들, 없으면 체크 단위
+          ((v.file && it.overlap && it.overlap.same) || []).forEach(function (g) {
+            if (g.doc === v.file && g.check === x.into.check) fis = g.fis;
+          });
+          if (fis) same = true;
+          v.items.forEach(function (h) {
+            var y = v.rec.decisions[h.key];
+            if (h.check === x.into.check && (!fis || fis.indexOf(h.fi) >= 0) && y && (y.choice === '검토사항O' || y.choice === '자체수정')) head = true;
+          });
+        });
+        if (head) return;
+        var e = { dk: u.dk, key: it.key, into: { doc: x.into.doc, check: x.into.check } };
+        if (same) e.same = true;
+        out.push(e);
+      });
+    });
+    return out;
   };
 
   // 지금 결과에 없는 결정. 그 체크가 지금 돌았으면 사라진 지적, 안 돌았으면(미수행·결과에 없음) 기다림
@@ -210,6 +249,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   }
   function compare(a, b) {
     if (a.choice !== b.choice) return 'conflict';
+    if (a.choice === S.INTO) {
+      var ai = a.into || {}, bi = b.into || {};
+      if (ai.doc !== bi.doc || ai.check !== bi.check) return 'conflict';
+    }
     var fill = false;
     for (var i = 0; i < TEXTS.length; i++) {
       var x = a[TEXTS[i]] || '', y = b[TEXTS[i]] || '';
@@ -279,18 +322,20 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   S.toFile = function (store, keys, now) {
     var docs = {};
     keys.forEach(function (k) { if (store.docs[k]) docs[k] = copy(store.docs[k]); });
-    return { qmo_selection: 1, made: now, docs: docs };
+    return { qmo_selection: 2, made: now, docs: docs };
   };
 
-  // 선별 파일 → 저장소. 꼴이 다르면 오류, 모르는 값의 결정은 버린다
+  // 선별 파일(판 1·2) → 저장소. 꼴이 다르면 오류, 모르는 값의 결정과 into 없는 포함은 버린다
   S.fromFile = function (obj) {
-    if (!obj || obj.qmo_selection !== 1 || !obj.docs || typeof obj.docs !== 'object') throw new Error('선별 파일이 아닙니다');
+    if (!obj || (obj.qmo_selection !== 1 && obj.qmo_selection !== 2) || !obj.docs || typeof obj.docs !== 'object') throw new Error('선별 파일이 아닙니다');
     var docs = {};
     Object.keys(obj.docs).forEach(function (dk) {
       var src = obj.docs[dk] || {}, D = {};
       Object.keys(src.decisions || {}).forEach(function (k) {
         var x = src.decisions[k];
-        if (x && S.CHOICES.indexOf(x.choice) >= 0) D[k] = copy(x);
+        if (!x || S.ALL.indexOf(x.choice) < 0) return;
+        if (x.choice === S.INTO && !(x.into && x.into.doc && x.into.check)) return;
+        D[k] = copy(x);
       });
       docs[dk] = { name: src.name || dk, decisions: D };
     });

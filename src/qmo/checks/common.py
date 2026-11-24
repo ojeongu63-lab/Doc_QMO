@@ -28,7 +28,7 @@ from collections import Counter, OrderedDict, defaultdict
 
 from .. import ids as iu
 from ..config import CFG
-from .base import K, check, clip, ev_row, evidence, finding, form_diff, is_tbd, place, result
+from .base import K, check, clip, cut, ev_row, evidence, finding, form_diff, is_tbd, place, result
 from .places import own_id_locs, table_label, unavailable
 
 GROUP = "공통사항"
@@ -348,8 +348,8 @@ def c05(m):
                 if len(ids) < 2 or any(ids <= x for x in done):        # 이미 낸 묶음에 들면 다시 내지 않는다
                     continue
                 done.append(ids)
-                fs.append(finding(f"{label} '{clip(nm, 40)}'", f"{label}이 같은 서로 다른 ID {len(ids)}개: {', '.join(sorted(ids))}",
-                                  [place(i, it["section_loc"], nm, True) for i, it in sorted(its.items())][:20]))
+                shown, spots = cut([place(i, it["section_loc"], nm, True) for i, it in sorted(its.items())], 20)
+                fs.append(finding(f"{label} '{clip(nm, 40)}'", f"{label}이 같은 서로 다른 ID {len(ids)}개: {', '.join(sorted(ids))}", shown, spots=spots))
             ev.append(ev_row(f"{kd} 이름", {A: f"{kd} 항목 {len(mine)}개의 장절 제목·본문 표 이름 (서로 다른 이름 {len(groups)}개)",
                                            B: ", ".join(f"'{clip(next(iter(g)), 20)}' {len(g)}개" for g in done[:6]) or "같은 이름 없음"},
                              {}, f"같은 이름 {len(done)}묶음" if done else "같은 이름 없음", [B] if done else []))
@@ -372,8 +372,8 @@ def c06(m):
         fields = Counter(x["where"] for _, x in xs)
         ftext = ", ".join(f"{f} {c}" if c > 1 else f for f, c in fields.items())
         head = f"TBD {len(xs)}곳" if set(n) == {"TBD"} else f"미작성 {len(xs)}곳(TBD {n['TBD']}, 양식 그대로 {n['양식']})"
-        fs.append(finding(sec_title(m, sec), f"{head} — {ftext}",
-                          [place(x["where"], x["loc"], x["text"], True) for _, x in xs][:30]))
+        shown, spots = cut([place(x["where"], x["loc"], x["text"], True) for _, x in xs], 30)
+        fs.append(finding(sec_title(m, sec), f"{head} — {ftext}", shown, spots=spots))
     A, B = "TBD", "양식 그대로"
     ev = []
     for sec in ([""] if "" in by else []) + [s["number"] for s in m["sections"]]:
@@ -541,8 +541,9 @@ def c09(m):
         undef = sorted(set(used) - set(defined))
         if undef:
             ids = sorted(x for c in undef for x in used[c])
+            shown, spots = cut([place("쓴 식별자", locs[x], x, True) for x in ids], 20)
             fs.append(finding(table_label(m, key), f"{label}표에 없는 코드를 씀: {', '.join(undef)} — {ids_count(ids)}",
-                              [place("쓴 식별자", locs[x], x, True) for x in ids[:20]] + [place(table_label(m, key), m["tables"][key]["loc"], "")]))
+                              shown + [place(table_label(m, key), m["tables"][key]["loc"], "")], spots=spots))
         unused = sorted(set(defined) - set(used))
         if unused:
             notes.append(f"{label}: 정의됐으나 이 문서에서 안 쓰는 코드 {', '.join(unused)}")
@@ -734,10 +735,11 @@ def c12(m):
         def flush():
             if run:
                 e0, x0 = run[0]
+                shown, spots = cut([place("목차 줄", e0["loc"], toc_line(e0), True)]
+                                   + [place(f"본문 {x['number']} (목차 {e['number']})", x["loc"], x["title"], True) for e, x in run], 21)
                 fs.append(finding(f"목차 '{clip(toc_line(e0), 40)}'",
                                   f"목차 번호와 본문 번호가 다름 — 여기서부터 {len(run)}줄 (목차 {e0['number']} / 본문 {x0['number']})",
-                                  [place("목차 줄", e0["loc"], toc_line(e0), True)]
-                                  + [place(f"본문 {x['number']} (목차 {e['number']})", x["loc"], x["title"], True) for e, x in run[:20]]))
+                                  shown, spots=spots))
                 run.clear()
         for e, x in pairs:
             if x is not None and e["number"] != x["number"]:
@@ -880,8 +882,8 @@ def c16(m):
         ids = sorted(xs)
         shown = ", ".join(ids[:8]) + (f" 외 {len(ids) - 8}개" if len(ids) > 8 else "")
         if c != main:
-            fs.append(finding(f"분류코드 {c}", f"분류코드가 {c}인 식별자 {len(ids)}개 — 주 분류코드는 {main}: {shown}",
-                              [place("식별자", xs[i], i, True) for i in ids[:20]]))
+            pl, spots = cut([place("식별자", xs[i], i, True) for i in ids], 20)
+            fs.append(finding(f"분류코드 {c}", f"분류코드가 {c}인 식별자 {len(ids)}개 — 주 분류코드는 {main}: {shown}", pl, spots=spots))
         ev.append(ev_row(f"분류코드 {c}", {A: f"{len(ids)}개", B: shown}, {B: xs[ids[0]]},
                          "주 분류코드" if c == main else f"다른 분류코드 — 주 분류코드는 {main}", [] if c == main else [A, B]))
     return result("공통-16", fs, summary=f"주 분류코드 {main}" + (f" · 다른 분류코드 {', '.join(c for c in codes if c != main)}" if len(codes) > 1 else ""),
@@ -943,9 +945,10 @@ def c18(m):
     def counts(xs):
         n = Counter(x["why"] for x in xs)
         return ", ".join(f"{w} {n[w]}" for w, _ in WHY if n[w])
-    fs = [finding(sec_title(m, sec), f"파란 글씨 {len(xs)}곳({counts(xs)})",
-                  [place(f"{x['where']} · {x['why']}", x["loc"], x["text"], True) for x in xs][:30])
-          for sec, xs in by.items()]
+    fs = []
+    for sec, xs in by.items():
+        shown, spots = cut([place(f"{x['where']} · {x['why']}", x["loc"], x["text"], True) for x in xs], 30)
+        fs.append(finding(sec_title(m, sec), f"파란 글씨 {len(xs)}곳({counts(xs)})", shown, spots=spots))
     A = "파란 글씨"
     ev = []
     for sec in ([""] if "" in by else []) + [s["number"] for s in m["sections"]]:
