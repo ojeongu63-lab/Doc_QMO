@@ -135,7 +135,7 @@ table.ev td[data-to]{cursor:pointer}table.ev td[data-to]:hover{outline:2px solid
 @media (max-width:1000px){body{height:auto;display:block}.wrap,body.pair .wrap,body.pair.insp .wrap{grid-template-columns:minmax(0,1fr);height:auto}
 nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
   main,main.two{display:block}.pane{height:auto}main.two .pane+.pane{border-left:0;border-top:2px solid var(--line)}}
-/* 선별 — 검토사항O 파랑 · 자체수정 노랑 · 검토사항X 회색 */
+/* 선별 — 검토사항O 파랑 · 자체수정 노랑 · 검토사항X 회색 · 포함 보라 */
 .selbar{border:1px solid var(--line);border-radius:8px;padding:7px 9px;margin:8px 0 10px;font-size:12.5px;background:var(--panel)}
 .selbar .selrow{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:5px 0}
 .selwarn{color:var(--bad);margin:4px 0}
@@ -145,6 +145,7 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 .sg.o,.pk.o.on{background:rgba(40,120,220,.18);border-color:#2878dc}
 .sg.s,.pk.s.on{background:rgba(220,160,20,.24);border-color:#c9900a}
 .sg.x,.pk.x.on{background:rgba(120,120,120,.24);border-color:#888}
+.sg.i,.pk.i.on{background:rgba(130,80,210,.2);border-color:#8250d2}
 #chk.selopen .fd[data-choice]{display:none}
 .selbox{border:1px solid var(--line);border-radius:8px;padding:8px;margin-bottom:12px}
 .selbtns{display:grid;gap:5px}.pk{display:flex;justify-content:space-between;align-items:center;font-weight:600}
@@ -180,3 +181,12 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 .selbox .selfl{display:flex;align-items:center;gap:6px;font-size:12.5px;margin-top:2px;color:var(--ink)}
 .selbox .selfl input{display:inline-block;width:auto;margin:0}
 .selfio{display:flex;align-items:center;gap:4px;margin:3px 0}.selbox .selfio input{flex:1;min-width:0;width:auto;margin:0;padding:3px 6px}
+
+/* 포함 — 강한 후보의 까닭, 대표 고르는 칸, 같은 자리의 다른 지적, 대표 카드의 '모두 포함으로' (select.js) */
+.selwhy{font-size:12px;color:var(--sub);margin:5px 2px 0}
+.selbox select{display:block;width:100%;margin-top:2px}
+.selto{font-size:13px;font-weight:600;margin-top:7px;overflow-wrap:anywhere}
+.selloose{font-size:12px;color:var(--bad);margin-top:2px}
+.selnear{border-top:1px solid var(--line);margin-top:9px;padding-top:6px;font-size:12.5px}.selnear .w{color:var(--sub);font-size:12px}
+.selnear a{display:block;color:var(--acc);text-decoration:none;padding:2px 0;overflow-wrap:anywhere}.selnear a:hover{text-decoration:underline}
+.selown{margin:4px 0 2px}.selown:empty{display:none}button.selinto{font-size:12px;padding:2px 6px}
