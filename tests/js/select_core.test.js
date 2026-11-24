@@ -349,6 +349,78 @@ t('loose — 대표(검토사항O·자체수정)가 없는 포함', () => {
   eq(S.loose(u()).length, 1);                                    // 가리킨 문서가 묶음에 없음
 });
 
+// 대표가 있는지를 같은 자리로 가린다(최종 검토) — 상세-04 #0 은 s0/p4 칸, 그 칸을 가리킨 공통-06 지적은 #1 뿐(#0 은 다른 칸 s0/p2).
+// overlap.same 의 doc 은 파일 이름이라 unit 의 file(문서의 map.file.name)과 견준다
+const FILE = 'ABC-DS-100_가짜_v1.0.hwpx';
+const sdoc = () => ({
+  name: 'ABC-DS-100_가짜_v1.0', map: { file: { docno: 'ABC-DS-100', name: FILE } }, checks: [
+    { id: '공통-06', verdict: '부적합', findings: [
+      { title: '4.1 TBD', message: '미작성', places: [{ loc: 's0/p2', bad: true }] },
+      { title: '4.2 TBD', message: '미작성', places: [{ loc: 's0/p4', bad: true }] }] },
+    { id: '상세-04', verdict: '부적합', findings: [
+      { title: '4.2 출처', message: '출처 빔', places: [{ loc: 's0/p4', bad: true }],
+        overlap: { total: 1, into: { doc: FILE, check: '공통-06' }, near: [{ doc: FILE, check: '공통-06', fi: 1, shared: 1 }], more: 0,
+                   same: [{ doc: FILE, check: '공통-06', fis: [1] }] } },
+      { title: '5.1 출처', message: '출처 꼴', places: [{ loc: 's0/p9', bad: true }] }] },
+    { id: '상세-05', verdict: '부적합', findings: [
+      { title: '부록 A', message: '없음', places: [{ loc: 's0/p7', bad: true }] }] }] });
+const sat = (xs, check, fi) => xs.filter(x => x.check === check && x.fi === fi)[0];
+
+t('loose — 같은 자리를 가리킨 대표 지적이 검토사항X 면, 대표 체크의 다른 지적이 검토사항O 여도 대표 없음(same: true)', () => {
+  const r = rec(), xs = S.items(sdoc()), u = [{ dk: 'ABC-DS-100', file: FILE, items: xs, rec: r }];
+  S.choose(r, sat(xs, '상세-04', 0), '포함', NOW, INTO);
+  S.choose(r, sat(xs, '공통-06', 0), '검토사항O', NOW);            // 다른 칸(4.1)
+  S.choose(r, sat(xs, '공통-06', 1), '검토사항X', NOW);            // 같은 칸(4.2)
+  eq(S.loose(u), [{ dk: 'ABC-DS-100', key: sat(xs, '상세-04', 0).key, into: INTO, same: true }]);
+  S.choose(r, sat(xs, '공통-06', 1), '자체수정', NOW);
+  eq(S.loose(u), []);                                              // 같은 자리의 대표 지적이 자체수정 — 대표 있음
+  S.choose(r, sat(xs, '공통-06', 1), '검토사항O', NOW);
+  eq(S.loose(u), []);
+  S.choose(r, sat(xs, '공통-06', 0), null, NOW);
+  eq(S.loose(u), []);                                              // 다른 칸의 지적은 상관없다
+});
+
+t('loose — 대표 체크와 같은 자리가 없는 포함(손으로 고름)은 체크 단위: 그 체크에 검토사항O·자체수정이 하나라도 있으면 대표 있음', () => {
+  const r = rec(), xs = S.items(sdoc()), u = [{ dk: 'ABC-DS-100', file: FILE, items: xs, rec: r }];
+  S.choose(r, sat(xs, '상세-04', 1), '포함', NOW, INTO);              // 겹침 정보 없음
+  S.choose(r, sat(xs, '상세-04', 0), '포함', NOW, { doc: 'ABC-DS-100', check: '상세-05' });   // same 에 상세-05 가 없음
+  S.choose(r, sat(xs, '공통-06', 0), '검토사항O', NOW); S.choose(r, sat(xs, '공통-06', 1), '검토사항X', NOW);
+  S.choose(r, sat(xs, '상세-05', 0), '검토사항O', NOW);
+  eq(S.loose(u), []);
+  S.choose(r, sat(xs, '공통-06', 0), '검토사항X', NOW); S.choose(r, sat(xs, '상세-05', 0), '검토사항X', NOW);
+  eq(S.loose(u).map(x => [x.key, x.into.check, 'same' in x]),
+     [[sat(xs, '상세-04', 0).key, '상세-05', false], [sat(xs, '상세-04', 1).key, '공통-06', false]]);
+});
+
+t('loose — file 없는 unit(옛 호출)은 체크 단위 그대로', () => {
+  const r = rec(), xs = S.items(sdoc()), u = [{ dk: 'ABC-DS-100', items: xs, rec: r }];
+  S.choose(r, sat(xs, '상세-04', 0), '포함', NOW, INTO);
+  S.choose(r, sat(xs, '공통-06', 0), '검토사항O', NOW); S.choose(r, sat(xs, '공통-06', 1), '검토사항X', NOW);
+  eq(S.loose(u), []);
+  S.choose(r, sat(xs, '공통-06', 0), '검토사항X', NOW);
+  eq(S.loose(u), [{ dk: 'ABC-DS-100', key: sat(xs, '상세-04', 0).key, into: INTO }]);
+});
+
+t('loose — 대표가 짝의 다른 문서면 그 문서(unit)의 file 로 same 을 찾는다', () => {
+  const AF = 'ABC-AN-100_가짜_v1.0.hwpx';
+  const an = { name: 'ABC-AN-100_가짜_v1.0', map: { file: { docno: 'ABC-AN-100', name: AF } }, checks: [
+    { id: '공통-06', verdict: '부적합', findings: [
+      { title: '2.1 TBD', message: '미작성', places: [{ loc: 's0/p3', bad: true }] },
+      { title: '2.2 TBD', message: '미작성', places: [{ loc: 's0/p5', bad: true }] }] }] };
+  const ds = { name: 'ABC-DS-100_가짜_v1.0', map: { file: { docno: 'ABC-DS-100', name: FILE } }, checks: [
+    { id: '추적-02', verdict: '부적합', findings: [
+      { title: 'RQ-1', message: '미반영', places: [{ loc: 's0/p5', bad: true, doc: AF }],
+        overlap: { total: 1, into: { doc: AF, check: '공통-06' }, near: [{ doc: AF, check: '공통-06', fi: 1, shared: 1 }], more: 0,
+                   same: [{ doc: AF, check: '공통-06', fis: [1] }] } }] }] };
+  const ra = { decisions: {} }, rd = { decisions: {} }, xa = S.items(an), xd = S.items(ds), to = { doc: 'ABC-AN-100', check: '공통-06' };
+  const u = [{ dk: 'ABC-AN-100', file: AF, items: xa, rec: ra }, { dk: 'ABC-DS-100', file: FILE, items: xd, rec: rd }];
+  S.choose(rd, xd[0], '포함', NOW, to);
+  S.choose(ra, sat(xa, '공통-06', 0), '검토사항O', NOW);
+  eq(S.loose(u), [{ dk: 'ABC-DS-100', key: xd[0].key, into: to, same: true }]);
+  S.choose(ra, sat(xa, '공통-06', 1), '검토사항O', NOW);
+  eq(S.loose(u), []);
+});
+
 t('merge — 옛 기록과 포함: 한쪽만 고름, into 가 다르면 엇갈림', () => {
   const k = S.items(odoc())[1].key, mk = into => ({ docs: { 'ABC-DS-100': { name: 'n', decisions: { [k]: { choice: '포함', into: into, note: '', at: NOW } } } } });
   eq(S.merge({ docs: {} }, mk(INTO)).added, 1);

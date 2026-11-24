@@ -440,9 +440,26 @@ def test_manual_into_without_candidate(tmp_path, docs):
     r = ui_run(tmp_path, docs, OPEN("detail", "상세-04", 1) + "key('4');await wait(50);const s=document.querySelector('#selinto');"
                "const o=Array.from(s.options).map(x=>x.value);const f=document.activeElement===s;"
                "s.value='XYZ-DS-001|공통-10';s.dispatchEvent(new Event('change',{bubbles:true}));await wait(50);"
-               "return {o,f,dec:DEC('XYZ-DS-001','상세-04',1),tag:TAG()}")
+               "return {o,f,dec:DEC('XYZ-DS-001','상세-04',1),tag:TAG(),lo:(document.querySelector('#insp .selloose')||{}).textContent||''}")
     assert r["f"] and not any(v.endswith("|상세-04") for v in r["o"]) and "XYZ-DS-001|공통-06" in r["o"]
     assert r["dec"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and "포함→공통-10" in r["tag"]
+    assert r["lo"] == "대표 없음 — 공통-10 에 검토사항O·자체수정으로 고른 지적이 아직 없어요"      # 같은 자리가 없는 체크 — 체크 단위로 본다
+
+
+# 최종 검토의 재현: 상세-04 #0(4.2 칸) → 포함(공통-06), 공통-06 #0(4.1 — 다른 칸) → 검토사항O, 공통-06 #1(4.2 — 같은 칸) → 검토사항X
+SAME_X = (OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("common", "공통-06", 0, doc=1) + "key('1');await wait(50);"
+          + OPEN("common", "공통-06", 1, doc=1) + "key('3');await wait(50);")
+
+
+def test_loose_judged_at_same_place(tmp_path, docs):
+    """같은 자리를 가리킨 대표 지적이 검토사항X 면 대표 체크의 다른 지적이 검토사항O 여도 대표 없음 — 그 자리의 대표 지적을 O 로 고르면 사라진다"""
+    r = ui_run(tmp_path, docs, SAME_X + "const a=document.querySelector('#selmore').textContent;"
+               + OPEN("detail", "상세-04", 0) + "const lo=(document.querySelector('#insp .selloose')||{}).textContent||'';"
+               + OPEN("common", "공통-06", 1, doc=1) + "key('1');await wait(50);"
+               + "return {a,lo,b:document.querySelector('#selmore').textContent}")
+    assert "대표 없는 포함 1개" in r["a"]
+    assert r["lo"] == "대표 없음 — 같은 자리를 가리킨 공통-06 지적 가운데 검토사항O·자체수정으로 고른 것이 없어요"
+    assert "대표 없는 포함" not in r["b"]
 
 
 # ---------------------------------------------------------------- 의견서 (설계: docs/superpowers/specs/2026-11-20-검토의견서-design.md)
@@ -482,13 +499,48 @@ def ans(obj):
 
 
 def test_opinion_warns_loose(tmp_path, docs):
-    """대표 없는 포함은 의견서 화면에 알리고, 요청에는 folds 로 실린다(items 에는 없다)"""
+    """대표 없는 포함은 의견서 화면에 알리고, 요청의 items 에도 folds 에도 없다('넣지 않음' 줄에 포함으로 센다)"""
     a, _ = opn_answer(docs, [])
     r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPN_OPEN
                + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
-               + "return {folds:q.folds,items:q.items.length,txt:document.querySelector('#opn').textContent}", server=True)
-    assert "대표 없는 포함 1개" in r["txt"] and "포함 1" in r["txt"]
-    assert len(r["folds"]) == 1 and r["folds"][0]["check"] == "상세-04" and r["folds"][0]["into_check"] == "공통-06" and r["items"] == 0
+               + "return {folds:q.folds,items:q.items.length,skip:document.querySelector('#opnskip').textContent,"
+               + "loose:(document.querySelector('#opnloose')||{}).textContent||''}", server=True)
+    assert "대표 없는 포함 1개" in r["loose"] and "· 포함 1" in r["skip"]
+    assert r["folds"] == [] and r["items"] == 0
+
+
+def test_opinion_loose_at_same_place(tmp_path, docs):
+    """최종 검토의 재현 — 같은 자리의 대표 지적이 검토사항X: 의견서 화면에 대표 없는 포함, 요청의 folds 에 없어 공통-06 행에 '함께 검출' 문장이 안 붙는다"""
+    from qmo.agent.docview import DocView
+    from qmo.opinion.rows import build, load_sentences
+    a, _ = opn_answer(docs, [(1, "공통-06", 0, "검토사항O")])
+    r = ui_run(tmp_path, docs, STUB + ans(a) + SAME_X + OPN_OPEN + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
+               + "return {q,skip:document.querySelector('#opnskip').textContent,loose:(document.querySelector('#opnloose')||{}).textContent||''}",
+               server=True)
+    q = r["q"]
+    assert q["folds"] == [] and [(x["check"], x["fi"]) for x in q["items"]] == [("공통-06", 0)]
+    assert "대표 없는 포함 1개" in r["loose"] and "· 포함 1" in r["skip"]
+    secs = build(q["docs"], q["items"], [DocView(d["blocks"], d["map"]) for d in docs], "안내", load_sentences(), q["folds"])
+    row = next(x for s in secs for x in s["rows"] if x["key"] == "XYZ-DS-001|opinion|공통-06")
+    assert row["together"] == "" and len(row["lines"]) == 1
+
+
+def test_opinion_warns_old_server(tmp_path, docs):
+    """새 화면이 옛 서버(folds 를 모름)와 이야기하면 — 포함을 보냈는데 답의 행에 together 가 하나도 없으면 알린다(최종 검토)"""
+    a, _ = opn_answer(docs, [(1, "공통-06", 1, "검토사항O")])                       # 새 서버: 행마다 together(빈 글이라도)
+    old = json.loads(json.dumps(a))
+    for s in old["sections"]:
+        for row in s["rows"]:
+            del row["together"]
+    look = ("const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body),w=document.querySelector('#opnold');"
+            "return {folds:q.folds.length,text:w?w.textContent:''}")
+    fold = OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("common", "공통-06", 1, doc=1) + "key('1');await wait(50);"
+    r = ui_run(tmp_path, docs, STUB + ans(old) + fold + OPN_OPEN + look, server=True)
+    assert r == {"folds": 1, "text": "서버가 옛 판이라 '포함'이 의견서에 반영되지 않았습니다 — 서버를 다시 켠 뒤 새로고침하세요"}
+    r = ui_run(tmp_path, docs, STUB + ans(a) + fold + OPN_OPEN + look, profile=tmp_path / "p2", server=True)
+    assert r == {"folds": 1, "text": ""}                                                # together 가 있으면 새 서버
+    r = ui_run(tmp_path, docs, STUB + ans(old) + DETAIL + OPN_OPEN + look, profile=tmp_path / "p3", server=True)
+    assert r == {"folds": 0, "text": ""}                                                # 포함을 안 보냈으면 알릴 것 없음
 
 
 def test_opinion_button_only_on_server(tmp_path, docs):

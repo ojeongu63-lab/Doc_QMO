@@ -3,6 +3,8 @@
 
 가리킨 자리 = spots(자리를 잘라 실은 지적의 전체)가 있으면 그것, 없으면 places 가운데 bad 이고 loc 이 있는 것.
 (문서 파일 이름, loc) 쌍으로 견준다 — doc 이 비면 그 결과가 붙은 문서. 후보(candidate)·자리 없는 지적에는 붙이지 않는다.
+overlap = {total, into, near, more, same}. near 는 화면용(함께 가리킨 자리 수 차례, near_max 개까지), same 은 자르지 않은 전체를
+문서·체크마다 지적 차례로 — 선별 화면이 '대표가 있다'를 같은 자리의 대표 지적으로 가린다(select_core.js S.loose).
 base.py 가 run_all 끝에서 부르므로 base 를 가져오지 않는다.
 """
 from collections import OrderedDict
@@ -45,7 +47,11 @@ def attach(results, names):
         if not into and not near:
             continue
         near.sort()
+        same = OrderedDict()                     # (문서 차례, 체크 차례) → {doc, check, fis} — 문서 연 차례 → 체크 차례 → 지적 차례
+        for _, dj, cj, fj, cid2 in sorted(near, key=lambda x: x[1:4]):
+            same.setdefault((dj, cj), OrderedDict(doc=names[dj], check=cid2, fis=[]))["fis"].append(fj)
         f["overlap"] = OrderedDict(
             total=len(sp), into=into,
             near=[OrderedDict(doc=names[dj], check=cid2, fi=fj, shared=-neg) for neg, dj, _, fj, cid2 in near[:near_max]],
-            more=max(0, len(near) - near_max))
+            more=max(0, len(near) - near_max),
+            same=list(same.values()))

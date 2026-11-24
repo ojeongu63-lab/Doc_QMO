@@ -210,8 +210,9 @@ const selStrong=it=>{const o=it.overlap&&it.overlap.into,i=o?selFileDoc(o.doc):-
 const selDocTag=(dk,own)=>{if(dk===own)return '';const i=selKeyDoc(dk);return `[${(i>=0&&{AN:'기본',DS:'상세'}[kindOf(DOCS[i])])||dk}] `};
 const selCkName=(x,own)=>selDocTag(x.doc,own)+x.check;
 const selAskOf=e=>e.dk+'\u0001'+e.key;
-// 대표 없는 포함(묶음 전체, 네 탭) → [{dk, key, into}]
-const selLoose=()=>UNIT?QMO.sel.loose(UNIT.docs.map(i=>{const dk=QMO.sel.docKey(DOCS[i]);return {dk,items:QMO.sel.items(DOCS[i]),rec:selRecOf(dk)}})):[];
+// 대표 없는 포함(묶음 전체, 네 탭) → [{dk, key, into, (same)}]. file(파일 이름)이 있어야 같은 자리의 대표 지적으로 가린다(overlap.same 의 doc 이 파일 이름)
+const selLoose=()=>UNIT?QMO.sel.loose(UNIT.docs.map(i=>{const d=DOCS[i],dk=QMO.sel.docKey(d);
+  return {dk,items:QMO.sel.items(d),rec:selRecOf(dk),file:(d.map&&d.map.file&&d.map.file.name)||null}})):[];
 // 같은 자리의 다른 지적 — 문서를 묶음에서 못 찾으면 뺀다 → [{dk, check, fi, shared, title}]
 function selNearRows(it){
   const o=it.overlap;if(!o||!o.near)return [];
@@ -231,12 +232,12 @@ function selIntoBox(e,d){
   const os=near.length?`<optgroup label="같은 자리">${near.map(k=>opt(k,sum[k])).join('')}</optgroup><optgroup label="그 밖의 체크">${rest.map(k=>opt(k)).join('')}</optgroup>`:rest.map(k=>opt(k)).join('');
   return `<label>${now?'대표 바꾸기':'어느 체크에 포함할까요'}<select id="selinto">${now?'':'<option value="">대표 체크 고르기…</option>'}${lost?opt(now):''}${os}</select></label>`;
 }
-// 포함을 고른 뒤 — 대표 체크, 그 체크에 아직 검토사항O·자체수정이 없으면(대표 없는 포함) 그 사실
+// 포함을 고른 뒤 — 대표 체크, 대표 없는 포함이면 그 사실. 같은 자리로 가렸으면(그 자리를 가리킨 대표 체크의 지적이 검토사항O·자체수정이 아님) 그렇게 적는다
 function selIntoNow(e,d){
   const x=d.into;if(!x)return '';
-  const r=selCkOf(x.doc,x.check),n=selCkName(x,e.dk),loose=selLoose().some(y=>y.dk===e.dk&&y.key===e.key);
-  return `<div class="selto">→ ${esc(n)}${r?' '+esc(r.name):''}</div>`
-    +(loose?`<div class="selloose">대표 없음 — ${esc(n)} 에 검토사항O·자체수정으로 고른 지적이 아직 없어요</div>`:'');
+  const r=selCkOf(x.doc,x.check),n=selCkName(x,e.dk),lo=selLoose().find(y=>y.dk===e.dk&&y.key===e.key);
+  const why=lo&&(lo.same?`같은 자리를 가리킨 ${esc(n)} 지적 가운데 검토사항O·자체수정으로 고른 것이 없어요`:`${esc(n)} 에 검토사항O·자체수정으로 고른 지적이 아직 없어요`);
+  return `<div class="selto">→ ${esc(n)}${r?' '+esc(r.name):''}</div>`+(lo?`<div class="selloose">대표 없음 — ${why}</div>`:'');
 }
 // 같은 자리의 다른 지적 — 고른 값과 상관없이 늘 보인다. 누르면 그 지적으로(selJump)
 function selNearBox(e){

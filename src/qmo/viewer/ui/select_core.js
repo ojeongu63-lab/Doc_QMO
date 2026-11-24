@@ -176,23 +176,34 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return n;
   };
 
-  // 대표 없는 포함 — units = [{dk, items, rec}](묶음의 문서마다). 포함이 가리킨 문서·체크의 지적 가운데
-  // 검토사항O·자체수정인 것이 없으면(가리킨 문서가 units 에 없어도) 대표 없음. → [{dk, key, into}]
+  // 대표 없는 포함 — units = [{dk, items, rec, (file)}](묶음의 문서마다, file = 그 문서의 파일 이름 map.file.name).
+  // 포함이 가리킨 문서(units 에서 dk 가 into.doc 인 것)·체크의 지적 가운데 검토사항O·자체수정인 것이 없으면 대표 없음(가리킨 문서가 units 에 없어도).
+  // 포함한 지적이 그 체크와 같은 자리를 가리켰으면(overlap.same 에 그 문서 파일·체크가 있음) 같은 자리의 지적만 본다 — 다른 칸의 지적이
+  // 검토사항O 여도 이 자리의 문제는 의견서에 안 나가서(최종 검토). 같은 자리가 없거나(손으로 고름) file 을 모르면(옛 호출) 체크 단위.
+  // → [{dk, key, into, (same: true — 같은 자리로 가렸음)}]
   S.loose = function (units) {
     var out = [];
     units.forEach(function (u) {
       u.items.forEach(function (it) {
         var x = u.rec.decisions[it.key];
         if (!x || x.choice !== S.INTO || !x.into) return;
-        var head = false;
+        var head = false, same = false;
         units.forEach(function (v) {
           if (v.dk !== x.into.doc) return;
+          var fis = null;                              // 같은 자리를 가리킨 대표 체크의 지적 차례들, 없으면 체크 단위
+          ((v.file && it.overlap && it.overlap.same) || []).forEach(function (g) {
+            if (g.doc === v.file && g.check === x.into.check) fis = g.fis;
+          });
+          if (fis) same = true;
           v.items.forEach(function (h) {
             var y = v.rec.decisions[h.key];
-            if (h.check === x.into.check && y && (y.choice === '검토사항O' || y.choice === '자체수정')) head = true;
+            if (h.check === x.into.check && (!fis || fis.indexOf(h.fi) >= 0) && y && (y.choice === '검토사항O' || y.choice === '자체수정')) head = true;
           });
         });
-        if (!head) out.push({ dk: u.dk, key: it.key, into: { doc: x.into.doc, check: x.into.check } });
+        if (head) return;
+        var e = { dk: u.dk, key: it.key, into: { doc: x.into.doc, check: x.into.check } };
+        if (same) e.same = true;
+        out.push(e);
       });
     });
     return out;

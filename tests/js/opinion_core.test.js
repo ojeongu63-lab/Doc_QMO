@@ -52,9 +52,31 @@ t('request — 포함은 items 에서 빠지고 folds 로, skipped 에 포함·�
   S.choose(rec, its.find(x => x.check === '추적-03'), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-99' });
   const q = O.request([d], () => rec);
   eq(q.items.map(x => x.check), ['공통-06']);
-  eq(q.folds, [{ doc: 0, check: '상세-04', check_name: '출처 기입 양식', into_doc: 0, into_check: '공통-06' },
-               { doc: 0, check: '추적-03', check_name: '역방향 출처 존재', into_doc: 0, into_check: '공통-99' }]);
+  eq(q.folds, [{ doc: 0, check: '상세-04', check_name: '출처 기입 양식', into_doc: 0, into_check: '공통-06' }]);   // 대표 없는 포함(추적-03)은 folds 에 안 싣는다
   eq([q.skipped.into, q.skipped.loose], [2, 1]);
+});
+
+t('request — 같은 자리의 대표 지적이 검토사항X 면 대표 없는 포함: folds 에 안 싣고(함께 검출 문장이 거짓이 되지 않게) 넣지 않은 것으로 센다', () => {
+  // 상세-04 #0 은 4.2 칸(s0/p4), 그 칸을 가리킨 공통-06 지적은 #1. #0 은 다른 칸(s0/p2)
+  const FILE = 'ABC-DS-100_가짜.hwpx';
+  const d = { name: 'ABC-DS-100_가짜', path: '샘플/ABC-DS-100.hwpx',
+    map: { kind: 'DS', file: { name: FILE, docno: 'ABC-DS-100', title: '가짜' } }, checks: [
+      { id: '공통-06', name: 'TBD·미작성', verdict: '부적합', findings: [
+        { title: '4.1 목록', message: 'TBD', places: [{ loc: 's0/p2', bad: true }] },
+        { title: '4.2 목록', message: 'TBD', places: [{ loc: 's0/p4', bad: true }] }] },
+      { id: '상세-04', name: '출처 기입 양식', verdict: '부적합', findings: [
+        { title: '4.2 출처', message: '출처 빔', places: [{ loc: 's0/p4', bad: true }],
+          overlap: { total: 1, into: { doc: FILE, check: '공통-06' }, near: [{ doc: FILE, check: '공통-06', fi: 1, shared: 1 }], more: 0,
+                     same: [{ doc: FILE, check: '공통-06', fis: [1] }] } }] }] };
+  const rec = { decisions: {} }, its = S.items(d), at = (c, fi) => its.find(x => x.check === c && x.fi === fi);
+  S.choose(rec, at('상세-04', 0), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-06' });
+  S.choose(rec, at('공통-06', 0), '검토사항O', NOW);
+  S.choose(rec, at('공통-06', 1), '검토사항X', NOW);
+  const q = O.request([d], () => rec);
+  eq([q.items.map(x => x.title), q.folds, q.skipped.into, q.skipped.loose], [['4.1 목록'], [], 1, 1]);
+  S.choose(rec, at('공통-06', 1), '검토사항O', NOW);
+  const q2 = O.request([d], () => rec);
+  eq([q2.folds, q2.skipped.into, q2.skipped.loose], [[{ doc: 0, check: '상세-04', check_name: '출처 기입 양식', into_doc: 0, into_check: '공통-06' }], 1, 0]);
 });
 
 t('body — 함께 검출 문장은 지적 줄 뒤, 요청 앞', () => {

@@ -3,7 +3,8 @@
 // 열면 틀 초안('가')이 바로 보이고, '에이전트로 쓰기'를 누르면 끝난 줄부터 바뀐다. 검토자가 고친 행은 에이전트 결과가 덮지 않는다.
 // 보인 초안 전체(에이전트 줄·까닭·찾아본 곳)·고친 글·피검토기관·날짜는 브라우저에 자동 저장 — 다시 열면 저장된 그대로(qmo.opn.v1)
 const OPN_KEY='qmo.opn.v1';
-let OPN=null,OPNS={docs:{},reviewee:'',date:''},OPN_TMR=null,OPNOK=true;   // OPNOK = 브라우저 저장이 되나   // OPN = 지금 칸 {unit, req, sections, org, err, loading, job, prog}
+let OPN=null,OPNS={docs:{},reviewee:'',date:''},OPN_TMR=null,OPNOK=true;   // OPNOK = 브라우저 저장이 되나   // OPN = 지금 칸 {unit, req, sections, org, err, loading, job, prog, old}
+// old = 서버가 옛 판(folds 를 모름) — 포함을 보냈는데 답의 행에 together 가 하나도 없음. 새 서버는 행마다 together(없으면 '')를 준다
 function opnLoad(){
   try{const s=localStorage.getItem(OPN_KEY);if(s){const o=JSON.parse(s);OPNS={docs:o.docs||{},reviewee:o.reviewee||'',date:o.date||''}}}
   catch(e){OPNOK=false}
@@ -32,11 +33,12 @@ async function opnOpen(){
   if(OPN&&OPN.job&&OPN.unit===UNIT.key){opnDraw();return}          // 에이전트가 쓰는 중이면 그대로 보인다
   opnLoad();
   const req=QMO.opn.request(UNIT.docs.map(i=>DOCS[i]),dk=>selRecOf(dk));
-  const o=OPN={unit:UNIT.key,req,sections:[],org:'',err:'',loading:true,job:null,prog:null};
+  const o=OPN={unit:UNIT.key,req,sections:[],org:'',err:'',loading:true,job:null,prog:null,old:false};
   opnDraw();
   try{
     const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items,folds:req.folds});const j=await r.json();
     if(!r.ok)throw new Error(j.error||('서버 오류 '+r.status));
+    o.old=req.folds.length>0&&!(j.sections||[]).some(s=>(s.rows||[]).some(x=>'together' in x));
     o.org=j.org||'';o.sections=QMO.opn.merge(j.sections||[],OPNS);
     opnSave(o);
   }catch(e){o.err='의견서 초안을 만들지 못했어요: '+(e.message||e)}
@@ -84,6 +86,7 @@ function opnDraw(){
   h+=`<div class="w" id="opnskip">넣지 않음: 안 고른 지적 ${sk.none} · 검토사항X ${sk.X}${sk.into?` · 포함 ${sk.into}`:''}`
     +`${sk.gone?` · 사라진 지적 ${sk.gone}`:''}${sk.waiting?` · 아직 안 돈 체크의 결정 ${sk.waiting}(공통-14 를 돌리면 들어가요)`:''}</div>`;
   if(sk.loose>0)h+=`<div class="w opnwarn" id="opnloose">대표 없는 포함 ${sk.loose}개 — 이 지적들은 어느 행에도 없습니다</div>`;
+  if(OPN.old)h+=`<div class="w opnwarn" id="opnold">서버가 옛 판이라 '포함'이 의견서에 반영되지 않았습니다 — 서버를 다시 켠 뒤 새로고침하세요</div>`;
   h+=`<div class="w opnwarn" id="opnsavewarn"${OPNOK?' hidden':''}>자동 저장이 안 됩니다 — 고친 글은 이 칸을 닫기 전에 엑셀로 받아 두세요</div>`;
   if(has&&!OPN.org)h+='<div class="w opnwarn">검토기관명이 서버에 설정되지 않아 {{검토기관명}} 으로 둬요 — .qmo.env 의 QMO_REVIEW_ORG</div>';
   if(has)h+=`<div class="w" id="opntally">${esc(opnTallyText())}</div>`;

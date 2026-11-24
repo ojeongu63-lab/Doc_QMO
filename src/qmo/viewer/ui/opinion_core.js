@@ -13,21 +13,27 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
   // 묶음 문서들(DOCS 항목, 차례대로)과 선별 기록 → 서버에 보낼 {docs, items, folds} 와 넣지 않은 것 수
   // '포함' 지적은 items 에 넣지 않고 folds 로(대표 행에 '함께 검출' 문장이 붙는다). skipped.into = 포함 수, skipped.loose = 대표 없는 포함 수
+  // 대표 없는 포함(S.loose)은 folds 에도 싣지 않는다 — 대표 행에 그 자리의 문제가 없는데 '함께 해결됩니다'가 붙지 않게(최종 검토)
   // item 열쇠 = 문서번호 + '#' + 선별 열쇠(공통 체크는 두 문서에 같은 열쇠가 나올 수 있어서). sel_key·ci·fi 는 화면이 지적으로 갈 때 쓴다
   O.request = function (list, recOf) {
-    var S = QMO.sel, docs = [], items = [], folds = [], units = [], skipped = { none: 0, X: 0, gone: 0, waiting: 0, into: 0, loose: 0 };
+    var S = QMO.sel, docs = [], items = [], folds = [], skipped = { none: 0, X: 0, gone: 0, waiting: 0, into: 0, loose: 0 };
+    var units = list.map(function (d) {
+      var dk = S.docKey(d);
+      return { dk: dk, items: S.items(d), rec: recOf(dk) || { decisions: {} }, file: (d.map && d.map.file && d.map.file.name) || null };
+    });
+    var loose = S.loose(units), off = {};
+    loose.forEach(function (x) { off[x.dk + '\u0001' + x.key] = true; });
     list.forEach(function (d, i) {
-      var f = (d.map && d.map.file) || {}, dk = S.docKey(d), rec = recOf(dk) || { decisions: {} };
-      units.push({ dk: dk, items: S.items(d), rec: rec });
+      var f = (d.map && d.map.file) || {}, u = units[i], dk = u.dk, rec = u.rec;
       docs.push({ path: d.path || '', file: f.name || '', docno: dk, title: f.title || '', kind: (d.map && d.map.kind) || null, name: d.name });
-      S.items(d).forEach(function (it) {
+      u.items.forEach(function (it) {
         var x = rec.decisions[it.key];
         if (!x) { skipped.none++; return; }
         if (x.choice === '검토사항X') { skipped.X++; return; }
         var r = d.checks[it.ci];
         if (x.choice === S.INTO) {
           skipped.into++;
-          if (!x.into) return;
+          if (!x.into || off[dk + '\u0001' + it.key]) return;
           var j = -1;
           list.forEach(function (e, n) { if (j < 0 && S.docKey(e) === x.into.doc) j = n; });
           folds.push({ doc: i, check: it.check, check_name: r.name || it.check, into_doc: j, into_check: x.into.check });
@@ -43,7 +49,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       var o = S.orphans(d, rec);
       skipped.gone += o.gone.length; skipped.waiting += o.waiting;
     });
-    skipped.loose = S.loose(units).length;
+    skipped.loose = loose.length;
     return { docs: docs, items: items, folds: folds, skipped: skipped };
   };
 
