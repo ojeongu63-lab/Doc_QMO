@@ -138,7 +138,7 @@ def test_folds_add_together_sentence(rv, S):
     items = [it(rv, 1, "공통-06", 1, "검토사항O")]
     folds = [{"doc": 1, "check": c, "check_name": CHECKS[c]["name"], "into_doc": 1, "into_check": "공통-06"} for c in ("추적-03", "상세-04", "상세-04")]
     row = next(r for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["check"] == "공통-06")
-    assert row["together"] == f"같은 자리에서 {name('상세-04')}·{name('추적-03')} 검토에도 검출되었으며, 위 사항을 조치하면 함께 해결됩니다."
+    assert row["together"] == f"이 사항은 {name('상세-04')}·{name('추적-03')} 검토에서도 함께 검출되었으며, 위 사항을 조치하면 함께 해결됩니다."
     assert [r["check"] for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["kind"] == "opinion"] == ["공통-06"]
 
 
@@ -148,11 +148,11 @@ def test_no_folds_no_sentence(rv, S):
 
 
 def test_together_names_other_doc(rv, S):
-    """포함된 지적이 다른 문서 구역 것이면 문서 종류를 붙인다"""
+    """포함된 지적이 다른 문서 구역 것이면 문서 종류를 붙인다. 손으로 묶은(자리가 다른) 포함에도 맞는 문장 — '같은 자리에서'로 시작하지 않는다(사용자 결정 11-24)"""
     items = [it(rv, 0, "공통-17", 0, "검토사항O")]
     folds = [{"doc": 1, "check": "추적-03", "check_name": CHECKS["추적-03"]["name"], "into_doc": 0, "into_check": "공통-17"}]
     row = next(r for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["check"] == "공통-17")
-    assert f"상세설계서 {name('추적-03')}" in row["together"]
+    assert row["together"] == f"이 사항은 상세설계서 {name('추적-03')} 검토에서도 함께 검출되었으며, 위 사항을 조치하면 함께 해결됩니다."
 
 
 def test_fold_without_row_is_ignored(rv, S):
