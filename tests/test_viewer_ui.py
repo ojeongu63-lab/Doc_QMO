@@ -481,6 +481,16 @@ def ans(obj):
     return "window.__ans['api/opinion']={body:" + json.dumps(obj, ensure_ascii=False) + "};"
 
 
+def test_opinion_warns_loose(tmp_path, docs):
+    """대표 없는 포함은 의견서 화면에 알리고, 요청에는 folds 로 실린다(items 에는 없다)"""
+    a, _ = opn_answer(docs, [])
+    r = ui_run(tmp_path, docs, STUB + ans(a) + DETAIL + OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPN_OPEN
+               + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion').body);"
+               + "return {folds:q.folds,items:q.items.length,txt:document.querySelector('#opn').textContent}", server=True)
+    assert "대표 없는 포함 1개" in r["txt"] and "포함 1" in r["txt"]
+    assert len(r["folds"]) == 1 and r["folds"][0]["check"] == "상세-04" and r["folds"][0]["into_check"] == "공통-06" and r["items"] == 0
+
+
 def test_opinion_button_only_on_server(tmp_path, docs):
     q = DETAIL + "return !!document.querySelector('#opnopen')"
     assert ui_run(tmp_path, docs, q) is False

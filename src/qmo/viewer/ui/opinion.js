@@ -35,7 +35,7 @@ async function opnOpen(){
   const o=OPN={unit:UNIT.key,req,sections:[],org:'',err:'',loading:true,job:null,prog:null};
   opnDraw();
   try{
-    const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items});const j=await r.json();
+    const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items,folds:req.folds});const j=await r.json();
     if(!r.ok)throw new Error(j.error||('서버 오류 '+r.status));
     o.org=j.org||'';o.sections=QMO.opn.merge(j.sections||[],OPNS);
     opnSave(o);
@@ -81,8 +81,9 @@ function opnDraw(){
     +`<button id="opndl" style="margin-left:auto"${has?'':' disabled'}>엑셀 내려받기</button></div>`;
   if(OPN.loading)h+='<p class="w">초안을 만드는 중…</p>';
   if(OPN.err)h+=`<p class="opnerr">${esc(OPN.err)}</p>`;
-  h+=`<div class="w" id="opnskip">넣지 않음: 안 고른 지적 ${sk.none} · 검토사항X ${sk.X}`
+  h+=`<div class="w" id="opnskip">넣지 않음: 안 고른 지적 ${sk.none} · 검토사항X ${sk.X}${sk.into?` · 포함 ${sk.into}`:''}`
     +`${sk.gone?` · 사라진 지적 ${sk.gone}`:''}${sk.waiting?` · 아직 안 돈 체크의 결정 ${sk.waiting}(공통-14 를 돌리면 들어가요)`:''}</div>`;
+  if(sk.loose>0)h+=`<div class="w opnwarn" id="opnloose">대표 없는 포함 ${sk.loose}개 — 이 지적들은 어느 행에도 없습니다</div>`;
   h+=`<div class="w opnwarn" id="opnsavewarn"${OPNOK?' hidden':''}>자동 저장이 안 됩니다 — 고친 글은 이 칸을 닫기 전에 엑셀로 받아 두세요</div>`;
   if(has&&!OPN.org)h+='<div class="w opnwarn">검토기관명이 서버에 설정되지 않아 {{검토기관명}} 으로 둬요 — .qmo.env 의 QMO_REVIEW_ORG</div>';
   if(has)h+=`<div class="w" id="opntally">${esc(opnTallyText())}</div>`;

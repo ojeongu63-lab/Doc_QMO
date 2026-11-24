@@ -76,6 +76,14 @@ def test_rows_endpoint(base, monkeypatch):  # noqa: F811
     assert r["org"] == ""                                                       # 설정 없으면 빈 값 — 화면이 {{검토기관명}} 으로
 
 
+def test_draft_passes_folds(base):  # noqa: F811
+    """folds 를 실어 보내면 대표 행의 together 가 채워지고, 없으면 빈 글"""
+    folds = [{"doc": 1, "check": "추적-03", "check_name": "역방향 출처 존재", "into_doc": 1, "into_check": "상세-04"}]
+    row = post(base + "/api/opinion", {"docs": DOCS, "items": [ITEM], "folds": folds})["sections"][1]["rows"][0]
+    assert "추적-03(역방향 출처 존재)" in row["together"]
+    assert post(base + "/api/opinion", {"docs": DOCS, "items": [ITEM]})["sections"][1]["rows"][0]["together"] == ""
+
+
 def test_org_from_env(base, monkeypatch):  # noqa: F811
     monkeypatch.setenv("QMO_REVIEW_ORG", "검토사")
     assert post(base + "/api/opinion", {"docs": DOCS, "items": []})["org"] == "검토사"

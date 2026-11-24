@@ -11,18 +11,29 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var keysOf = function (r) { return r.lines.map(function (l) { return l.key; }); };
   var same = function (a, b) { return !!a && !!b && a.length === b.length && a.every(function (x, i) { return x === b[i]; }); };
 
-  // 묶음 문서들(DOCS 항목, 차례대로)과 선별 기록 → 서버에 보낼 {docs, items} 와 넣지 않은 것 수
+  // 묶음 문서들(DOCS 항목, 차례대로)과 선별 기록 → 서버에 보낼 {docs, items, folds} 와 넣지 않은 것 수
+  // '포함' 지적은 items 에 넣지 않고 folds 로(대표 행에 '함께 검출' 문장이 붙는다). skipped.into = 포함 수, skipped.loose = 대표 없는 포함 수
   // item 열쇠 = 문서번호 + '#' + 선별 열쇠(공통 체크는 두 문서에 같은 열쇠가 나올 수 있어서). sel_key·ci·fi 는 화면이 지적으로 갈 때 쓴다
   O.request = function (list, recOf) {
-    var S = QMO.sel, docs = [], items = [], skipped = { none: 0, X: 0, gone: 0, waiting: 0 };
+    var S = QMO.sel, docs = [], items = [], folds = [], units = [], skipped = { none: 0, X: 0, gone: 0, waiting: 0, into: 0, loose: 0 };
     list.forEach(function (d, i) {
       var f = (d.map && d.map.file) || {}, dk = S.docKey(d), rec = recOf(dk) || { decisions: {} };
+      units.push({ dk: dk, items: S.items(d), rec: rec });
       docs.push({ path: d.path || '', file: f.name || '', docno: dk, title: f.title || '', kind: (d.map && d.map.kind) || null, name: d.name });
       S.items(d).forEach(function (it) {
         var x = rec.decisions[it.key];
         if (!x) { skipped.none++; return; }
         if (x.choice === '검토사항X') { skipped.X++; return; }
-        var r = d.checks[it.ci], self = x.choice === '자체수정';
+        var r = d.checks[it.ci];
+        if (x.choice === S.INTO) {
+          skipped.into++;
+          if (!x.into) return;
+          var j = -1;
+          list.forEach(function (e, n) { if (j < 0 && S.docKey(e) === x.into.doc) j = n; });
+          folds.push({ doc: i, check: it.check, check_name: r.name || it.check, into_doc: j, into_check: x.into.check });
+          return;
+        }
+        var self = x.choice === '자체수정';
         var item = { key: dk + '#' + it.key, sel_key: it.key, doc: i, ci: it.ci, fi: it.fi, check: it.check, check_name: r.name || it.check,
                      choice: x.choice, note: x.note || '', loc: it.loc,
                      title: it.title, message: it.message, places: copy(r.findings[it.fi].places || []) };
@@ -32,7 +43,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
       var o = S.orphans(d, rec);
       skipped.gone += o.gone.length; skipped.waiting += o.waiting;
     });
-    return { docs: docs, items: items, skipped: skipped };
+    skipped.loose = S.loose(units).length;
+    return { docs: docs, items: items, folds: folds, skipped: skipped };
   };
 
   // 에이전트에게 보낼 줄 — 검토 의견 행의 줄마다 item + 틀 줄 + 그 행 머리. only = 그 행만
@@ -52,7 +64,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   O.body = function (r) {
-    return [r.head].concat(r.lines.map(function (l) { return l.text; })).concat([r.request])
+    return [r.head].concat(r.lines.map(function (l) { return l.text; })).concat([r.together, r.request])
       .filter(function (x) { return x; }).join('\n');
   };
   O.ymd = function (s) { return String(s || '').replace(/\D/g, ''); };

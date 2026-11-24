@@ -142,14 +142,14 @@ def _views(root, docs):
 
 
 def opinion_draft(root, body):
-    """틀 초안 — {docs, items} → {org, sections}"""
-    docs, items = body.get("docs") or [], body.get("items") or []
+    """틀 초안 — {docs, items, folds} → {org, sections}. folds 는 '포함' 지적(없으면 빈 목록 — 옛 화면)"""
+    docs, items, folds = body.get("docs") or [], body.get("items") or [], body.get("folds") or []
     views = _views(root, docs)
     try:
         intro = excel.minor_intro()
     except excel.FormMissing as e:
         return 409, {"error": str(e)}
-    secs = opinion_rows.build(docs, items, views, intro, opinion_rows.load_sentences())
+    secs = opinion_rows.build(docs, items, views, intro, opinion_rows.load_sentences(), folds)
     return 200, {"org": (os.environ.get("QMO_REVIEW_ORG") or "").strip(), "sections": secs}
 
 

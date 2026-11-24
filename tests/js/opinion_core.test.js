@@ -36,7 +36,30 @@ t('request — O·자체수정만, 문서 열쇠를 앞에 붙인 열쇠, 넣지
   eq(q.items[1].fixes, [{ loc: 's0/p1', doc: null, before: '데이타', after: '데이터' }]);   // 자체수정은 고칠 자리마다
   r.decisions[its[3].key] = { choice: '자체수정', before: '앞', after: '뒤', loc: 's0/p1', check: '공통-14' };     // 예전 꼴 결정
   eq(O.request([an, ds], dk => recs[dk]).items[1].fixes, [{ loc: 's0/p1', doc: null, before: '앞', after: '뒤' }]);
-  eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0 });                            // 안 고름: AN 4 + DS 1
+  eq(q.skipped, { none: 5, X: 1, gone: 1, waiting: 0, into: 0, loose: 0 });                            // 안 고름: AN 4 + DS 1
+});
+
+t('request — 포함은 items 에서 빠지고 folds 로, skipped 에 포함·대표 없는 포함', () => {
+  // 문서 하나: 공통-06 지적 1개(검토사항O), 상세-04 지적 1개(포함 → 공통-06), 추적-03 지적 1개(포함 → 없는 체크 '공통-99')
+  const d = { name: 'ABC-DS-100_가짜', path: '샘플/ABC-DS-100.hwpx',
+    map: { kind: 'DS', file: { name: 'ABC-DS-100_가짜.hwpx', docno: 'ABC-DS-100', title: '가짜' } }, checks: [
+      { id: '공통-06', name: 'TBD·미작성', verdict: '부적합', findings: [{ title: '3 목록', message: 'TBD', places: [{ loc: 's0/p2', bad: true }] }] },
+      { id: '상세-04', name: '출처 기입 양식', verdict: '부적합', findings: [{ title: '3.2 목록', message: '출처 빔', places: [{ loc: 's0/p4', bad: true }] }] },
+      { id: '추적-03', name: '역방향 출처 존재', verdict: '부적합', findings: [{ title: '4 추적', message: '없음', places: [{ loc: 's0/p6', bad: true }] }] }] };
+  const rec = { decisions: {} }, its = S.items(d);
+  S.choose(rec, its.find(x => x.check === '공통-06'), '검토사항O', NOW);
+  S.choose(rec, its.find(x => x.check === '상세-04'), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-06' });
+  S.choose(rec, its.find(x => x.check === '추적-03'), '포함', NOW, { doc: 'ABC-DS-100', check: '공통-99' });
+  const q = O.request([d], () => rec);
+  eq(q.items.map(x => x.check), ['공통-06']);
+  eq(q.folds, [{ doc: 0, check: '상세-04', check_name: '출처 기입 양식', into_doc: 0, into_check: '공통-06' },
+               { doc: 0, check: '추적-03', check_name: '역방향 출처 존재', into_doc: 0, into_check: '공통-99' }]);
+  eq([q.skipped.into, q.skipped.loose], [2, 1]);
+});
+
+t('body — 함께 검출 문장은 지적 줄 뒤, 요청 앞', () => {
+  eq(O.body({ head: '머리', lines: [{ text: '- 줄' }], together: '같은 자리에서 …', request: '요청' }), '머리\n- 줄\n같은 자리에서 …\n요청');
+  eq(O.body({ head: '머리', lines: [{ text: '- 줄' }], together: '', request: '요청' }), '머리\n- 줄\n요청');
 });
 
 const edit = (r, t) => { r.edited = t; r.dirty = true; };

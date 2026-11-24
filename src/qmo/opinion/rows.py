@@ -2,7 +2,7 @@
 
 LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실패·대조에 걸린 줄의 보험이다(사용자 결정 11-20).
 
-    build(docs, items, views, intro, sentences) → [구역 {title, docno, kind, rows}]
+    build(docs, items, views, intro, sentences, folds=()) → [구역 {title, docno, kind, rows}]
     template_line(item, views, home) → '- ‘장절’ 자리 — 문구( — 메모)'     검토사항O 지적 줄
     minor_line(item, views, name, fix) → "- ‘장절’ 이름 ('수정 전' → '수정 후')"   자체수정 줄(고칠 자리 하나)
 
@@ -10,12 +10,16 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
 - 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서), 체크 하나 = 한 행(사용자 결정).
 - 자체수정: 고칠 자리마다 한 줄(item 의 fixes — 11-23), 그 자리가 있는 문서 구역의 첫 행(마이너 수정 사항).
   쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역. 예전 꼴 item(before·after·loc·loc_doc)도 한 줄로 읽는다.
+- 포함(folds): '포함'으로 고른 지적은 items 에 없고 folds [{doc, check, check_name, into_doc, into_check}] 로 온다.
+  대표 행(into_doc 구역의 into_check 행)에 together 한 문장 — 같은 자리에서 함께 검출된 체크들. 대표 행이 없으면 조용히 지나간다.
 - 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘(사용자 결정).
 item·line·row 꼴은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'.
 """
 import tomllib
 from collections import OrderedDict, defaultdict
 from pathlib import Path
+
+from qmo.checks import CHECKS
 
 SENTENCES = Path(__file__).with_name("sentences.toml")
 KIND_NAME = {"AN": "기본설계서", "DS": "상세설계서"}
@@ -101,7 +105,25 @@ def _home(docs, item, file):
     return item["doc"]
 
 
-def build(docs, items, views, intro, sentences):
+def _together(docs, folds, i, cid, sentences):
+    """대표 행(문서 i, 체크 cid)을 가리킨 포함들 → '함께 검출' 문장, 없으면 ''. 체크 차례로, 같은 체크는 한 번.
+    포함된 지적이 다른 문서 구역 것이면 문서 종류를 앞에 붙인다"""
+    ids = list(CHECKS)
+    got = {}
+    for f in folds:
+        if f.get("into_doc") != i or f.get("into_check") != cid:
+            continue
+        j, c = f.get("doc"), f.get("check")
+        kind = docs[j].get("kind") if isinstance(j, int) and 0 <= j < len(docs) else None
+        pre = (KIND_NAME[kind] + " ") if (j != i and kind in KIND_NAME) else ""
+        got.setdefault((j, c), f"{pre}{c}({f.get('check_name') or c})")
+    if not got:
+        return ""
+    order = sorted(got, key=lambda k: (ids.index(k[1]) if k[1] in ids else len(ids), k[1], k[0] if isinstance(k[0], int) else -1))
+    return (sentences.get("together") or "").replace("{checks}", "·".join(got[k] for k in order))
+
+
+def build(docs, items, views, intro, sentences, folds=()):
     """선별 결과 → 구역 목록. docs[i]·views[i] 는 같은 문서, item['doc'] 는 결정이 저장된 문서의 차례"""
     minors, groups = defaultdict(list), defaultdict(OrderedDict)
     for it in items:
@@ -126,18 +148,19 @@ def build(docs, items, views, intro, sentences):
                      for it, f in minors[i]]
             seen = list(OrderedDict.fromkeys((it["doc"], it["key"]) for it, _ in minors[i]))
             rows.append(OrderedDict(key=f"{docno}|minor|", kind="minor", check="", check_name="마이너한 수정 사항",
-                                    head=intro, request="", state="열림", lines=lines,
+                                    head=intro, together="", request="", state="열림", lines=lines,
                                     findings=[{"doc": d, "key": k} for d, k in seen]))
         for cid, its in groups[i].items():
             s, name = checks.get(cid, {}), its[0].get("check_name") or cid
             rows.append(OrderedDict(key=f"{docno}|opinion|{cid}", kind="opinion", check=cid, check_name=name,
                                     head=_fill(s.get("head") or default.get("head"), len(its), name),
+                                    together=_together(docs, folds, i, cid, sentences),
                                     request=_fill(s.get("request") or default.get("request"), len(its), name),
                                     state="열림", lines=[_line(it, template_line(it, views, i)) for it in its],
                                     findings=[{"doc": it["doc"], "key": it["key"]} for it in its]))
         if not rows:
             rows.append(OrderedDict(key=f"{docno}|none|", kind="none", check="", check_name="의견 없음",
-                                    head=sentences.get("none", ""), request="", state="닫힘", lines=[], findings=[]))
+                                    head=sentences.get("none", ""), together="", request="", state="닫힘", lines=[], findings=[]))
         for k, r in enumerate(rows, 1):
             r["no"] = f"{n}-{k}"
         title = " ".join(f"{n}. {d.get('title') or d.get('name') or ''} {KIND_NAME.get(d.get('kind'), '')} 검토 의견".split())
