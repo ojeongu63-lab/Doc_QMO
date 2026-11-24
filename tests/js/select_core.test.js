@@ -77,7 +77,7 @@ t('setText — 메모는 검토사항O·X 만, 고르지 않은 지적은 안 �
 t('tally', () => {
   const r = rec(), xs = S.items(doc());
   S.choose(r, xs[0], '검토사항O', NOW); S.choose(r, xs[2], '자체수정', NOW);
-  eq(S.tally(xs, r), { total: 3, O: 1, self: 1, X: 0, none: 1 });
+  eq(S.tally(xs, r), { total: 3, O: 1, self: 1, into: 0, X: 0, none: 1 });
 });
 
 t('orphans — 지금 없는 지적은 사라진 지적, 안 돈 체크(미수행·결과 없음)는 기다림', () => {
@@ -142,7 +142,7 @@ t('fileName·toFile·fromFile', () => {
   const s = st({ k: dec('검토사항O'), bad: dec('맞음') });
   s.docs['딴 문서'] = { name: 'x', decisions: { z: dec('검토사항X') } };
   const f = S.toFile(s, ['ABC-DS-100', '없는 문서'], NOW);
-  eq([f.qmo_selection, f.made, Object.keys(f.docs)], [1, NOW, ['ABC-DS-100']]);
+  eq([f.qmo_selection, f.made, Object.keys(f.docs)], [2, NOW, ['ABC-DS-100']]);
   const back = S.fromFile(JSON.parse(JSON.stringify(f)));
   eq(Object.keys(back.docs['ABC-DS-100'].decisions), ['k']);       // 모르는 값('맞음')은 버림
   assert.throws(() => S.fromFile({ docs: {} }), /선별 파일이 아닙니다/);
@@ -298,4 +298,71 @@ t('줄바꿈·두 칸 띄움만 다른 글은 같은 글 — 기준과 같으면
   eq(r.decisions[x.key].fixes, [{ loc: 'c', doc: null, before: '예약요청 접수', after: '예약 요청 접수' }]);
   assert(S.alignTo(r, x, '예약요청 접수', NOW));
   eq(r.decisions[x.key].fixes.map(f => [f.loc, f.before]), [['a', '예약 요청\n접수'], ['b', '예약 요청 접수']]);   // 수정 전은 원래 글
+});
+
+// ---- 값 '포함' — 겹친 지적을 대표 체크에 묶는다
+const odoc = () => ({
+  name: 'ABC-DS-100_가짜_v1.0', map: { file: { docno: 'ABC-DS-100' } }, checks: [
+    { id: '공통-06', verdict: '부적합', findings: [
+      { title: 'TBD', message: '미작성', places: [{ loc: 's0/p4', bad: true }] }] },
+    { id: '상세-04', verdict: '부적합', findings: [
+      { title: '3.2 목록', message: '출처 다름', places: [{ loc: 's0/p4', bad: true }],
+        overlap: { total: 1, into: { doc: 'ABC-DS-100_가짜_v1.0.hwpx', check: '공통-06' },
+                   near: [{ doc: 'ABC-DS-100_가짜_v1.0.hwpx', check: '공통-06', fi: 0, shared: 1 }], more: 0 } },
+      { title: '3.3 목록', message: '출처 다름', places: [{ loc: 's0/p9', bad: true }] }] }] });
+const INTO = { doc: 'ABC-DS-100', check: '공통-06' };
+
+t('items — 겹침 정보를 싣는다', () => {
+  const xs = S.items(odoc());
+  eq(xs[1].overlap.into.check, '공통-06');
+  eq(xs[2].overlap, null);
+});
+
+t('choose — 포함은 into 와 함께, 다른 값으로 바꾸면 into 가 없다, into 없이는 안 된다', () => {
+  const r = rec(), xs = S.items(odoc());
+  S.choose(r, xs[1], '포함', NOW);
+  eq(Object.keys(r.decisions), []);
+  S.choose(r, xs[1], '포함', NOW, INTO);
+  eq([r.decisions[xs[1].key].choice, r.decisions[xs[1].key].into], ['포함', INTO]);
+  eq(S.setText(r, xs[1].key, 'note', '같은 TBD', NOW), true);
+  S.choose(r, xs[1], '검토사항X', NOW);
+  eq(r.decisions[xs[1].key].into, undefined);
+});
+
+t('tally — 포함을 따로 센다', () => {
+  const r = rec(), xs = S.items(odoc());
+  S.choose(r, xs[0], '검토사항O', NOW); S.choose(r, xs[1], '포함', NOW, INTO);
+  eq(S.tally(xs, r), { total: 3, O: 1, self: 0, into: 1, X: 0, none: 1 });
+});
+
+t('loose — 대표(검토사항O·자체수정)가 없는 포함', () => {
+  const r = rec(), xs = S.items(odoc()), u = () => [{ dk: 'ABC-DS-100', items: xs, rec: r }];
+  S.choose(r, xs[1], '포함', NOW, INTO);
+  eq(S.loose(u()).map(x => x.key), [xs[1].key]);                 // 공통-06 을 아직 안 고름
+  S.choose(r, xs[0], '검토사항X', NOW);
+  eq(S.loose(u()).length, 1);                                    // X 는 대표가 아니다
+  S.choose(r, xs[0], '자체수정', NOW);
+  eq(S.loose(u()), []);                                          // 자체수정도 대표
+  S.choose(r, xs[0], '검토사항O', NOW);
+  eq(S.loose(u()), []);
+  S.choose(r, xs[1], '포함', NOW, { doc: '없는-문서', check: '공통-06' });
+  eq(S.loose(u()).length, 1);                                    // 가리킨 문서가 묶음에 없음
+});
+
+t('merge — 옛 기록과 포함: 한쪽만 고름, into 가 다르면 엇갈림', () => {
+  const k = S.items(odoc())[1].key, mk = into => ({ docs: { 'ABC-DS-100': { name: 'n', decisions: { [k]: { choice: '포함', into: into, note: '', at: NOW } } } } });
+  eq(S.merge({ docs: {} }, mk(INTO)).added, 1);
+  eq(S.merge(mk(INTO), mk(INTO)).conflicts, []);
+  eq(S.merge(mk(INTO), mk({ doc: 'ABC-DS-100', check: '추적-03' })).conflicts.length, 1);
+});
+
+t('toFile/fromFile — 판 2 로 쓰고 1·2 를 읽는다', () => {
+  const r = rec(), xs = S.items(odoc());
+  S.choose(r, xs[1], '포함', NOW, INTO);
+  const file = S.toFile({ docs: { 'ABC-DS-100': r } }, ['ABC-DS-100'], NOW);
+  eq(file.qmo_selection, 2);
+  eq(S.fromFile(file).docs['ABC-DS-100'].decisions[xs[1].key].into, INTO);
+  const old = { qmo_selection: 1, docs: { 'ABC-DS-100': { name: 'n', decisions: { a: { choice: '검토사항O' }, b: { choice: '포함' }, c: { choice: '모름' } } } } };
+  eq(Object.keys(S.fromFile(old).docs['ABC-DS-100'].decisions), ['a']);          // into 없는 포함·모르는 값은 버린다
+  assert.throws(() => S.fromFile({ qmo_selection: 3, docs: {} }));
 });

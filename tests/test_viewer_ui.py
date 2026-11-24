@@ -203,7 +203,7 @@ def test_download_file_shape(tmp_path, docs):
       return {name:__name,file:JSON.parse(await __blob.text()),k:at(0)}""")
     f, k = r["file"], r["k"]
     assert re.fullmatch(r"선별_XYZ-AN-001_XYZ-DS-001_\d{8}\.json", r["name"]), r["name"]
-    assert f["qmo_selection"] == 1 and sorted(f["docs"]) == ["XYZ-DS-001"]      # 결정이 있는 문서만
+    assert f["qmo_selection"] == 2 and sorted(f["docs"]) == ["XYZ-DS-001"]      # 결정이 있는 문서만
     assert f["docs"]["XYZ-DS-001"]["decisions"][k["key"]]["choice"] == "검토사항O"
 
 
