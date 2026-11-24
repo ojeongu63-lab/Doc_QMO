@@ -436,14 +436,76 @@ def test_near_list_jumps(tmp_path, docs):
 
 
 def test_manual_into_without_candidate(tmp_path, docs):
-    """후보가 없는 지적: 4 는 넘어가지 않고 대표 고르는 칸으로, 목록에 자기 체크는 없다"""
+    """후보가 없는 지적: 4 는 넘어가지 않고 대표 고르는 칸으로, 목록에 자기 체크는 없다. 고른 대표는 Enter 로 확정(다음 지적으로 넘어가므로 다시 열어 본다)"""
     r = ui_run(tmp_path, docs, OPEN("detail", "상세-04", 1) + "key('4');await wait(50);const s=document.querySelector('#selinto');"
                "const o=Array.from(s.options).map(x=>x.value);const f=document.activeElement===s;"
-               "s.value='XYZ-DS-001|공통-10';s.dispatchEvent(new Event('change',{bubbles:true}));await wait(50);"
+               "s.value='XYZ-DS-001|공통-10';s.dispatchEvent(new Event('change',{bubbles:true}));key('Enter',s);await wait(50);"
+               + OPEN("detail", "상세-04", 1) +
                "return {o,f,dec:DEC('XYZ-DS-001','상세-04',1),tag:TAG(),lo:(document.querySelector('#insp .selloose')||{}).textContent||''}")
     assert r["f"] and not any(v.endswith("|상세-04") for v in r["o"]) and "XYZ-DS-001|공통-06" in r["o"]
     assert r["dec"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and "포함→공통-10" in r["tag"]
     assert r["lo"] == "대표 없음 — 공통-10 에 검토사항O·자체수정으로 고른 지적이 아직 없어요"      # 같은 자리가 없는 체크 — 체크 단위로 본다
+
+
+# 대표 고르는 칸은 Enter·'확정' 단추로만 저장한다(사용자 결정 11-24) — Chrome 은 닫힌 목록 상자에서 ↑↓ 만 눌러도 change 를 내서,
+# 자체수정·메모를 적어 둔 지적에서 4 를 잘못 누르고 ↓ 로 넘어가려 하면 적어 둔 글이 말없이 지워졌다
+CHANGE = "const pick=(s,v)=>{s.value=v;s.dispatchEvent(new Event('change',{bubbles:true}))};"
+
+
+def test_into_chooser_needs_enter(tmp_path, docs):
+    """대표 고르는 칸: 값을 바꾸는 것만으로는 저장하지 않는다 — 적어 둔 자체수정이 남고, Enter 로 확정한다"""
+    r = ui_run(tmp_path, docs, CHANGE + OPEN("detail", "상세-04", 1) + "key('2');"
+               "const b=document.querySelector('#insp .selfb'),a=document.querySelector('#insp .selfa');"
+               "b.value='고칠 글';b.dispatchEvent(new Event('input',{bubbles:true}));a.value='고친 글';a.dispatchEvent(new Event('input',{bubbles:true}));"
+               "key('4',document.body);await wait(50);const s=document.querySelector('#insp #selinto'),f=document.activeElement===s;"
+               "pick(s,'XYZ-DS-001|공통-10');await wait(50);"
+               "const kept=DEC('XYZ-DS-001','상세-04',1),shown=['.selfb','.selfa'].map(c=>(document.querySelector('#insp '+c)||{}).value);"
+               "key('Enter',s);await wait(50);return {f,kept,shown,dec:DEC('XYZ-DS-001','상세-04',1),cur:CUR()}")
+    assert r["f"]                                                                    # 자체수정 지적에서도 4 는 칸으로 커서
+    assert r["kept"]["choice"] == "자체수정" and [(x["before"], x["after"]) for x in r["kept"]["fixes"]] == [("고칠 글", "고친 글")]
+    assert r["shown"] == ["고칠 글", "고친 글"]                                        # 화면의 수정 전·후도 그대로
+    assert r["dec"]["choice"] == "포함" and r["dec"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"}
+    assert r["cur"] != ["상세-04", 1]                                                 # Enter 로 확정하면 다음 안 고른 지적으로
+
+
+def test_into_chooser_escape_keeps_decision(tmp_path, docs):
+    """Esc: 저장하지 않고 칸에서 나온다 — 그 뒤 ↓ 는 다음 지적으로 간다. 이미 포함인 지적의 '대표 바꾸기' 칸은 지금 대표로 되돌려 보인다"""
+    r = ui_run(tmp_path, docs, CHANGE + OPEN("detail", "상세-04", 1) + "key('1');await wait(50);" + OPEN("detail", "상세-04", 1) +
+               "const n=document.querySelector('#insp #selnote');n.value='메모 글';n.dispatchEvent(new Event('input',{bubbles:true}));"
+               "key('4',document.body);await wait(50);const s=document.querySelector('#insp #selinto');"
+               "pick(s,'XYZ-DS-001|공통-10');key('Escape',s);await wait(50);"
+               "const a=DEC('XYZ-DS-001','상세-04',1),act=document.activeElement.tagName,box=!!document.querySelector('#insp #selinto'),"
+               "note=document.querySelector('#insp #selnote').value;"
+               "key('ArrowDown');await wait(50);const cur=CUR(),b=DEC('XYZ-DS-001','상세-04',1);"
+               + OPEN("detail", "상세-04", 0) + "key('4');await wait(50);" + OPEN("detail", "상세-04", 0) +
+               "const t=document.querySelector('#insp #selinto'),v0=t.value;t.focus();pick(t,'XYZ-DS-001|공통-10');key('Escape',t);await wait(50);"
+               "return {a,act,box,note,cur,b,v0,c:DEC('XYZ-DS-001','상세-04',0),v1:(document.querySelector('#insp #selinto')||{}).value,"
+               "act2:document.activeElement.tagName}")
+    assert r["a"]["choice"] == "검토사항O" and r["a"]["note"] == "메모 글" and r["b"] == r["a"]   # 저장하지 않음 — 결정·메모 그대로
+    assert r["act"] == "BODY" and not r["box"] and r["note"] == "메모 글"                 # 칸을 닫고 커서는 칸 밖, 메모 칸은 그대로
+    assert r["cur"] != ["상세-04", 1]                                                      # 목록 쪽 키가 다시 먹는다
+    assert r["v0"] == "XYZ-DS-001|공통-06" and r["c"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-06"}
+    assert r["v1"] == "XYZ-DS-001|공통-06" and r["act2"] == "BODY"                          # '대표 바꾸기'는 지금 대표로 되돌려 보인다
+
+
+def test_into_chooser_ok_button(tmp_path, docs):
+    """마우스: 값을 고르고 '확정' 단추를 누르면 저장된다. 빈 첫 줄이면 저장하지 않는다. '대표 바꾸기'도 확정해야 바뀌고 메모는 남는다"""
+    r = ui_run(tmp_path, docs, CHANGE + OPEN("detail", "상세-04", 1) + "document.querySelector('#insp [data-pick=\"포함\"]').click();await wait(50);"
+               "const ok=()=>document.querySelector('#insp #selintook'),s=document.querySelector('#insp #selinto');"
+               "const text=ok().textContent,help=(document.querySelector('#insp .selintohelp')||{}).textContent||'';"
+               "ok().click();await wait(50);const a=DEC('XYZ-DS-001','상세-04',1),stay=CUR(),still=!!document.querySelector('#insp #selinto');"
+               "pick(s,'XYZ-DS-001|공통-10');await wait(50);const b=DEC('XYZ-DS-001','상세-04',1);"
+               "ok().click();await wait(50);const c=DEC('XYZ-DS-001','상세-04',1),moved=CUR();"
+               + OPEN("detail", "상세-04", 1) +
+               "const n=document.querySelector('#insp #selnote');n.value='같은 칸';n.dispatchEvent(new Event('input',{bubbles:true}));"
+               "pick(document.querySelector('#insp #selinto'),'XYZ-DS-001|공통-06');await wait(50);const d=DEC('XYZ-DS-001','상세-04',1);"
+               "ok().click();await wait(50);return {text,help,a,stay,still,b,c,moved,d,e:DEC('XYZ-DS-001','상세-04',1)}")
+    assert r["text"] == "확정" and r["help"] == "↑↓ 고르기 · Enter 확정 · Esc 닫기"
+    assert r["a"] == {} and r["stay"] == ["상세-04", 1] and r["still"]                   # 빈 첫 줄 — 아무 일도 없음
+    assert r["b"] == {}                                                                  # 값만 바꾸면 저장 안 함
+    assert r["c"]["choice"] == "포함" and r["c"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and r["moved"] != ["상세-04", 1]
+    assert r["d"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-10"} and r["d"]["note"] == "같은 칸"   # 대표 바꾸기도 값만으로는 안 바뀜
+    assert r["e"]["into"] == {"doc": "XYZ-DS-001", "check": "공통-06"} and r["e"]["note"] == "같은 칸"   # 확정하면 바뀌고 메모는 남는다
 
 
 # 최종 검토의 재현: 상세-04 #0(4.2 칸) → 포함(공통-06), 공통-06 #0(4.1 — 다른 칸) → 검토사항O, 공통-06 #1(4.2 — 같은 칸) → 검토사항X

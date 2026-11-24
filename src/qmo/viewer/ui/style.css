@@ -185,6 +185,8 @@ nav,aside{border:0;border-bottom:1px solid var(--line);max-height:42vh}
 /* 포함 — 강한 후보의 까닭, 대표 고르는 칸, 같은 자리의 다른 지적, 대표 카드의 '모두 포함으로' (select.js) */
 .selwhy{font-size:12px;color:var(--sub);margin:5px 2px 0}
 .selbox select{display:block;width:100%;margin-top:2px}
+.selintorow{display:flex;gap:5px;align-items:center;margin-top:2px}.selbox .selintorow select{flex:1;min-width:0;width:auto;margin:0}#selintook{flex:none}
+.selintohelp{font-size:11.5px;color:var(--sub);margin-top:3px}
 .selto{font-size:13px;font-weight:600;margin-top:7px;overflow-wrap:anywhere}
 .selloose{font-size:12px;color:var(--bad);margin-top:2px}
 .selnear{border-top:1px solid var(--line);margin-top:9px;padding-top:6px;font-size:12.5px}.selnear .w{color:var(--sub);font-size:12px}
