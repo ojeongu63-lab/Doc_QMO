@@ -49,15 +49,17 @@ function opnClose(){$('#opn').hidden=true}
 
 function opnLinesHtml(r){
   if(r.kind!=='opinion')return '';
-  return r.lines.map((l,i)=>`<div class="opnline ${l.source==='agent'?'ag':l.reason?'fail':''}">줄 ${i+1} · ${l.source==='agent'?'에이전트':'틀 줄'}`
+  return r.lines.map((l,i)=>`<div class="opnline ${l.source==='agent'?'ag':l.reason?'fail':''}">${r.targets?'예시':`줄 ${i+1}`} · ${l.source==='agent'?'에이전트':'틀 줄'}`
     +`${l.reason?` — ${esc(l.reason)}`:''}${l.looked&&l.looked.length?` · 찾아본 곳: ${esc(l.looked.join(', '))}`:''}</div>`).join('');
 }
 function opnRowHtml(r){
   const body=r.edited!=null?r.edited:QMO.opn.body(r),busy=!!(OPN&&OPN.job);
   const fs=r.findings.map(f=>{const it=opnItem(f.key);return it?`<a href="#" class="opnf" data-of="${esc(f.key)}">${esc(it.title)} ↗</a>`:''}).filter(Boolean).join(' ');
-  const name=r.kind==='opinion'?`${r.check} ${r.check_name}`:r.check_name;
+  // 검토 의견 행의 머리 — 체크가 여러 행으로 나뉘었으면 문제 종류(group)를 붙인다. 건수는 그 행의 지적 수(count — 요약 행은 줄이 예시 하나뿐)
+  const name=r.kind==='opinion'?`${r.check} ${r.check_name}${r.group?` · ${r.group}`:''}`:r.check_name;
+  const n=r.count||r.lines.length;
   return `<div class="opnrow${r.edited!=null?' edited':''}" data-row="${esc(r.key)}">`
-    +`<div class="opnrh"><b>${esc(r.no)}</b> ${esc(name)} <span class="w">${r.lines.length?`${r.lines.length}건 · `:''}상태 ${esc(r.state)}</span>`
+    +`<div class="opnrh"><b>${esc(r.no)}</b> ${esc(name)} <span class="w">${n?`${n}건 · `:''}${r.targets?'요약(예시 + 대상 목록) · ':''}상태 ${esc(r.state)}</span>`
     +`<span class="opnmark w"${r.edited!=null?'':' hidden'}>고침</span>`
     +(r.kind==='opinion'?`<button class="opnredo" data-row="${esc(r.key)}"${busy?' disabled':''}>이 행 다시 쓰기</button>`:'')
     +`<button class="opnreset" data-row="${esc(r.key)}"${r.edited!=null?'':' hidden'}>되돌리기</button></div>`
