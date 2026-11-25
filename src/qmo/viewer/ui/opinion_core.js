@@ -63,7 +63,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     items.forEach(function (x) { by[x.key] = x; });
     sections.forEach(function (s) {
       s.rows.forEach(function (r) {
-        if (r.kind !== 'opinion' || (only && r.key !== only)) return;
+        if (r.kind !== 'opinion' || (only && r.key !== only) || r.targets) return;     // 요약 행의 예시는 코드가 만든 줄 — 에이전트가 쓰지 않는다
         r.lines.forEach(function (ln) {
           var it = by[ln.key];
           if (it) out.push(Object.assign({}, it, { template: ln.template, head: r.head }));
@@ -75,8 +75,11 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
   // 질의 칸 글(첫 줄 빼고). 요약 행(서버가 targets '(대상) …' 를 실은 행)은 줄이 예시 하나 — 줄 앞의 '- ' 대신 '(예) ', 그 다음에 대상 줄
   O.body = function (r) {
-    var lines = r.lines.map(function (l) { return r.targets ? '(예) ' + String(l.text || '').replace(/^-\s*/, '') : l.text; });
-    return [r.head].concat(lines).concat([r.targets, r.together, r.request])
+    if (!r.targets) return [r.head].concat(r.lines.map(function (l) { return l.text; })).concat([r.together, r.request])
+      .filter(function (x) { return x; }).join('\n');
+    // 요약 행 — 수기 의견서처럼: 문제와 요청을 한 문단으로, 그 아래 (예) 한 줄과 (대상) 줄
+    var lines = r.lines.map(function (l) { return '(예) ' + String(l.text || '').replace(/^-\s*/, ''); });
+    return [[r.head, r.request].filter(function (x) { return x; }).join(' ')].concat(lines).concat([r.targets, r.together])
       .filter(function (x) { return x; }).join('\n');
   };
   O.ymd = function (s) { return String(s || '').replace(/\D/g, ''); };

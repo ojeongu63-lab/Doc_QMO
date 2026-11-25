@@ -367,7 +367,7 @@ def test_minor_same_edit_at_many_places_becomes_one_line(rv, S):
     name = S["checks"].get("공통-08", {}).get("minor") or "목록 대 본문"
     row = minor_row(rv, S, [fix(n) for n in (1, 2, 3, 4, 5)])
     assert [l["text"] for l in row["lines"]] == [
-        f"- {name} 5곳 — 예: 4.1.1 DS-SED-RS-BK-001 ('이름 1[ID: DS-SED-RS-BK-001]' → '이름 1 [ID: DS-SED-RS-BK-001]')\n"
+        f"- {name} 5곳을 수정하였습니다. (예: 4.1.1 DS-SED-RS-BK-001 '이름 1[ID: DS-SED-RS-BK-001]' → '이름 1 [ID: DS-SED-RS-BK-001]')\n"
         "(대상) DS-SED-RS-BK-001 ~ 005"]
     assert len(row["findings"]) == 5 and row["head"] == INTRO
     three = minor_row(rv, S, [fix(n) for n in (1, 2, 3)])
@@ -399,3 +399,14 @@ def test_minor_not_grouped_when_targets_are_unclear(rv, S):
     assert len(blank["lines"]) == 4 and all("수정 내용 미기재" in l["text"] for l in blank["lines"])
     other_checks = minor_row(rv, S, [fix(1), fix(2), fix(3, check="공통-07"), fix(4, check="공통-07")])
     assert len(other_checks["lines"]) == 4                                         # 체크가 다르면 수정 내용 이름이 다르다
+
+
+def test_summary_example_is_target_and_values_made_by_code(rv, S):
+    """요약 행의 예시 — '대상 — 값' 한 줄을 코드가 만든다(수기 의견서의 '(예: A vs B)' 꼴). '종류: 값' 문구는 값만"""
+    from qmo.opinion.rows import example_of
+    assert example_of("RQ-PS-RS-BK-002", "명칭 불일치: 부록 A '가' vs 기본설계서 목록 '나'") == "RQ-PS-RS-BK-002 — 부록 A '가' vs 기본설계서 목록 '나'"
+    assert example_of("DS-SED-RS-BK-004", "표기 차이: 'ID:' 없음 — 기준 '[ID: DS-SED-RS-BK-004]'") == "DS-SED-RS-BK-004 — 'ID:' 없음 — 기준 '[ID: DS-SED-RS-BK-004]'"
+    assert example_of("RQ-FR-RS-BK-001", "TBD 2곳 — 입력, 출력") == "RQ-FR-RS-BK-001 — TBD 2곳 — 입력, 출력"       # ':' 가 없으면 문구 그대로
+    assert example_of("", "갑 — 1") == "갑 — 1" and example_of("X", "") == "X"
+    row = ds_rows(rv, S, [fake(f"DS-SCD-RS-BK-00{n}", f"이름 다름: 목록 '가{n}' vs 본문 '나{n}'") for n in (1, 2, 3, 4)])[0]
+    assert [l["text"] for l in row["lines"]] == ["- DS-SCD-RS-BK-001 — 목록 '가1' vs 본문 '나1'"]

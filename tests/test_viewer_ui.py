@@ -637,7 +637,8 @@ def test_summary_row_shows_example_and_targets(tmp_path, docs):
     r = r["rows"]
     summary, plain = r[1], r[2]
     lines = summary["text"].split("\n")
-    assert lines[1].startswith("(예) ‘4.2 예약 요청 흐름") and lines[2] == "(대상) DS-SED-RS-BK-001 ~ 004" and len(lines) == 4
+    assert lines[1].startswith("(예) ‘4.2 예약 요청 흐름") and lines[2] == "(대상) DS-SED-RS-BK-001 ~ 004" and len(lines) == 3
+    assert lines[0].endswith("바랍니다.") and "있습니다. " in lines[0]            # 문제와 요청이 한 문단(수기 의견서처럼)
     assert "빈칸·TBD N개" in summary["meta"] and "4건" in summary["meta"] and "요약" in summary["meta"] and "예시 ·" in summary["meta"]
     assert "줄 1 ·" not in summary["meta"]
     assert plain["text"].split("\n")[1].startswith("- ") and "줄 1 ·" in plain["meta"] and "1건" in plain["meta"] and "요약" not in plain["meta"]

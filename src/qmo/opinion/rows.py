@@ -109,6 +109,16 @@ def _listed(g, example_line, titles):
     return targets_of(titles)
 
 
+def example_of(target, message):
+    """요약 행의 예시 한 줄 — '대상 — 값'(수기 의견서의 '(예: A vs B)' 꼴). 문구가 '종류: 값'이면 종류는 머리 문장에 있으니 값만,
+    아니면 문구 그대로. 에이전트가 쓰지 않는다 — 지적의 값을 그대로 옮긴다"""
+    msg = " ".join(str(message or "").split())
+    head = RE_QUOTED.sub(lambda m: "\x00" * len(m.group(0)), msg).split(" — ")[0]
+    m = re.search(r"[:：]", head)
+    rest = msg[m.end():].strip() if m else msg
+    return " — ".join(x for x in (target, rest or msg) if x)
+
+
 def _packs(items):
     """한 체크의 지적들 → [(종류, 지적들, 모음 행인가)] — 같은 종류 2건 이상은 그 종류끼리, 1건뿐인 종류와 문구가 빈 것은 모음 행. 첫 지적 차례"""
     by, loose, at = OrderedDict(), [], {id(it): n for n, it in enumerate(items)}
@@ -218,7 +228,7 @@ def _edit(before, after):
 
 def minor_lines(pairs, views, name_of, full_max):
     """자체수정의 고칠 자리들 [(item, fix)] → 마이너 줄들. 같은 체크에서 같은 고침(_edit)이 full_max 곳을 넘고 자리마다 대상이
-    하나씩 다르면 한 줄로 묶는다 — '- 이름 n곳 — 예: 자리 (전 → 후)' 다음 줄에 '(대상) 목록'(사용자 결정 11-25: 묶어서 적되 대상이
+    하나씩 다르면 한 줄로 묶는다 — '- 이름 n곳을 수정하였습니다. (예: 자리 전 → 후)' 다음 줄에 '(대상) 목록'(사용자 결정 11-25: 묶어서 적되 대상이
     분명히 드러나게). 고침이 다르거나(오탈자처럼) 대상을 가를 수 없으면 자리마다 한 줄 그대로. 묶은 줄은 첫 자리 차례에 놓는다"""
     packs = OrderedDict()
     for n, (it, f) in enumerate(pairs):
@@ -232,7 +242,8 @@ def minor_lines(pairs, views, name_of, full_max):
             it, f = pairs[ns[0]]
             keys = [f"{pairs[n][0]['key']}@{pairs[n][1].get('loc') or ''}@{pairs[n][1].get('doc') or ''}" for n in ns]
             digest = hashlib.sha1("\n".join(keys).encode("utf-8")).hexdigest()[:8]
-            text = f"- {name_of(it)} {len(ns)}곳 — 예: {parts[0][1]} {parts[0][2]}\n(대상) {targets_of([p[0] for p in parts])}"
+            text = (f"- {name_of(it)} {len(ns)}곳을 수정하였습니다. (예: {parts[0][1]} {parts[0][2].strip('()')})\n"
+                    f"(대상) {targets_of([p[0] for p in parts])}")
             out[ns[0]] = _line(it, text, f"{keys[0]}+{len(ns)}:{digest}")
         else:
             for n in ns:
@@ -308,7 +319,10 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
                 lines = [_line(it, template_line(it, views, i)) for it in g]
                 listed = ""
                 if summary and not loose and len(g) > full_max:
-                    listed = _listed(g, lines[0]["template"], [full_title(it.get("title"), _place_label(it, views)[2]) for it in g])
+                    titles = [full_title(it.get("title"), _place_label(it, views)[2]) for it in g]
+                    listed = _listed(g, lines[0]["template"], titles)
+                    if listed:                                     # 예시는 코드가 '대상 — 값' 한 줄로(사용자 11-25: 수기 의견서처럼)
+                        lines[0] = _line(g[0], "- " + example_of(_target(titles[0])[0], g[0].get("message")))
                 rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
                                         kind="opinion", check=cid, check_name=name,
                                         head=_fill(s.get("head") or default.get("head"), len(g), name),
