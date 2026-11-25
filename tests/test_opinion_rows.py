@@ -4,7 +4,7 @@ import pytest
 from qmo import sample
 from qmo.agent.docview import DocView
 from qmo.checks import CHECKS
-from qmo.opinion.rows import build, full_title, kind_of, load_sentences, minor_line, targets_of, template_line
+from qmo.opinion.rows import build, full_message, full_title, kind_of, load_sentences, minor_line, targets_of, template_line
 from qmo.server import review
 
 INTRO = "마이너 안내(시험)"
@@ -410,3 +410,33 @@ def test_summary_example_is_target_and_values_made_by_code(rv, S):
     assert example_of("", "갑 — 1") == "갑 — 1" and example_of("X", "") == "X"
     row = ds_rows(rv, S, [fake(f"DS-SCD-RS-BK-00{n}", f"이름 다름: 목록 '가{n}' vs 본문 '나{n}'") for n in (1, 2, 3, 4)])[0]
     assert [l["text"] for l in row["lines"]] == ["- DS-SCD-RS-BK-001 — 목록 '가1' vs 본문 '나1'"]
+
+
+# ---------------------------------------------------------------- '외 n개'로 가려진 식별자를 의견서에는 모두 적는다 (11-25 사용자 결정)
+def cut_item(n_places, message=None, bad=True):
+    """체크가 문구를 '외 3개'로 줄인 지적 — 가리킨 자리(places)에는 항목이 모두 있다"""
+    msg = "미반영 5개 / 9개 (사유 기재 요청): RQ-FR-RS-BK-001, RQ-FR-RS-BK-002 외 3개" if message is None else message
+    places = [{"where": f"RQ-FR-RS-BK-00{n} 어느 설계 항목의 본문 출처에도 없음", "loc": None, "text": "", "bad": bad} for n in range(1, n_places + 1)]
+    return dict(fake("기본설계서 요구사항", msg, check="추적-02"), places=places)
+
+
+def test_full_message_spells_out_what_the_check_cut(rv):
+    """체크는 화면에 맞춰 문구를 '외 n개'로 줄인다 — 받는 기관은 가려진 것을 알 수 없으므로, 의견서에는 자리에서 되찾아 모두 적는다"""
+    assert full_message(cut_item(5), rv[1]) == "미반영 5개 / 9개 (사유 기재 요청): RQ-FR-RS-BK-001, RQ-FR-RS-BK-002 외 3개(RQ-FR-RS-BK-003 ~ 005)"
+    assert full_message(cut_item(5, "출처 없음 5개: RQ-FR-RS-BK-001, RQ-FR-RS-BK-002 외 3개 — 사유 기재"), rv[1]) \
+        == "출처 없음 5개: RQ-FR-RS-BK-001, RQ-FR-RS-BK-002 외 3개(RQ-FR-RS-BK-003 ~ 005) — 사유 기재"
+
+
+def test_full_message_leaves_the_message_when_it_cannot_recover_exactly(rv):
+    """가려진 수와 되찾은 수가 딱 맞을 때만 적는다 — 어긋나면(자리도 잘렸거나 자리에 식별자가 없으면) 문구 그대로. 지어내지 않는다"""
+    msg = "미반영 5개 / 9개 (사유 기재 요청): RQ-FR-RS-BK-001, RQ-FR-RS-BK-002 외 3개"
+    assert full_message(cut_item(4), rv[1]) == msg                       # 자리가 하나 모자람
+    assert full_message(cut_item(6), rv[1]) == msg                       # 하나 남음
+    assert full_message(cut_item(5, bad=False), rv[1]) == msg            # 가리킨 자리(bad)가 아님
+    assert full_message(cut_item(5, "미반영 2개: RQ-FR-RS-BK-001, RQ-FR-RS-BK-002"), rv[1]) == "미반영 2개: RQ-FR-RS-BK-001, RQ-FR-RS-BK-002"
+    assert full_message(dict(fake("제목", "")), rv[1]) == ""
+
+
+def test_opinion_line_carries_the_full_list(rv, S):
+    row = ds_rows(rv, S, [cut_item(5)])[0]
+    assert row["lines"][0]["text"].endswith("외 3개(RQ-FR-RS-BK-003 ~ 005)") and row["lines"][0]["template"] == row["lines"][0]["text"]
