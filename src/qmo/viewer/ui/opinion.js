@@ -36,7 +36,8 @@ async function opnOpen(){
   const o=OPN={unit:UNIT.key,req,sections:[],org:'',err:'',loading:true,job:null,prog:null,old:false};
   opnDraw();
   try{
-    const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items,folds:req.folds});const j=await r.json();
+    // summary:1 = 이 화면은 요약 행(예시 + 대상 줄)을 엮을 줄 안다 — 서버는 이 표시가 있을 때만 요약한다(옛 화면에는 줄마다 문장)
+    const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items,folds:req.folds,summary:1});const j=await r.json();
     if(!r.ok)throw new Error(j.error||('서버 오류 '+r.status));
     o.old=req.folds.length>0&&!(j.sections||[]).some(s=>(s.rows||[]).some(x=>'together' in x));
     o.org=j.org||'';o.sections=QMO.opn.merge(j.sections||[],OPNS);

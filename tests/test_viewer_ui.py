@@ -632,7 +632,9 @@ def test_summary_row_shows_example_and_targets(tmp_path, docs):
     row.update(targets="(대상) DS-SED-RS-BK-001 ~ 004", count=4, group="빈칸·TBD N개")
     r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL
                + "const fd=()=>document.querySelectorAll('#chk .fd');fd()[0].click();key('1');fd()[2].click();key('1');" + OPN_OPEN
-               + "return rows()", server=True)
+               + "return {rows:rows(),asked:JSON.parse(window.__req.find(x=>x.u==='api/opinion').body).summary}", server=True)
+    assert r["asked"] == 1                                    # 화면이 요약 행을 안다고 알린다 — 서버는 이때만 요약한다
+    r = r["rows"]
     summary, plain = r[1], r[2]
     lines = summary["text"].split("\n")
     assert lines[1].startswith("(예) ‘4.2 예약 요청 흐름") and lines[2] == "(대상) DS-SED-RS-BK-001 ~ 004" and len(lines) == 4
