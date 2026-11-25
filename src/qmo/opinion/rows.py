@@ -7,23 +7,87 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
     minor_line(item, views, name, fix) → "- ‘장절’ 이름 ('수정 전' → '수정 후')"   자체수정 줄(고칠 자리 하나)
 
 - 구역: 묶음의 문서마다 하나, 기본설계서 → 상세설계서 → 그 밖.
-- 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서), 체크 하나 = 한 행(사용자 결정).
+- 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서). 행 = 체크 + 문제 종류(사용자 결정 11-25 — 수기 의견서가 기준).
+  문제 종류(kind_of) = 지적 문구의 첫 마디. 종류의 낱말을 미리 정해 두지 않는다 — 처음 보는 체크·문구도 첫 마디가 같으면 한 묶음.
+  한 체크에서 종류가 같은 지적이 2건 이상이면 그 종류가 한 행, 1건뿐인 종류들은 한 행에 모은다(모음 행). 행 차례 = 첫 지적 차례.
+  같은 종류가 full_max(config.toml [opinion], 3)건을 넘으면 요약 행: lines 는 예시(첫 지적) 한 줄, targets 는 '(대상) 목록'(targets_of),
+  findings 는 모두. 모음 행은 몇 건이든 줄마다 문장 — 서로 다른 문제를 예시 하나로 뭉뚱그리지 않는다.
+  행에 더하는 칸: kind(체크가 여러 행으로 나뉘었을 때의 종류, 아니면 ''), count(지적 수), targets(요약 행만, 아니면 '').
+  행 열쇠: 체크가 한 행이면 '문서번호|opinion|체크'(예전 그대로), 여러 행이면 '…|체크|종류'(모음 행은 종류가 빈 글).
 - 자체수정: 고칠 자리마다 한 줄(item 의 fixes — 11-23), 그 자리가 있는 문서 구역의 첫 행(마이너 수정 사항).
   쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역. 예전 꼴 item(before·after·loc·loc_doc)도 한 줄로 읽는다.
 - 포함(folds): '포함'으로 고른 지적은 items 에 없고 folds [{doc, check, check_name, into_doc, into_check}] 로 온다.
   대표 행(into_doc 구역의 into_check 행)에 together 한 문장 — 같은 자리에서 함께 검출된 체크들. 대표 행이 없으면 조용히 지나간다.
+  체크가 여러 행으로 나뉘면 그 체크의 첫 행에만 붙는다.
 - 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘(사용자 결정).
 item·line·row 꼴은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'.
 """
+import re
 import tomllib
 from collections import OrderedDict, defaultdict
 from pathlib import Path
 
+from qmo import ids as iu
 from qmo.checks import CHECKS
+from qmo.config import CFG
 
 SENTENCES = Path(__file__).with_name("sentences.toml")
 KIND_NAME = {"AN": "기본설계서", "DS": "상세설계서"}
 KIND_RANK = {"AN": 0, "DS": 1}
+
+
+RE_QUOTED = re.compile(r"‘[^’]*’|'[^']*'|\"[^\"]*\"|“[^”]*”")
+RE_NUMBER = re.compile(r"\d+(?:[.\s]+\d+)*\.?")
+
+
+def kind_of(message):
+    """지적 문구 → 문제 종류: 첫 ' — ' 앞, 그 안의 첫 ':' 앞. 따옴표 안 값은 빼고 숫자는 N — 값만 다른 문구는 같은 종류"""
+    s = RE_QUOTED.sub(" ", message or "").split(" — ")[0]
+    s = re.split(r"[:：]", s)[0]
+    return " ".join(RE_NUMBER.sub("N", s).split())
+
+
+def targets_of(titles):
+    """지적 제목들 → 대상 목록 글. 제목에 식별자가 하나면 식별자만(앞부분이 같은 것끼리 번호 순, 셋 이상 이어지면 '001 ~ 004'),
+    없거나 둘 이상이면 제목 그대로(식별자 뒤에, 나온 차례대로). 같은 것은 한 번 — 빠지는 제목은 없다"""
+    groups, texts = OrderedDict(), []
+    for t in titles:
+        t = " ".join(str(t or "").split())
+        found = iu.ids_in(t)
+        one = found[0] if len(found) == 1 else ""
+        if one and one[-3:].isdigit():
+            groups.setdefault(one[:-3], set()).add(int(one[-3:]))
+        elif t and t not in texts:
+            texts.append(t)
+    out = []
+    for head in sorted(groups):
+        runs = []
+        for n in sorted(groups[head]):
+            if runs and n == runs[-1][1] + 1:
+                runs[-1][1] = n
+            else:
+                runs.append([n, n])
+        parts = []
+        for a, b in runs:
+            parts += [f"{a:03d} ~ {b:03d}"] if b - a >= 2 else [f"{x:03d}" for x in range(a, b + 1)]
+        out.append(head + ", ".join(parts))
+    return ", ".join(out + texts)
+
+
+def _packs(items):
+    """한 체크의 지적들 → [(종류, 지적들, 모음 행인가)] — 같은 종류 2건 이상은 그 종류끼리, 1건뿐인 종류와 문구가 빈 것은 모음 행. 첫 지적 차례"""
+    by, loose, at = OrderedDict(), [], {id(it): n for n, it in enumerate(items)}
+    for it in items:
+        by.setdefault(kind_of(it.get("message") or ""), []).append(it)
+    packs = []
+    for kind, g in by.items():
+        if kind and len(g) > 1:
+            packs.append((kind, g, False))
+        else:
+            loose += g
+    if loose:
+        packs.append(("", sorted(loose, key=lambda it: at[id(it)]), True))
+    return sorted(packs, key=lambda p: at[id(p[1][0])])
 
 
 def load_sentences(path=None):
@@ -136,6 +200,7 @@ def build(docs, items, views, intro, sentences, folds=()):
         elif it.get("choice") == "검토사항O":
             groups[it["doc"]].setdefault(it["check"], []).append(it)
     checks, default = sentences.get("checks", {}), sentences.get("default", {})
+    full_max = int((CFG.get("opinion") or {}).get("full_max", 3))
     order = sorted(range(len(docs)), key=lambda i: (KIND_RANK.get(docs[i].get("kind"), 2), i))
     out = []
     for n, i in enumerate(order, 1):
@@ -152,12 +217,19 @@ def build(docs, items, views, intro, sentences, folds=()):
                                     findings=[{"doc": d, "key": k} for d, k in seen]))
         for cid, its in groups[i].items():
             s, name = checks.get(cid, {}), its[0].get("check_name") or cid
-            rows.append(OrderedDict(key=f"{docno}|opinion|{cid}", kind="opinion", check=cid, check_name=name,
-                                    head=_fill(s.get("head") or default.get("head"), len(its), name),
-                                    together=_together(docs, folds, i, cid, sentences),
-                                    request=_fill(s.get("request") or default.get("request"), len(its), name),
-                                    state="열림", lines=[_line(it, template_line(it, views, i)) for it in its],
-                                    findings=[{"doc": it["doc"], "key": it["key"]} for it in its]))
+            packs = _packs(its)
+            for k, (kind, g, loose) in enumerate(packs):
+                listed = targets_of([it.get("title") for it in g]) if (not loose and len(g) > full_max) else ""
+                shown = g[:1] if listed else g                     # 요약 행은 예시(첫 지적) 한 줄 — 에이전트도 그 줄만 쓴다
+                rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
+                                        kind="opinion", check=cid, check_name=name,
+                                        head=_fill(s.get("head") or default.get("head"), len(g), name),
+                                        together=_together(docs, folds, i, cid, sentences) if k == 0 else "",
+                                        request=_fill(s.get("request") or default.get("request"), len(g), name),
+                                        state="열림", lines=[_line(it, template_line(it, views, i)) for it in shown],
+                                        findings=[{"doc": it["doc"], "key": it["key"]} for it in g],
+                                        group=kind if len(packs) > 1 else "", count=len(g),
+                                        targets=f"(대상) {listed}" if listed else ""))
         if not rows:
             rows.append(OrderedDict(key=f"{docno}|none|", kind="none", check="", check_name="의견 없음",
                                     head=sentences.get("none", ""), together="", request="", state="닫힘", lines=[], findings=[]))

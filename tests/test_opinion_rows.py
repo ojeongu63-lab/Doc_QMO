@@ -4,7 +4,7 @@ import pytest
 from qmo import sample
 from qmo.agent.docview import DocView
 from qmo.checks import CHECKS
-from qmo.opinion.rows import build, load_sentences, minor_line, template_line
+from qmo.opinion.rows import build, kind_of, load_sentences, minor_line, targets_of, template_line
 from qmo.server import review
 
 INTRO = "마이너 안내(시험)"
@@ -159,3 +159,88 @@ def test_fold_without_row_is_ignored(rv, S):
     folds = [{"doc": 1, "check": "상세-04", "check_name": "x", "into_doc": 1, "into_check": "공통-06"}]
     secs = build(rv[0], [], rv[1], INTRO, S, folds)
     assert all(r["kind"] == "none" for s in secs for r in s["rows"])
+
+
+# ---------------------------------------------------------------- 문제 종류로 행 나누기 · 요약 행 (11-25)
+def fake(title, message, check="상세-03", doc=1):
+    """지어낸 검토사항O item — 자리가 없어 틀 줄은 '- 제목 — 문구'"""
+    return {"key": f"{check}|{title}|{message}", "doc": doc, "check": check, "check_name": "목록 대 본문", "choice": "검토사항O",
+            "note": "", "loc": None, "title": title, "message": message, "places": []}
+
+
+def ds_rows(rv, S, items, folds=()):
+    return build(rv[0], items, rv[1], INTRO, S, folds)[1]["rows"]
+
+
+def test_kind_of():
+    assert kind_of("이름 다름 — 목록 'A' vs 본문 'B'") == "이름 다름"
+    assert kind_of("명칭 불일치: 부록 A 'x' vs 목록 'y'") == "명칭 불일치"
+    assert kind_of("TBD 2곳 — 입력, 출력") == kind_of("TBD 3곳 — 입력") == "TBD N곳"
+    assert kind_of("판 번호가 다름") == "판 번호가 다름" and kind_of("") == ""
+    assert kind_of("파일 이름 v1.3 vs 개정이력 최신 v1.2") == kind_of("파일 이름 v2.0 vs 개정이력 최신 v1.9")
+    assert kind_of("표지 2026.04.09. vs 개정이력 2026. 07. 10 (4행)") == kind_of("표지 2025.01.02. vs 개정이력 2025. 03. 04 (12행)")
+    assert kind_of("목록 '가' vs 본문 '나'") == kind_of("목록 '다' vs 본문 '라'")          # 따옴표 안 값은 종류가 아니다
+    assert kind_of("표기 차이: 'ID:' 없음") == "표기 차이" and kind_of("'ID:' 표기 없음") == "표기 없음"
+
+
+def test_targets_of_compresses_ids():
+    assert targets_of(["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-003", "RQ-FR-RS-BK-002", "RQ-FR-RS-BK-005", "RQ-ER-RS-BK-001"]) \
+        == "RQ-ER-RS-BK-001, RQ-FR-RS-BK-001 ~ 003, 005"
+    assert targets_of(["DS-SED-RS-BK-004", "DS-SED-RS-BK-005"]) == "DS-SED-RS-BK-004, 005"          # 둘만 이어지면 범위로 적지 않는다
+
+
+def test_targets_of_keeps_every_title():
+    """제목에 식별자가 하나면 식별자만, 없거나 둘 이상이면 제목 그대로 — 빠지는 것이 없다. 같은 것은 한 번"""
+    got = targets_of(["4.1.4 DS-SED-RS-BK-004", "MapView · f()", "DS-SED-RS-BK-001 과 DS-SED-RS-BK-002", "MapView · f()", ""])
+    assert got == "DS-SED-RS-BK-004, MapView · f(), DS-SED-RS-BK-001 과 DS-SED-RS-BK-002"
+    assert targets_of([]) == "" and targets_of(["", " "]) == ""
+
+
+def test_rows_split_by_kind_in_order_of_first_finding(rv, S):
+    gap = [fake(f"DS-SCD-RS-BK-00{n}", f"갑 — 값 {n}") for n in (1, 2, 3, 4)]
+    eul = [fake("을 하나", "을: 가"), fake("을 둘", "을: 나")]
+    items = [gap[0], eul[0], fake("병 제목", "병 — a"), gap[1], gap[2], eul[1], fake("정 제목", "정 — b"), gap[3]]
+    r = ds_rows(rv, S, items)
+    assert [x["no"] for x in r] == ["2-1", "2-2", "2-3"]
+    assert [x["key"] for x in r] == ["XYZ-DS-001|opinion|상세-03|갑", "XYZ-DS-001|opinion|상세-03|을", "XYZ-DS-001|opinion|상세-03|"]
+    assert [(x["group"], x["count"]) for x in r] == [("갑", 4), ("을", 2), ("", 2)]
+    assert ["4건" in r[0]["head"], "2건" in r[1]["head"], "2건" in r[2]["head"]] == [True, True, True]
+    assert all(x["check"] == "상세-03" and x["request"] and x["state"] == "열림" for x in r)
+    # 갑: 4건이라 요약 — 예시는 첫 지적 한 줄, 대상에 넷 모두, 근거 지적도 넷 모두
+    assert [l["key"] for l in r[0]["lines"]] == [gap[0]["key"]] and r[0]["targets"] == "(대상) DS-SCD-RS-BK-001 ~ 004"
+    assert [f["key"] for f in r[0]["findings"]] == [x["key"] for x in gap]
+    # 을(2건)·모음 행(1건짜리 종류 둘)은 줄마다 문장
+    assert [len(x["lines"]) for x in r[1:]] == [2, 2] and [x["targets"] for x in r[1:]] == ["", ""]
+    assert [l["key"] for l in r[2]["lines"]] == [items[2]["key"], items[6]["key"]]
+
+
+def test_full_max_boundary(rv, S):
+    three = ds_rows(rv, S, [fake(f"DS-SCD-RS-BK-00{n}", f"갑 — {n}") for n in (1, 2, 3)])
+    assert len(three) == 1 and len(three[0]["lines"]) == 3 and three[0]["targets"] == ""
+    four = ds_rows(rv, S, [fake(f"DS-SCD-RS-BK-00{n}", f"갑 — {n}") for n in (1, 2, 3, 4)])
+    assert len(four) == 1 and len(four[0]["lines"]) == 1 and four[0]["targets"].startswith("(대상) ") and four[0]["count"] == 4
+    assert four[0]["key"] == "XYZ-DS-001|opinion|상세-03" and four[0]["group"] == ""          # 종류가 하나뿐이면 열쇠는 예전 그대로
+
+
+def test_unlike_findings_stay_as_full_lines(rv, S):
+    """서로 다른 종류(1건씩)뿐인 체크 — 한 행, 예전 열쇠, 몇 건이든 요약하지 않는다(다른 문제를 예시 하나로 뭉뚱그리지 않게)"""
+    items = [fake(f"제목 {n}", f"{k} — 값") for n, k in enumerate("가나다라마")]
+    r = ds_rows(rv, S, items)
+    assert len(r) == 1 and r[0]["key"] == "XYZ-DS-001|opinion|상세-03" and r[0]["group"] == ""
+    assert len(r[0]["lines"]) == 5 and r[0]["targets"] == "" and r[0]["count"] == 5 and "5건" in r[0]["head"]
+
+
+def test_findings_without_message_or_title_do_not_break(rv, S):
+    """문구가 빈 지적은 종류를 가르지 않고 모음 행으로. 제목이 모두 비어 대상을 적을 수 없으면 요약하지 않는다"""
+    r = ds_rows(rv, S, [fake(f"제목 {n}", "") for n in range(4)])
+    assert len(r) == 1 and len(r[0]["lines"]) == 4 and r[0]["targets"] == ""
+    blank = [dict(fake("", f"갑 — {n}"), key=f"k{n}") for n in range(4)]
+    r = ds_rows(rv, S, blank)
+    assert len(r) == 1 and len(r[0]["lines"]) == 4 and r[0]["targets"] == ""
+
+
+def test_together_only_on_first_row_of_the_check(rv, S):
+    items = [fake(f"DS-SCD-RS-BK-00{n}", f"갑 — {n}") for n in (1, 2)] + [fake(f"을 {n}", f"을 — {n}") for n in (1, 2)]
+    folds = [{"doc": 1, "check": "상세-04", "check_name": "출처 기입 양식", "into_doc": 1, "into_check": "상세-03"}]
+    r = ds_rows(rv, S, items, folds)
+    assert len(r) == 2 and "출처 기입 양식" in r[0]["together"] and r[1]["together"] == ""
