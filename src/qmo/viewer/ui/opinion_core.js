@@ -1,6 +1,7 @@
 // 의견서 화면 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 opinion.js. 시험: tests/js/opinion_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 꼴(구역·행·줄·item)은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'. 행에 화면이 덧붙이는 것: edited(고친 글), prev(전에 고친 글)
-// 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, lines: {줄 열쇠: 줄}, edited}}}}, reviewee, date}
+// 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, together, targets, lines: {줄 열쇠: 줄}, edited}}}}, reviewee, date}
+// 서버가 행에 싣는 것(opinion/rows.py): group(체크가 여러 행으로 나뉘었을 때의 문제 종류), count(지적 수), targets(요약 행의 '(대상) …')
 //   화면이 행에 다는 표시: dirty(이 화면에서 글을 고침), reset('되돌리기'를 누름) — 저장은 이 둘이 있는 행의 고친 글만 바꾼다
 //   행은 문서마다 저장한다 — 기본설계서 하나가 두 묶음에 들어도 그 구역의 행은 한 벌
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
@@ -69,8 +70,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return out;
   };
 
+  // 질의 칸 글(첫 줄 빼고). 요약 행(서버가 targets '(대상) …' 를 실은 행)은 줄이 예시 하나 — 줄 앞의 '- ' 대신 '(예) ', 그 다음에 대상 줄
   O.body = function (r) {
-    return [r.head].concat(r.lines.map(function (l) { return l.text; })).concat([r.together, r.request])
+    var lines = r.lines.map(function (l) { return r.targets ? '(예) ' + String(l.text || '').replace(/^-\s*/, '') : l.text; });
+    return [r.head].concat(lines).concat([r.targets, r.together, r.request])
       .filter(function (x) { return x; }).join('\n');
   };
   O.ymd = function (s) { return String(s || '').replace(/\D/g, ''); };
@@ -95,7 +98,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 저장된 것과 합친다 — 줄은 메모와 틀 줄이 같을 때만(틀 줄이 바뀌었으면 문서 판이 바뀐 것 — 옛 판에서 대조한 줄은 버림)
-  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음과 '함께 검출' 문장(together, 옛 기록은 빈 글)이 같을 때만.
+  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음과 '함께 검출' 문장(together)·대상 줄(targets)이 같을 때만(옛 기록은 빈 글).
+  // 요약 행은 줄이 예시 하나뿐이라 줄 묶음만 보면 대상이 늘거나 준 것을 모른다 — targets 로 안다.
   // 줄 묶음이 바뀌었으면 고친 글은 prev(전에 고친 글)로 보인다
   O.merge = function (sections, store) {
     var docs = (store && store.docs) || {};
@@ -111,7 +115,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
               (o.source !== 'agent' && !o.reason)) return ln;
           return put(ln, o);
         });
-        if (x.edited != null) { if (same(x.keys, keysOf(r)) && (x.together || '') === (r.together || '')) r.edited = x.edited; else r.prev = x.edited; }
+        if (x.edited != null) {
+          var kept = same(x.keys, keysOf(r)) && (x.together || '') === (r.together || '') && (x.targets || '') === (r.targets || '');
+          if (kept) r.edited = x.edited; else r.prev = x.edited;
+        }
       });
     });
     return sections;
@@ -127,8 +134,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var old = d.rows[r.key], lines = {};
         if (old && old.lines) Object.keys(old.lines).forEach(function (k) { lines[k] = old.lines[k]; });
         r.lines.forEach(function (ln) { lines[ln.key] = copy(ln); });
-        var x = { keys: keysOf(r), together: r.together || '', lines: lines, edited: r.edited != null ? r.edited : null };
-        if (!r.dirty && !r.reset && old) { x.keys = old.keys; x.together = old.together || ''; x.edited = old.edited; }
+        var x = { keys: keysOf(r), together: r.together || '', targets: r.targets || '', lines: lines, edited: r.edited != null ? r.edited : null };
+        if (!r.dirty && !r.reset && old) { x.keys = old.keys; x.together = old.together || ''; x.targets = old.targets || ''; x.edited = old.edited; }
         d.rows[r.key] = x;
       });
     });
