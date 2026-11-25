@@ -197,7 +197,7 @@ t('remember — 이 화면에서 고치지 않은 행은 저장된 고친 글을
 // ---------------------------------------------------------------- 요약 행 (11-25) — 서버가 행에 targets('(대상) …')를 싣는다
 t('body — 요약 행은 (예) 줄 + 대상 줄, 보통 행은 그대로(targets 칸이 없는 옛 서버의 행도)', () => {
   const r = { head: '머리 4건', lines: [{ text: '- 첫 지적 문장' }], targets: '(대상) A-001 ~ 004', together: '함께', request: '요청' };
-  eq(O.body(r), '머리 4건\n(예) 첫 지적 문장\n(대상) A-001 ~ 004\n함께\n요청');
+  eq(O.body(r), '머리 4건 요청\n(예) 첫 지적 문장\n(대상) A-001 ~ 004\n함께');          // 문제 + 요청이 한 문단, 그 아래 예시·대상
   eq(O.body({ head: '머리', lines: [{ text: '- 가' }, { text: '- 나' }], targets: '', together: '', request: '요청' }), '머리\n- 가\n- 나\n요청');
   eq(O.body({ head: '머리', lines: [{ text: '- 가' }], together: '', request: '요청' }), '머리\n- 가\n요청');
   eq(O.body({ head: '머리', lines: [{ text: '줄표 없이 쓴 줄' }], targets: '(대상) X', request: '' }), '머리\n(예) 줄표 없이 쓴 줄\n(대상) X');
@@ -267,10 +267,10 @@ t('merge — 지적 수(count)가 달라졌으면 줄·대상이 같아도 고�
   eq(O.merge(withN(2), old)[1].rows[1].edited, '옛 글');
 });
 
-t('facts — 요약 행은 예시 한 줄만 에이전트에 보낸다(근거 지적이 여럿이어도)', () => {
+t('facts — 요약 행은 에이전트에 보내지 않는다(예시는 코드가 만든다)', () => {
   const s = secs(), r = s[1].rows[1];
   r.lines = [r.lines[0]]; r.targets = '(대상) A-001 ~ 004'; r.count = 4;
   r.findings = [{ doc: 1, key: 'k1' }, { doc: 1, key: 'k2' }, { doc: 1, key: 'k3' }, { doc: 1, key: 'k4' }];
   const items = ['k1', 'k2', 'k3', 'k4'].map(k => ({ key: k, title: k }));
-  eq(O.facts(s, items).map(f => f.key), ['k1']);
+  eq(O.facts(s, items).map(f => f.key), []);                    // 요약 행의 예시는 코드가 만든 줄 — 에이전트에 보내지 않는다
 });

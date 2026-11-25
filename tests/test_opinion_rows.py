@@ -345,3 +345,68 @@ def test_full_title_restores_a_title_the_check_cut_short():
     assert targets_of([full_title("3.2.7.11 receiveRealtimeData [ID: DS", label)]) == "DS-SCD-RS-BK-039"
     assert full_title("MapView · f()", "3.2 컴포넌트 목록") == "MapView · f()"          # 장절 이름의 앞부분이 아니면 제목 그대로
     assert full_title("", label) == "" and full_title("제목", "") == "제목" and full_title(label, label) == label
+
+
+# ---------------------------------------------------------------- 자체수정 줄 묶기 (11-25 사용자 결정: 묶어서 적되 대상이 분명히 드러나게)
+def fix(n, before=None, after=None, title=None, check="공통-08"):
+    """지어낸 자체수정 item — 고칠 자리 하나. 자리(loc)가 없어 줄 머리는 제목"""
+    b = f"이름 {n}[ID: DS-SED-RS-BK-00{n}]" if before is None else before
+    a = f"이름 {n} [ID: DS-SED-RS-BK-00{n}]" if after is None else after
+    x = fake(title or f"4.1.{n} DS-SED-RS-BK-00{n}", "표기 차이", check=check)
+    return dict(x, key=f"{check}|fix{n}", choice="자체수정", fixes=[{"loc": None, "doc": None, "before": b, "after": a}])
+
+
+def minor_row(rv, S, items):
+    rows = build(rv[0], items, rv[1], INTRO, S)[1]["rows"]
+    assert rows[0]["kind"] == "minor"
+    return rows[0]
+
+
+def test_minor_same_edit_at_many_places_becomes_one_line(rv, S):
+    """같은 고침(지운 글·넣은 글이 같음)이 3곳을 넘으면 한 줄 — 몇 곳인지, 예시 하나, 그리고 대상을 모두 적는다"""
+    name = S["checks"].get("공통-08", {}).get("minor") or "목록 대 본문"
+    row = minor_row(rv, S, [fix(n) for n in (1, 2, 3, 4, 5)])
+    assert [l["text"] for l in row["lines"]] == [
+        f"- {name} 5곳을 수정하였습니다. (예: 4.1.1 DS-SED-RS-BK-001 '이름 1[ID: DS-SED-RS-BK-001]' → '이름 1 [ID: DS-SED-RS-BK-001]')\n"
+        "(대상) DS-SED-RS-BK-001 ~ 005"]
+    assert len(row["findings"]) == 5 and row["head"] == INTRO
+    three = minor_row(rv, S, [fix(n) for n in (1, 2, 3)])
+    assert len(three["lines"]) == 3 and all("(대상)" not in l["text"] for l in three["lines"])
+
+
+def test_minor_group_key_changes_with_its_members(rv, S):
+    """묶은 줄의 열쇠는 묶인 자리들이 바뀌면 달라진다 — 화면이 예전에 고친 글을 그대로 잇지 않게"""
+    a = minor_row(rv, S, [fix(n) for n in (1, 2, 3, 4)])["lines"][0]["key"]
+    b = minor_row(rv, S, [fix(n) for n in (1, 2, 3, 4, 5)])["lines"][0]["key"]
+    assert a != b and a == minor_row(rv, S, [fix(n) for n in (1, 2, 3, 4)])["lines"][0]["key"]
+
+
+def test_minor_different_edits_are_not_grouped(rv, S):
+    """고침이 서로 다르면(오탈자처럼 낱말마다 다름) 묶지 않는다 — 예시 하나로는 무엇을 고쳤는지 알 수 없다"""
+    words = [("데이타", "데이터"), ("시스탬", "시스템"), ("인터패이스", "인터페이스"), ("메세지", "메시지")]
+    row = minor_row(rv, S, [fix(n, b, a) for n, (b, a) in enumerate(words, 1)])
+    assert len(row["lines"]) == 4 and all("(대상)" not in l["text"] for l in row["lines"])
+    mixed = minor_row(rv, S, [fix(1), fix(2), fix(9, "데이타", "데이터"), fix(3), fix(4)])
+    assert len(mixed["lines"]) == 2 and "4곳" in mixed["lines"][0]["text"] and "(대상) DS-SED-RS-BK-001 ~ 004" in mixed["lines"][0]["text"]
+    assert "'데이타' → '데이터'" in mixed["lines"][1]["text"]                    # 묶은 줄은 첫 자리 차례에, 나머지는 제 차례에
+
+
+def test_minor_not_grouped_when_targets_are_unclear(rv, S):
+    """자리마다 대상을 하나씩 적을 수 없으면(제목이 같음) 묶지 않는다. 수정 전·후를 안 적은 것도 묶지 않는다"""
+    same = minor_row(rv, S, [fix(n, title="표 제목") for n in (1, 2, 3, 4)])
+    assert len(same["lines"]) == 4
+    blank = minor_row(rv, S, [fix(n, "", "") for n in (1, 2, 3, 4)])
+    assert len(blank["lines"]) == 4 and all("수정 내용 미기재" in l["text"] for l in blank["lines"])
+    other_checks = minor_row(rv, S, [fix(1), fix(2), fix(3, check="공통-07"), fix(4, check="공통-07")])
+    assert len(other_checks["lines"]) == 4                                         # 체크가 다르면 수정 내용 이름이 다르다
+
+
+def test_summary_example_is_target_and_values_made_by_code(rv, S):
+    """요약 행의 예시 — '대상 — 값' 한 줄을 코드가 만든다(수기 의견서의 '(예: A vs B)' 꼴). '종류: 값' 문구는 값만"""
+    from qmo.opinion.rows import example_of
+    assert example_of("RQ-PS-RS-BK-002", "명칭 불일치: 부록 A '가' vs 기본설계서 목록 '나'") == "RQ-PS-RS-BK-002 — 부록 A '가' vs 기본설계서 목록 '나'"
+    assert example_of("DS-SED-RS-BK-004", "표기 차이: 'ID:' 없음 — 기준 '[ID: DS-SED-RS-BK-004]'") == "DS-SED-RS-BK-004 — 'ID:' 없음 — 기준 '[ID: DS-SED-RS-BK-004]'"
+    assert example_of("RQ-FR-RS-BK-001", "TBD 2곳 — 입력, 출력") == "RQ-FR-RS-BK-001 — TBD 2곳 — 입력, 출력"       # ':' 가 없으면 문구 그대로
+    assert example_of("", "갑 — 1") == "갑 — 1" and example_of("X", "") == "X"
+    row = ds_rows(rv, S, [fake(f"DS-SCD-RS-BK-00{n}", f"이름 다름: 목록 '가{n}' vs 본문 '나{n}'") for n in (1, 2, 3, 4)])[0]
+    assert [l["text"] for l in row["lines"]] == ["- DS-SCD-RS-BK-001 — 목록 '가1' vs 본문 '나1'"]
