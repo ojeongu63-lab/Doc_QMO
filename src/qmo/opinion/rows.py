@@ -174,11 +174,38 @@ def full_title(title, label):
     return lab if (cut and len(lab) > len(cut) and lab.startswith(cut)) else t
 
 
+RE_MORE = re.compile(r"외 (\d+)(개|곳|가지)")
+
+
+def full_message(item, views):
+    """지적 문구 — 체크가 화면에 맞춰 '외 n개'로 줄인 것은 가려진 식별자를 되찾아 '외 n개(목록)'으로. 받는 기관은 가려진 것을 알 수 없다
+    (실제 실행 세 번 모두 추적-02 에서 나옴, 11-25 사용자 결정). 가려진 것 = 지적이 가리킨 자리(bad)의 식별자 가운데 문구에 없는 것 —
+    자리 이름(where)에서, 없으면 그 자리의 장절 이름에서 읽는다. 가려진 수와 딱 맞게 찾았을 때만 적는다 — 아니면 문구 그대로(지어내지 않는다)"""
+    msg = item.get("message") or ""
+    m = RE_MORE.search(msg)
+    if not m:
+        return msg
+    shown, hidden = set(iu.ids_in(msg)), []
+    for p in item.get("places") or []:
+        if not p.get("bad"):
+            continue
+        ids = iu.ids_in(p.get("where") or "")
+        if not ids and p.get("loc"):
+            v = _view(views, p.get("doc"), views[item["doc"]] if 0 <= item.get("doc", -1) < len(views) else None)
+            ids = iu.ids_in((v.section_label(p["loc"]) if v else "") or "")
+        for i in ids[:1]:
+            if i not in shown and i not in hidden:
+                hidden.append(i)
+    if len(hidden) != int(m.group(1)):
+        return msg
+    return f"{msg[:m.end()]}({targets_of(hidden)}){msg[m.end():]}"
+
+
 def template_line(item, views, home):
     """검토사항O 지적 하나 → 틀 줄. home = 그 줄이 들어가는 구역의 문서 차례"""
     hv = views[home] if 0 <= home < len(views) else None
     p, v, label = _place_label(item, views)
-    msg = item.get("message") or ""
+    msg = full_message(item, views)
     if label:
         pre = (KIND_NAME.get(v.kind, "") + " ") if (hv and v.file != hv.file and v.kind in KIND_NAME) else ""
         where = (p.get("where") or "").strip()
@@ -322,7 +349,7 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
                     titles = [full_title(it.get("title"), _place_label(it, views)[2]) for it in g]
                     listed = _listed(g, lines[0]["template"], titles)
                     if listed:                                     # 예시는 코드가 '대상 — 값' 한 줄로(사용자 11-25: 수기 의견서처럼)
-                        lines[0] = _line(g[0], "- " + example_of(_target(titles[0])[0], g[0].get("message")))
+                        lines[0] = _line(g[0], "- " + example_of(_target(titles[0])[0], full_message(g[0], views)))
                 rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
                                         kind="opinion", check=cid, check_name=name,
                                         head=_fill(s.get("head") or default.get("head"), len(g), name),
