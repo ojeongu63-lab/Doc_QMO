@@ -71,7 +71,7 @@ def test_submit_after_reading(views):
 
 def test_progress_called_per_line(views):
     got = []
-    run([FACT], views, chat_fn=script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[])),
+    run([FACT], views, chat_fn=script(tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[])),
         progress=lambda k, line: got.append((k, line["source"])))
     assert got == [(FACT["key"], "agent")]
 
@@ -107,7 +107,7 @@ def test_no_llm_address_marks_all(views, monkeypatch):
 
 
 def test_cache_and_fresh(views):
-    fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]), tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    fake = script(tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]), tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
     run([FACT], views, chat_fn=fake)
     run([FACT], views, chat_fn=fake)
     assert fake.calls == 1
@@ -116,25 +116,25 @@ def test_cache_and_fresh(views):
 
 
 def test_failure_not_cached(views):
-    fake = script(text_only("글"), tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    fake = script(text_only("글"), tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
     assert run([FACT], views, chat_fn=fake)[FACT["key"]]["source"] == "template"
     assert run([FACT], views, chat_fn=fake)[FACT["key"]]["source"] == "agent"
 
 
 def test_note_reaches_prompt(views):
-    fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    fake = script(tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
     out = run([dict(FACT, note="RQ ID 로 적어 달라")], views, chat_fn=fake)[FACT["key"]]
     assert "RQ ID 로 적어 달라" in json.dumps(fake.messages[0], ensure_ascii=False) and out["note"] == "RQ ID 로 적어 달라"
 
 
 def test_prompt_tells_line_limit(views):
     """실제 문서에서 한도(300자)를 넘긴 줄이 나와 — 한도를 미리 알려 준다"""
-    fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    fake = script(tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
     run([FACT], views, chat_fn=fake)
     assert "300자" in fake.messages[0][0]["content"]
 
 
 def test_prompt_forbids_loc_codes(views):
-    fake = script(tool("submit", line="출처 칸이 비어 있습니다.", quotes=[]))
+    fake = script(tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
     run([FACT], views, chat_fn=fake)
     assert "자리 코드" in fake.messages[0][0]["content"]

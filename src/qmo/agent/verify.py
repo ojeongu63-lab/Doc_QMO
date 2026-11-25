@@ -14,6 +14,9 @@
 5. 건수(숫자 + 건·개·곳): 사실의 건수에 같은 수로 있다('12개' 안의 '2개' 는 아님). '표 4행' 같은 자리 표시는 건수가 아니다.
    장절 번호·건수는 따옴표 밖에서만 본다 — 따옴표 안 값은 2 에서 원문과 대조했다.
 6. 빈 줄, 너무 긴 줄, 자리 코드(s0/p24 …)가 들어간 줄은 실패 — 의견서는 상대 기관이 읽는다.
+7. 빠뜨림: 틀 줄(fact 의 template)에 있던 ID 는 줄에도 모두 있다 — 범위(~)는 펼쳐 견준다. 여러 개 가운데 일부만 쓰면 받는 기관이
+   쓴 것만 고친다(옛 판 vts-qmo 의 '빠진 ID' 대조에서 가져옴, 11-25 사용자 결정). 틀 줄 없이 부르면 보지 않는다.
+   ID 말고 값·장절이 빠진 것은 보지 않는다 — 지적 하나가 줄 하나라 지적이 통째로 빠질 일은 없다.
 """
 import re
 
@@ -51,6 +54,12 @@ def _in_row(v, loc, quote):
     """칸 자리면 읽기 도구가 보여 준 그 행('칸 | 칸', 머리 행 따로)에 있나 — 모델은 도구가 보여 준 꼴 그대로 인용한다"""
     shown = v.read(loc) or ""
     return any(K(quote) in K(re.sub(r"^(머리|이 행):\s*", "", line)) for line in shown.split("\n"))
+
+
+def lost_ids(text, fact):
+    """틀 줄(fact 의 template)에 있던 ID 가운데 줄에 없는 것 — 범위(~)는 펼쳐 견준다"""
+    kept = set(iu.ids_in(text))
+    return [i for i in iu.ids_in(fact.get("template") or "") if i not in kept]
 
 
 def _view(views, doc):
@@ -117,4 +126,9 @@ def check(text, quotes, fact, views, line_max):
     for c in _counts(bare):
         if c not in have:
             return f"건수 '{c}' 가 사실에 없음"
+
+    lost = lost_ids(body, fact)
+    if lost:
+        more = f" 외 {len(lost) - 1}개" if len(lost) > 1 else ""
+        return f"지적의 ID '{lost[0]}'{more} 가 에이전트 줄에서 빠짐"
     return ""

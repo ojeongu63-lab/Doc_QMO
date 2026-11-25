@@ -109,10 +109,10 @@ def test_agent_job_runs(base, monkeypatch):  # noqa: F811
 def test_agent_job_with_fake_llm_reports_lines_as_they_finish(base, monkeypatch):  # noqa: F811
     monkeypatch.setattr(typos, "settings", lambda: ("http://llm.invalid/v1", "가짜-모델"))
     monkeypatch.setattr(writer, "chat", lambda url, model, msgs, tools, timeout: {"role": "assistant", "content": "", "tool_calls": [
-        {"id": "c1", "type": "function", "function": {"name": "submit", "arguments": json.dumps({"line": "출처 칸이 비어 있습니다.", "quotes": []})}}]})
+        {"id": "c1", "type": "function", "function": {"name": "submit", "arguments": json.dumps({"line": "DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", "quotes": []})}}]})
     job = post(base + "/api/opinion/agent", {"docs": DOCS, "facts": [FACT], "fresh": []})["job"]
     snap = poll(base, job)
-    assert snap["lines"][FACT["key"]]["text"] == "- 출처 칸이 비어 있습니다." and snap["lines"][FACT["key"]]["source"] == "agent"
+    assert snap["lines"][FACT["key"]]["text"] == "- DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다." and snap["lines"][FACT["key"]]["source"] == "agent"
 
 
 def test_unknown_job_404(base):  # noqa: F811

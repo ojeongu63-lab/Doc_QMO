@@ -1,4 +1,4 @@
-"""에이전트 줄 대조(agent/verify.py) — 인용·따옴표 안 값·ID·장절 번호·건수가 사실·원문과 맞나"""
+"""에이전트 줄 대조(agent/verify.py) — 인용·따옴표 안 값·ID·장절 번호·건수가 사실·원문과 맞나, 틀 줄의 ID 가 빠지지 않았나"""
 import pytest
 
 from qmo.agent.docview import DocView
@@ -104,3 +104,39 @@ def test_numbers_inside_quotes_are_doc_text():
     v = DocView([{"loc": "s0/p0", "type": "paragraph", "text": "참조 운영개념 3.7. 항목 2건"}], {"sections": [], "file": {}, "kind": "DS"})
     assert check("출처가 '참조 운영개념 3.7. 항목 2건' 으로 적혀 있습니다.", [], FACT, [v], 300) == ""
     assert "3.7" in check("출처가 3.7절로 적혀 있습니다.", [], FACT, [v], 300)
+
+
+# ---------------------------------------------------------------- 빠뜨린 ID (11-25 — 옛 판의 '빠진 ID' 대조에서 가져옴)
+def _with_template(message, template):
+    return dict(FACT, message=message, template=template)
+
+
+def test_id_of_the_template_line_must_stay(views):
+    """틀 줄에 있던 식별자가 에이전트 줄에서 빠지면 틀 줄로 — 실제 실행(11-24)에서 ID 를 절 번호로 바꿔 쓴 줄이 있었다"""
+    fact = _with_template("빈칸·TBD 1개: DS-SED-RS-BK-001", "- ‘4.2 예약 요청 흐름’ 출처 — 빈칸·TBD 1개: DS-SED-RS-BK-001")
+    assert ok("4.2 절 DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", views, fact=fact) == ""
+    why = ok("4.2 절 표의 출처 칸이 비어 있습니다.", views, fact=fact)
+    assert "DS-SED-RS-BK-001" in why and "빠짐" in why
+
+
+def test_every_id_of_the_template_line_is_checked(views):
+    """여러 개 가운데 일부만 쓰면 걸린다 — 받는 기관이 쓴 것만 고치게 되므로"""
+    fact = _with_template("출처 불일치: DS-SED-RS-BK-001 — RQ-FR-RS-BK-003, RQ-FR-RS-BK-001",
+                          "- ‘4.2 예약 요청 흐름’ — 출처 불일치: DS-SED-RS-BK-001 — RQ-FR-RS-BK-003, RQ-FR-RS-BK-001")
+    assert ok("4.2 절 DS-SED-RS-BK-001 의 출처가 RQ-FR-RS-BK-003, RQ-FR-RS-BK-001 과 맞지 않습니다.", views, fact=fact) == ""
+    why = ok("4.2 절 DS-SED-RS-BK-001 의 출처가 RQ-FR-RS-BK-003 등과 맞지 않습니다.", views, fact=fact)
+    assert "RQ-FR-RS-BK-001" in why and "빠짐" in why
+    many = ok("4.2 절의 출처가 맞지 않습니다.", views, fact=fact)
+    assert "DS-SED-RS-BK-001" in many and "외 2개" in many
+
+
+def test_id_range_counts_as_its_ids(views):
+    """범위(~)로 적은 식별자는 펼쳐서 견준다 — 틀 줄이 범위면 줄도 범위로 써도 된다"""
+    fact = _with_template("출처에 없음: RQ-FR-RS-BK-001~003", "- ‘4.2 예약 요청 흐름’ — 출처에 없음: RQ-FR-RS-BK-001~003")
+    assert ok("4.2 절 출처에 RQ-FR-RS-BK-001~003 이 없습니다.", views, fact=fact) == ""
+    assert "RQ-FR-RS-BK-002" in ok("4.2 절 출처에 RQ-FR-RS-BK-001, RQ-FR-RS-BK-003 이 없습니다.", views, fact=fact)
+
+
+def test_nothing_to_keep_without_ids_in_the_template_line(views):
+    assert ok("4.2 절 출처 칸이 비어 있습니다.", views) == ""                                   # 틀 줄 없이 부르면 보지 않는다
+    assert ok("4.2 절 출처 칸이 비어 있습니다.", views, fact=_with_template("판 번호가 다름", "- 개정이력 4행 — 판 번호가 다름")) == ""
