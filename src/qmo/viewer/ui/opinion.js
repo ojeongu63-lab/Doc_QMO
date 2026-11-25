@@ -36,7 +36,8 @@ async function opnOpen(){
   const o=OPN={unit:UNIT.key,req,sections:[],org:'',err:'',loading:true,job:null,prog:null,old:false};
   opnDraw();
   try{
-    const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items,folds:req.folds});const j=await r.json();
+    // summary:1 = 이 화면은 요약 행(예시 + 대상 줄)을 엮을 줄 안다 — 서버는 이 표시가 있을 때만 요약한다(옛 화면에는 줄마다 문장)
+    const r=await opnJSON('api/opinion',{docs:req.docs,items:req.items,folds:req.folds,summary:1});const j=await r.json();
     if(!r.ok)throw new Error(j.error||('서버 오류 '+r.status));
     o.old=req.folds.length>0&&!(j.sections||[]).some(s=>(s.rows||[]).some(x=>'together' in x));
     o.org=j.org||'';o.sections=QMO.opn.merge(j.sections||[],OPNS);
@@ -49,15 +50,17 @@ function opnClose(){$('#opn').hidden=true}
 
 function opnLinesHtml(r){
   if(r.kind!=='opinion')return '';
-  return r.lines.map((l,i)=>`<div class="opnline ${l.source==='agent'?'ag':l.reason?'fail':''}">줄 ${i+1} · ${l.source==='agent'?'에이전트':'틀 줄'}`
+  return r.lines.map((l,i)=>`<div class="opnline ${l.source==='agent'?'ag':l.reason?'fail':''}">${r.targets?'예시':`줄 ${i+1}`} · ${l.source==='agent'?'에이전트':'틀 줄'}`
     +`${l.reason?` — ${esc(l.reason)}`:''}${l.looked&&l.looked.length?` · 찾아본 곳: ${esc(l.looked.join(', '))}`:''}</div>`).join('');
 }
 function opnRowHtml(r){
   const body=r.edited!=null?r.edited:QMO.opn.body(r),busy=!!(OPN&&OPN.job);
   const fs=r.findings.map(f=>{const it=opnItem(f.key);return it?`<a href="#" class="opnf" data-of="${esc(f.key)}">${esc(it.title)} ↗</a>`:''}).filter(Boolean).join(' ');
-  const name=r.kind==='opinion'?`${r.check} ${r.check_name}`:r.check_name;
+  // 검토 의견 행의 머리 — 체크가 여러 행으로 나뉘었으면 문제 종류(group)를 붙인다. 건수는 그 행의 지적 수(count — 요약 행은 줄이 예시 하나뿐)
+  const name=r.kind==='opinion'?`${r.check} ${r.check_name}${r.group?` · ${r.group}`:''}`:r.check_name;
+  const n=r.count||r.lines.length;
   return `<div class="opnrow${r.edited!=null?' edited':''}" data-row="${esc(r.key)}">`
-    +`<div class="opnrh"><b>${esc(r.no)}</b> ${esc(name)} <span class="w">${r.lines.length?`${r.lines.length}건 · `:''}상태 ${esc(r.state)}</span>`
+    +`<div class="opnrh"><b>${esc(r.no)}</b> ${esc(name)} <span class="w">${n?`${n}건 · `:''}${r.targets?'요약(예시 + 대상 목록) · ':''}상태 ${esc(r.state)}</span>`
     +`<span class="opnmark w"${r.edited!=null?'':' hidden'}>고침</span>`
     +(r.kind==='opinion'?`<button class="opnredo" data-row="${esc(r.key)}"${busy?' disabled':''}>이 행 다시 쓰기</button>`:'')
     +`<button class="opnreset" data-row="${esc(r.key)}"${r.edited!=null?'':' hidden'}>되돌리기</button></div>`

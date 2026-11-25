@@ -193,3 +193,84 @@ t('remember — 이 화면에서 고치지 않은 행은 저장된 고친 글을
   edit(A[1].rows[1], 'A 에서 고침'); O.remember(store, A);
   eq(O.merge(secs(), store)[1].rows[1].edited, 'A 에서 고침');
 });
+
+// ---------------------------------------------------------------- 요약 행 (11-25) — 서버가 행에 targets('(대상) …')를 싣는다
+t('body — 요약 행은 (예) 줄 + 대상 줄, 보통 행은 그대로(targets 칸이 없는 옛 서버의 행도)', () => {
+  const r = { head: '머리 4건', lines: [{ text: '- 첫 지적 문장' }], targets: '(대상) A-001 ~ 004', together: '함께', request: '요청' };
+  eq(O.body(r), '머리 4건\n(예) 첫 지적 문장\n(대상) A-001 ~ 004\n함께\n요청');
+  eq(O.body({ head: '머리', lines: [{ text: '- 가' }, { text: '- 나' }], targets: '', together: '', request: '요청' }), '머리\n- 가\n- 나\n요청');
+  eq(O.body({ head: '머리', lines: [{ text: '- 가' }], together: '', request: '요청' }), '머리\n- 가\n요청');
+  eq(O.body({ head: '머리', lines: [{ text: '줄표 없이 쓴 줄' }], targets: '(대상) X', request: '' }), '머리\n(예) 줄표 없이 쓴 줄\n(대상) X');
+});
+
+t('merge — 대상 목록이 바뀌면 고친 글을 잇지 않는다(예시 줄이 같아도). 같으면 그대로, 옛 기록은 빈 글로 본다', () => {
+  const withG = (txt) => { const s = secs(); s[1].rows[1].targets = txt; return s; };
+  const store = O.remember({ docs: {} }, withG('(대상) A-001 ~ 004'));
+  const e = O.merge(withG('(대상) A-001 ~ 004'), store); edit(e[1].rows[1], '고친 글'); O.remember(store, e);
+  const same1 = O.merge(withG('(대상) A-001 ~ 004'), store)[1].rows[1];
+  eq([same1.edited, same1.prev], ['고친 글', null]);
+  const diff = O.merge(withG('(대상) A-001 ~ 005'), store)[1].rows[1];
+  eq([diff.edited, diff.prev], [null, '고친 글']);
+  const old = { docs: { D: { rows: { 'D|opinion|상세-04': { keys: ['k1', 'k2'], lines: {}, edited: '옛 글' } } } } };   // targets 없이 저장된 기록
+  eq(O.merge(withG(''), old)[1].rows[1].edited, '옛 글');
+  eq(O.merge(withG('(대상) A-001'), old)[1].rows[1].prev, '옛 글');
+});
+
+t('remember — 고치지 않은 행은 저장된 대상 목록을 그대로 둔다(전에 고친 글과 짝이 맞게)', () => {
+  const withG = (txt) => { const s = secs(); s[1].rows[1].targets = txt; return s; };
+  const store = O.remember({ docs: {} }, withG('(대상) 가'));
+  const e = O.merge(withG('(대상) 가'), store); edit(e[1].rows[1], '고친 글'); O.remember(store, e);
+  O.remember(store, O.merge(withG('(대상) 가, 나'), store));                 // 선별이 바뀐 화면을 열기만 함(고치지 않음)
+  const back = O.merge(withG('(대상) 가'), store)[1].rows[1];
+  eq([back.edited, back.prev], ['고친 글', null]);
+  const now = O.merge(withG('(대상) 가, 나'), store)[1].rows[1];
+  eq([now.edited, now.prev], [null, '고친 글']);
+});
+
+// ---------------------------------------------------------------- 독립 검토 I2·I3 — 고친 글이 틀리게 이어지지도, 말없이 사라지지도 않게
+const splitRows = () => {            // 상세-04 한 행이 문제 종류 두 행으로 나뉜 모습
+  const s = secs(), r = s[1].rows[1];
+  s[1].rows.splice(1, 1, Object.assign({}, r, { key: 'D|opinion|상세-04|갑', lines: [r.lines[0]] }),
+                         Object.assign({}, r, { key: 'D|opinion|상세-04|을', lines: [r.lines[1]] }));
+  return s;
+};
+
+t('merge — 행 열쇠가 바뀌어 짝을 잃은 고친 글은 같은 체크 첫 행의 전에 고친 글로 보인다(나뉠 때도, 다시 합쳐질 때도)', () => {
+  const store = O.remember({ docs: {} }, secs());
+  const e = O.merge(secs(), store); edit(e[1].rows[1], '한 행일 때 고친 글'); O.remember(store, e);
+  const m = O.merge(splitRows(), store);
+  eq([m[1].rows[1].edited, m[1].rows[1].prev, m[1].rows[2].edited, m[1].rows[2].prev], [null, '한 행일 때 고친 글', null, null]);
+  eq(m[1].rows[0].prev, null);                                                // 다른 행(마이너)에는 붙지 않는다
+  // 거꾸로 — 나뉜 행을 고쳐 두었는데 다시 한 행이 됨
+  const st2 = O.remember({ docs: {} }, splitRows());
+  const e2 = O.merge(splitRows(), st2); edit(e2[1].rows[2], '을 행에서 고친 글'); O.remember(st2, e2);
+  eq(O.merge(secs(), st2)[1].rows[1].prev, '을 행에서 고친 글');
+});
+
+t('merge·remember — 짝 잃은 옛 글은 그 행을 고치면 더 보이지 않고, 제 행이 돌아오면 그대로 살아난다', () => {
+  const store = O.remember({ docs: {} }, secs());
+  const e = O.merge(secs(), store); edit(e[1].rows[1], '한 행일 때 고친 글'); O.remember(store, e);
+  const m = O.merge(splitRows(), store); edit(m[1].rows[1], '갑 행을 새로 고침'); O.remember(store, m);
+  const again = O.merge(splitRows(), store);
+  eq([again[1].rows[1].edited, again[1].rows[1].prev], ['갑 행을 새로 고침', null]);
+  eq(O.merge(secs(), store)[1].rows[1].edited, '한 행일 때 고친 글');           // 선별을 되돌려 한 행으로 돌아오면 예전 글 그대로
+});
+
+t('merge — 지적 수(count)가 달라졌으면 줄·대상이 같아도 고친 글을 잇지 않는다. 옛 기록(count 없음)은 견주지 않는다', () => {
+  const withN = (n) => { const s = secs(); s[1].rows[1].count = n; return s; };
+  const store = O.remember({ docs: {} }, withN(5));
+  const e = O.merge(withN(5), store); edit(e[1].rows[1], '5건일 때 고친 글'); O.remember(store, e);
+  eq(O.merge(withN(5), store)[1].rows[1].edited, '5건일 때 고친 글');
+  const less = O.merge(withN(4), store)[1].rows[1];
+  eq([less.edited, less.prev], [null, '5건일 때 고친 글']);
+  const old = { docs: { D: { rows: { 'D|opinion|상세-04': { keys: ['k1', 'k2'], lines: {}, edited: '옛 글' } } } } };
+  eq(O.merge(withN(2), old)[1].rows[1].edited, '옛 글');
+});
+
+t('facts — 요약 행은 예시 한 줄만 에이전트에 보낸다(근거 지적이 여럿이어도)', () => {
+  const s = secs(), r = s[1].rows[1];
+  r.lines = [r.lines[0]]; r.targets = '(대상) A-001 ~ 004'; r.count = 4;
+  r.findings = [{ doc: 1, key: 'k1' }, { doc: 1, key: 'k2' }, { doc: 1, key: 'k3' }, { doc: 1, key: 'k4' }];
+  const items = ['k1', 'k2', 'k3', 'k4'].map(k => ({ key: k, title: k }));
+  eq(O.facts(s, items).map(f => f.key), ['k1']);
+});

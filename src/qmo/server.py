@@ -149,7 +149,8 @@ def opinion_draft(root, body):
         intro = excel.minor_intro()
     except excel.FormMissing as e:
         return 409, {"error": str(e)}
-    secs = opinion_rows.build(docs, items, views, intro, opinion_rows.load_sentences(), folds)
+    # summary = 요약 행(예시 + 대상 줄)을 아는 화면이 보낸 표시 — 없으면(옛 화면) 요약하지 않고 줄마다 문장
+    secs = opinion_rows.build(docs, items, views, intro, opinion_rows.load_sentences(), folds, summary=bool(body.get("summary")))
     return 200, {"org": (os.environ.get("QMO_REVIEW_ORG") or "").strip(), "sections": secs}
 
 

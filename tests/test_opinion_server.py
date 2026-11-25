@@ -84,6 +84,15 @@ def test_draft_passes_folds(base):  # noqa: F811
     assert post(base + "/api/opinion", {"docs": DOCS, "items": [ITEM]})["sections"][1]["rows"][0]["together"] == ""
 
 
+def test_draft_summarises_only_when_the_screen_asks(base):  # noqa: F811
+    """요약 행은 요청에 summary 가 있을 때만 — 옛 화면(대상 줄을 엑셀에 싣지 못함)에는 줄마다 문장으로 준다"""
+    four = [dict(ITEM, key=f"k{n}", title=f"DS-SCD-RS-BK-00{n}", message=f"갑 — {n}", places=[]) for n in (1, 2, 3, 4)]
+    old = post(base + "/api/opinion", {"docs": DOCS, "items": four})["sections"][1]["rows"][0]
+    assert len(old["lines"]) == 4 and old["targets"] == "" and old["count"] == 4
+    new = post(base + "/api/opinion", {"docs": DOCS, "items": four, "summary": 1})["sections"][1]["rows"][0]
+    assert len(new["lines"]) == 1 and new["targets"] == "(대상) DS-SCD-RS-BK-001 ~ 004" and len(new["findings"]) == 4
+
+
 def test_org_from_env(base, monkeypatch):  # noqa: F811
     monkeypatch.setenv("QMO_REVIEW_ORG", "검토사")
     assert post(base + "/api/opinion", {"docs": DOCS, "items": []})["org"] == "검토사"

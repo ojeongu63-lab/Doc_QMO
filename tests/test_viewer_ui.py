@@ -625,6 +625,24 @@ def test_opinion_opens_with_template_rows(tmp_path, docs):
     assert "안 고른 지적" in r["skip"]
 
 
+def test_summary_row_shows_example_and_targets(tmp_path, docs):
+    """요약 행(서버가 targets 를 실은 행) — 글은 머리 + (예) 줄 + 대상 줄 + 요청, 머리에 문제 종류·지적 수·요약, 줄 표시는 '예시'"""
+    a, _ = opn_answer(docs, [(1, "상세-04", 0, "검토사항O"), (1, "상세-05", 0, "검토사항O")])
+    row = a["sections"][1]["rows"][0]
+    row.update(targets="(대상) DS-SED-RS-BK-001 ~ 004", count=4, group="빈칸·TBD N개")
+    r = ui_run(tmp_path, docs, STUB + ans(a) + ROWS + DETAIL
+               + "const fd=()=>document.querySelectorAll('#chk .fd');fd()[0].click();key('1');fd()[2].click();key('1');" + OPN_OPEN
+               + "return {rows:rows(),asked:JSON.parse(window.__req.find(x=>x.u==='api/opinion').body).summary}", server=True)
+    assert r["asked"] == 1                                    # 화면이 요약 행을 안다고 알린다 — 서버는 이때만 요약한다
+    r = r["rows"]
+    summary, plain = r[1], r[2]
+    lines = summary["text"].split("\n")
+    assert lines[1].startswith("(예) ‘4.2 예약 요청 흐름") and lines[2] == "(대상) DS-SED-RS-BK-001 ~ 004" and len(lines) == 4
+    assert "빈칸·TBD N개" in summary["meta"] and "4건" in summary["meta"] and "요약" in summary["meta"] and "예시 ·" in summary["meta"]
+    assert "줄 1 ·" not in summary["meta"]
+    assert plain["text"].split("\n")[1].startswith("- ") and "줄 1 ·" in plain["meta"] and "1건" in plain["meta"] and "요약" not in plain["meta"]
+
+
 def test_edit_not_overwritten_by_agent(tmp_path, docs):
     a, keys = opn_answer(docs, [(1, "상세-04", 0, "검토사항O"), (1, "상세-05", 0, "검토사항O")])
     line = lambda k, t: {"key": k, "text": t, "source": "agent", "reason": "", "looked": ["찾기 'X'"]}

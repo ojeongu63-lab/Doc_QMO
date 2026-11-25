@@ -1,6 +1,8 @@
 // 의견서 화면 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 opinion.js. 시험: tests/js/opinion_core.test.js (node v10 으로 돌아서 옛 문법만)
 // 꼴(구역·행·줄·item)은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'. 행에 화면이 덧붙이는 것: edited(고친 글), prev(전에 고친 글)
-// 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, lines: {줄 열쇠: 줄}, edited}}}}, reviewee, date}
+// 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, together, targets, count, lines: {줄 열쇠: 줄}, edited, seen}}}}, reviewee, date}
+//   seen = 행 열쇠가 바뀌어 짝을 잃은 고친 글을 검토자가 이미 봄(그 글이 보인 행을 고침) — 다시 '전에 고친 글'로 보이지 않는다
+// 서버가 행에 싣는 것(opinion/rows.py): group(체크가 여러 행으로 나뉘었을 때의 문제 종류), count(지적 수), targets(요약 행의 '(대상) …')
 //   화면이 행에 다는 표시: dirty(이 화면에서 글을 고침), reset('되돌리기'를 누름) — 저장은 이 둘이 있는 행의 고친 글만 바꾼다
 //   행은 문서마다 저장한다 — 기본설계서 하나가 두 묶음에 들어도 그 구역의 행은 한 벌
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
@@ -10,6 +12,8 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   var copy = function (x) { return JSON.parse(JSON.stringify(x)); };
   var keysOf = function (r) { return r.lines.map(function (l) { return l.key; }); };
   var same = function (a, b) { return !!a && !!b && a.length === b.length && a.every(function (x, i) { return x === b[i]; }); };
+  // 행 열쇠 '문서번호|opinion|체크(|문제 종류)' → '문서번호|opinion|체크' — 문서번호·체크 번호에는 '|' 가 없다(종류 글에는 있을 수 있다)
+  var checkOf = function (key) { return String(key).split('|').slice(0, 3).join('|'); };
 
   // 묶음 문서들(DOCS 항목, 차례대로)과 선별 기록 → 서버에 보낼 {docs, items, folds} 와 넣지 않은 것 수
   // '포함' 지적은 items 에 넣지 않고 folds 로(대표 행에 '함께 검출' 문장이 붙는다). skipped.into = 포함 수, skipped.loose = 대표 없는 포함 수
@@ -69,8 +73,10 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return out;
   };
 
+  // 질의 칸 글(첫 줄 빼고). 요약 행(서버가 targets '(대상) …' 를 실은 행)은 줄이 예시 하나 — 줄 앞의 '- ' 대신 '(예) ', 그 다음에 대상 줄
   O.body = function (r) {
-    return [r.head].concat(r.lines.map(function (l) { return l.text; })).concat([r.together, r.request])
+    var lines = r.lines.map(function (l) { return r.targets ? '(예) ' + String(l.text || '').replace(/^-\s*/, '') : l.text; });
+    return [r.head].concat(lines).concat([r.targets, r.together, r.request])
       .filter(function (x) { return x; }).join('\n');
   };
   O.ymd = function (s) { return String(s || '').replace(/\D/g, ''); };
@@ -95,14 +101,19 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 저장된 것과 합친다 — 줄은 메모와 틀 줄이 같을 때만(틀 줄이 바뀌었으면 문서 판이 바뀐 것 — 옛 판에서 대조한 줄은 버림)
-  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음과 '함께 검출' 문장(together, 옛 기록은 빈 글)이 같을 때만.
+  // 전에 받은 에이전트 결과(성공·실패 까닭)를, 고친 글은 그 행의 줄 묶음과 '함께 검출' 문장(together)·대상 줄(targets)이 같을 때만(옛 기록은 빈 글).
+  // 요약 행은 줄이 예시 하나뿐이라 줄 묶음만 보면 대상이 늘거나 준 것을 모른다 — targets 와 지적 수(count, 옛 기록에는 없어 견주지 않음)로 안다.
   // 줄 묶음이 바뀌었으면 고친 글은 prev(전에 고친 글)로 보인다
   O.merge = function (sections, store) {
     var docs = (store && store.docs) || {};
     sections.forEach(function (s) {
-      var sv = (docs[s.docno] && docs[s.docno].rows) || {};
+      var sv = (docs[s.docno] && docs[s.docno].rows) || {}, live = {}, first = {};
       s.rows.forEach(function (r) {
-        r.edited = null; r.prev = null; r.dirty = false; r.reset = false;
+        live[r.key] = true;
+        if (r.kind === 'opinion' && !first[checkOf(r.key)]) first[checkOf(r.key)] = r;
+      });
+      s.rows.forEach(function (r) {
+        r.edited = null; r.prev = null; r.dirty = false; r.reset = false; r.orphans = null;
         var x = sv[r.key];
         if (!x) return;
         r.lines = r.lines.map(function (ln) {
@@ -111,7 +122,19 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
               (o.source !== 'agent' && !o.reason)) return ln;
           return put(ln, o);
         });
-        if (x.edited != null) { if (same(x.keys, keysOf(r)) && (x.together || '') === (r.together || '')) r.edited = x.edited; else r.prev = x.edited; }
+        if (x.edited != null) {
+          var kept = same(x.keys, keysOf(r)) && (x.together || '') === (r.together || '') && (x.targets || '') === (r.targets || '') &&
+                     (x.count == null || r.count == null || x.count === r.count);
+          if (kept) r.edited = x.edited; else r.prev = x.edited;
+        }
+      });
+      // 짝 잃은 고친 글 — 체크가 문제 종류로 여러 행이 되거나 다시 한 행이 되면 행 열쇠가 바뀐다. 말없이 사라지지 않게
+      // 같은 체크의 첫 행에 '전에 고친 글'로 보인다. 그 행을 고치면(remember) 본 것으로 적어 더 보이지 않는다 — 기록은 남겨, 제 행이 돌아오면 살아난다
+      Object.keys(sv).forEach(function (k) {
+        var x = sv[k], r = first[checkOf(k)];
+        if (live[k] || !r || !x || x.edited == null || x.seen || k.split('|')[1] !== 'opinion') return;
+        r.prev = r.prev != null ? r.prev + '\n\n' + x.edited : x.edited;
+        (r.orphans = r.orphans || []).push(k);
       });
     });
     return sections;
@@ -127,8 +150,12 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
         var old = d.rows[r.key], lines = {};
         if (old && old.lines) Object.keys(old.lines).forEach(function (k) { lines[k] = old.lines[k]; });
         r.lines.forEach(function (ln) { lines[ln.key] = copy(ln); });
-        var x = { keys: keysOf(r), together: r.together || '', lines: lines, edited: r.edited != null ? r.edited : null };
-        if (!r.dirty && !r.reset && old) { x.keys = old.keys; x.together = old.together || ''; x.edited = old.edited; }
+        var x = { keys: keysOf(r), together: r.together || '', targets: r.targets || '', count: r.count != null ? r.count : null,
+                  lines: lines, edited: r.edited != null ? r.edited : null };
+        if (!r.dirty && !r.reset && old) {
+          x.keys = old.keys; x.together = old.together || ''; x.targets = old.targets || ''; x.count = old.count != null ? old.count : null; x.edited = old.edited;
+        }
+        if ((r.dirty || r.reset) && r.orphans) r.orphans.forEach(function (k) { if (d.rows[k]) d.rows[k].seen = true; });
         d.rows[r.key] = x;
       });
     });
