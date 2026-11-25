@@ -132,3 +132,43 @@ def check(text, quotes, fact, views, line_max):
         more = f" 외 {len(lost) - 1}개" if len(lost) > 1 else ""
         return f"지적의 ID '{lost[0]}'{more} 가 에이전트 줄에서 빠짐"
     return ""
+
+
+RE_DIGITS = re.compile(r"\d+")
+
+
+def polished(text, template):
+    """다듬은 줄(원문을 읽지 않고 틀 줄을 문장으로 고친 것)이 틀 줄의 사실을 그대로 가졌나 → '' 또는 까닭.
+    틀 줄은 코드가 문서에서 만든 것이라 믿는다 — 다듬으면서 달라지면 안 되는 것만 본다:
+    식별자(같은 묶음), 숫자(같은 묶음 — 건수·행·장절 번호·날짜), 따옴표 안 값(틀 줄의 값은 줄에 글자 그대로 있고, 줄의 값은 틀 줄에 있다 —
+    여기서는 빈칸도 지우지 않고 견준다: 다듬으면서 빈칸을 고치면 '표기 차이(공백)' 같은 지적의 내용이 사라진다).
+    한 줄, 틀 줄보다 너무 길지 않게, 자리 코드 없이."""
+    body = re.sub(r"^-\s*", "", (text or "").strip())
+    src = re.sub(r"^-\s*", "", (template or "").strip())
+    if not body:
+        return "빈 줄"
+    if "\n" in body:
+        return "여러 줄로 답함"
+    if len(body) > len(src) * 1.6 + 80:
+        return f"줄이 너무 김({len(body)}자, 틀 줄 {len(src)}자)"
+    m = RE_LOC.search(body)
+    if m:
+        return f"줄에 자리 코드 '{m.group(0)}' 가 들어 있음"
+    a, b = iu.ids_in(src), iu.ids_in(body)
+    for i in a:
+        if i not in b:
+            return f"식별자 '{i}' 가 빠짐"
+    for i in b:
+        if i not in a:
+            return f"없던 식별자 '{i}'"
+    na, nb = set(RE_DIGITS.findall(src)), set(RE_DIGITS.findall(body))
+    if na != nb:
+        return "숫자가 달라짐(" + ", ".join(sorted(na ^ nb)[:4]) + ")"
+    values = lambda t: [next(g for g in m.groups() if g is not None).strip() for m in RE_QUOTED.finditer(t)]   # noqa: E731
+    for v in values(src):                              # 글자 그대로 견준다 — 빈칸 하나가 지적의 내용일 수 있다('통항승인' / '통항 승인')
+        if v and v not in body:
+            return f"따옴표 안 값 '{v}' 이 줄에 없음"
+    for v in values(body):
+        if v and v not in src:
+            return f"따옴표 안 값 '{v}' 이 틀 줄에 없음"
+    return ""
