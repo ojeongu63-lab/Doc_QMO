@@ -4,7 +4,7 @@ import pytest
 from qmo import sample
 from qmo.agent.docview import DocView
 from qmo.checks import CHECKS
-from qmo.opinion.rows import build, kind_of, load_sentences, minor_line, targets_of, template_line
+from qmo.opinion.rows import build, full_title, kind_of, load_sentences, minor_line, targets_of, template_line
 from qmo.server import review
 
 INTRO = "마이너 안내(시험)"
@@ -335,3 +335,13 @@ def test_full_max_comes_from_config(rv, S, monkeypatch):
     assert ds_rows(rv, S, items)[0]["targets"] == "" and len(ds_rows(rv, S, items)[0]["lines"]) == 4
     monkeypatch.setitem(CFG["opinion"], "full_max", 1)
     assert ds_rows(rv, S, items[:2])[0]["targets"] == "(대상) DS-SCD-RS-BK-001, 002"
+
+
+def test_full_title_restores_a_title_the_check_cut_short():
+    """체크가 긴 장절 제목을 잘라 지적 제목으로 쓴 경우(실제 실행 11-25: '… [ID: DS' 에서 잘림) — 그 자리의 장절 이름으로 되살려 식별자를 읽는다"""
+    label = "3.2.7.11 receiveRealtimeData [ID: DS-SCD-RS-BK-039]"
+    assert full_title("3.2.7.11 receiveRealtimeData [ID: DS", label) == label
+    assert full_title("3.2.7.11 receiveRealtime…", label) == label
+    assert targets_of([full_title("3.2.7.11 receiveRealtimeData [ID: DS", label)]) == "DS-SCD-RS-BK-039"
+    assert full_title("MapView · f()", "3.2 컴포넌트 목록") == "MapView · f()"          # 장절 이름의 앞부분이 아니면 제목 그대로
+    assert full_title("", label) == "" and full_title("제목", "") == "제목" and full_title(label, label) == label

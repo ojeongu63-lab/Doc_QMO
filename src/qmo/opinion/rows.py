@@ -93,17 +93,17 @@ def targets_of(titles):
     return ", ".join(out + texts)
 
 
-def _listed(g, example_line):
+def _listed(g, example_line, titles):
     """한 종류의 지적들을 요약해도 되면 대상 목록 글, 안 되면 '' — 요약하느라 대상이 엑셀에서 빠지면 안 된다(독립 검토 C1).
     (가) 지적마다 서로 다른 대상이 하나씩 있다(제목이 같거나 비면 안 됨 — 머리 문장의 건수와 대상 수가 같아진다).
     (나) 예시 말고는 문구가 나가지 않으므로, 그 문구들의 식별자가 대상이나 예시 줄에 보인다(제목은 갈래이고 항목은 문구에 든 지적을 막는다)."""
-    ts = [_target(it.get("title"))[0] for it in g]
+    ts = [_target(t)[0] for t in titles]
     if not all(ts) or len(set(ts)) != len(ts):
         return ""
     seen = set(iu.ids_in(" ".join(ts))) | set(iu.ids_in(example_line))
     if any(i not in seen for it in g[1:] for i in iu.ids_in(it.get("message") or "")):
         return ""
-    return targets_of([it.get("title") for it in g])
+    return targets_of(titles)
 
 
 def _packs(items):
@@ -146,12 +146,25 @@ def _first_place(item):
     return next((p for p in ps if p.get("bad") and p.get("loc")), None) or next((p for p in ps if p.get("loc")), None)
 
 
+def _place_label(item, views):
+    """지적의 첫 자리 → (자리, 그 문서의 DocView, 장절 이름) — 자리가 없으면 (None, None, '')"""
+    p = _first_place(item)
+    v = _view(views, p.get("doc"), views[item["doc"]]) if p else None
+    return p, v, (v.section_label(p["loc"]) if (p and v) else "")
+
+
+def full_title(title, label):
+    """체크가 긴 장절 제목을 잘라 지적 제목으로 쓴 경우 그 자리의 장절 이름(label)으로 되살린다 — 잘린 제목에서는 식별자를 읽지 못한다.
+    제목이 장절 이름의 앞부분일 때만. 아니면 제목 그대로"""
+    t, lab = " ".join(str(title or "").split()), " ".join(str(label or "").split())
+    cut = t.rstrip("… ").rstrip(".")
+    return lab if (cut and len(lab) > len(cut) and lab.startswith(cut)) else t
+
+
 def template_line(item, views, home):
     """검토사항O 지적 하나 → 틀 줄. home = 그 줄이 들어가는 구역의 문서 차례"""
     hv = views[home] if 0 <= home < len(views) else None
-    p = _first_place(item)
-    v = _view(views, p.get("doc"), views[item["doc"]]) if p else None
-    label = v.section_label(p["loc"]) if (p and v) else ""
+    p, v, label = _place_label(item, views)
     msg = item.get("message") or ""
     if label:
         pre = (KIND_NAME.get(v.kind, "") + " ") if (hv and v.file != hv.file and v.kind in KIND_NAME) else ""
@@ -253,7 +266,9 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
             packs = _packs(its)
             for k, (kind, g, loose) in enumerate(packs):
                 lines = [_line(it, template_line(it, views, i)) for it in g]
-                listed = _listed(g, lines[0]["template"]) if (summary and not loose and len(g) > full_max) else ""
+                listed = ""
+                if summary and not loose and len(g) > full_max:
+                    listed = _listed(g, lines[0]["template"], [full_title(it.get("title"), _place_label(it, views)[2]) for it in g])
                 rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
                                         kind="opinion", check=cid, check_name=name,
                                         head=_fill(s.get("head") or default.get("head"), len(g), name),
