@@ -140,3 +140,29 @@ def test_id_range_counts_as_its_ids(views):
 def test_nothing_to_keep_without_ids_in_the_template_line(views):
     assert ok("4.2 절 출처 칸이 비어 있습니다.", views) == ""                                   # 틀 줄 없이 부르면 보지 않는다
     assert ok("4.2 절 출처 칸이 비어 있습니다.", views, fact=_with_template("판 번호가 다름", "- 개정이력 4행 — 판 번호가 다름")) == ""
+
+
+# ---------------------------------------------------------------- 다듬은 줄 대조 (11-25 — 에이전트가 못 쓴 줄을 틀 줄에서 문장으로 다듬는다)
+from qmo.agent.verify import polished  # noqa: E402
+
+TPL = "- ‘7 부록 A. 요구사항 추적성’ 부록 A RQ-FR-RS-BK-001 이름 — 표기 차이(공백): 부록 A '통항승인 요청' / 기본설계서 '통항 승인 요청' (2행)"
+
+
+def test_polished_accepts_a_sentence_that_keeps_every_fact():
+    good = "‘7 부록 A. 요구사항 추적성’ 표 2행의 RQ-FR-RS-BK-001 명칭이 부록 A에서는 '통항승인 요청'으로, 기본설계서에서는 \"통항 승인 요청\"으로 적혀 공백이 다릅니다."
+    assert polished(good, TPL) == ""
+    assert polished("- " + good, TPL) == ""                                  # 줄표가 붙어 와도 된다
+
+
+def test_polished_rejects_any_changed_fact():
+    base = "‘7 부록 A. 요구사항 추적성’ 표 2행의 RQ-FR-RS-BK-001 명칭이 부록 A에서는 '통항승인 요청', 기본설계서에서는 '통항 승인 요청'으로 다릅니다."
+    assert polished(base, TPL) == ""
+    assert "RQ-FR-RS-BK-001" in polished(base.replace("RQ-FR-RS-BK-001 ", ""), TPL)                    # 식별자가 빠짐
+    assert "RQ-FR-RS-BK-009" in polished(base.replace("다릅니다", "RQ-FR-RS-BK-009 와 다릅니다"), TPL)   # 없던 식별자
+    assert "통항승인 요청" in polished(base.replace("'통항승인 요청'", "'통항승인'"), TPL)                 # 따옴표 안 값이 달라짐
+    assert "숫자" in polished(base.replace("2행", "3행"), TPL)                                          # 숫자가 달라짐
+    assert "숫자" in polished(base.replace("다릅니다", "3건 다릅니다"), TPL)                              # 없던 숫자
+    assert polished("", TPL) and polished("끝", TPL)
+    assert "너무 김" in polished(base + " 추가 설명입니다." * 40, TPL)
+    assert "자리 코드" in polished(base.replace("표 2행", "표(s0/p24) 2행"), TPL)
+    assert "여러 줄" in polished(base + "\n둘째 줄", TPL)

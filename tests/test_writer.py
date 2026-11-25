@@ -116,8 +116,8 @@ def test_cache_and_fresh(views):
 
 
 def test_failure_not_cached(views):
-    fake = script(text_only("글"), tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
-    assert run([FACT], views, chat_fn=fake)[FACT["key"]]["source"] == "template"
+    fake = script(text_only("글"), text_only("다듬기도 못 함"), tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
+    assert run([FACT], views, chat_fn=fake)[FACT["key"]]["source"] == "template"          # 에이전트 실패 + 다듬기 실패 → 틀 줄, 기억하지 않는다
     assert run([FACT], views, chat_fn=fake)[FACT["key"]]["source"] == "agent"
 
 
@@ -138,3 +138,34 @@ def test_prompt_forbids_loc_codes(views):
     fake = script(tool("submit", line="DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", quotes=[]))
     run([FACT], views, chat_fn=fake)
     assert "자리 코드" in fake.messages[0][0]["content"]
+
+
+# ---------------------------------------------------------------- 다듬기 (11-25) — 에이전트가 못 쓴 줄은 틀 줄을 문장으로 다듬어 본다
+GOOD = "‘4.2 예약 요청 흐름 [ID: DS-SED-RS-BK-001]’ 항목에 출처가 빈칸이거나 TBD 인 곳이 1개 있습니다(DS-SED-RS-BK-001)."
+
+
+def test_polish_after_limit(views):
+    """읽기 한도에 닿으면 — 원문을 읽지 않고 틀 줄만 문장으로 다듬는다. 다듬은 줄은 틀 줄의 식별자·값·숫자를 그대로 가져야 쓴다"""
+    fake = script(*[tool("search", words="예약")] * 7, text_only(GOOD))
+    out = run([FACT], views, chat_fn=fake)[FACT["key"]]
+    assert out["source"] == "agent" and out["text"] == "- " + GOOD and out["reason"] == ""
+    assert len(out["looked"]) == 7 and "다듬기" in out["looked"][-1] and "한도" in out["looked"][-1]
+    asked = fake.messages[-1]                                                  # 마지막 부름 = 다듬기: 도구 없이 틀 줄만 준다
+    assert asked[-1]["role"] == "user" and FACT["template"].lstrip("- ") in asked[-1]["content"] and len(asked) == 2
+
+
+def test_polish_after_verify_failure_and_rejected_polish_stays_template(views):
+    bad = tool("submit", line="RQ-FR-RS-BK-009 가 없습니다.", quotes=[])
+    out = run([FACT], views, chat_fn=script(bad, text_only(GOOD)))[FACT["key"]]
+    assert out["source"] == "agent" and out["text"] == "- " + GOOD
+    out = run([FACT], views, chat_fn=script(bad, text_only(GOOD.replace("1개", "3개"))), fresh=[FACT["key"]])[FACT["key"]]
+    assert out["source"] == "template" and out["text"] == FACT["template"]
+    assert "RQ-FR-RS-BK-009" in out["reason"] and "다듬기" in out["reason"] and "숫자" in out["reason"]
+
+
+def test_polish_can_be_turned_off(views, monkeypatch):
+    from qmo.config import CFG
+    monkeypatch.setitem(CFG["opinion"], "polish", False)
+    fake = script(*[tool("search", words="예약")] * 7, text_only(GOOD))
+    out = run([FACT], views, chat_fn=fake, fresh=[FACT["key"]])[FACT["key"]]
+    assert out["source"] == "template" and fake.calls == 7

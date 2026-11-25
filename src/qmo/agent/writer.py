@@ -5,8 +5,8 @@
 
 고리: 처음에 지적의 사실을 주고, 모델이 부르는 도구(목차·읽기·ID 찾기·낱말 찾기)를 코드가 돌려 결과를 붙인다.
 submit 이 오면 끝. 도구 부름은 지적 하나에 max_calls 번까지(config.toml [opinion]).
-모델이 쓴 줄은 verify.check 로 사실·원문과 대조한다. 대조에 걸리거나, 한도에 닿거나, 형식이 깨지면 그 줄은 틀 줄('가')로 두고
-까닭을 남긴다. 사내 LLM 에 연결할 수 없으면 남은 줄은 묻지 않고 모두 틀 줄로.
+모델이 쓴 줄은 verify.check 로 사실·원문과 대조한다. 대조에 걸리거나, 한도에 닿거나, 형식이 깨지면 다듬기(polish_line — 도구 없이
+틀 줄만 문장으로 고침, verify.polished 로 틀 줄과 대조)를 한 번 해 보고, 그것도 안 되면 그 줄은 틀 줄('가')로 두고 까닭을 남긴다. 사내 LLM 에 연결할 수 없으면 남은 줄은 묻지 않고 모두 틀 줄로.
 찾아본 곳(looked)은 모델이 쓴 것이 아니라 코드가 호출 기록에서 채운다.
 머리·요청 문장은 쓰지 않는다(틀 그대로). 판정·선별은 바꾸지 않는다.
 기억: 에이전트 줄(성공)만 서버 메모리에 — 열쇠 = (사실, 문서들의 글, 프롬프트 판, 모델, 설정). 디스크에 남기지 않는다.
@@ -24,7 +24,7 @@ from ..config import CFG
 from . import verify
 from .docview import clean_loc
 
-PROMPT_VERSION = "2026-11-20.3"
+PROMPT_VERSION = "2026-11-25.1"
 KIND_NAME = {"AN": "기본설계서", "DS": "상세설계서"}
 
 SYSTEM = (
@@ -38,6 +38,18 @@ SYSTEM = (
     "- 검토자 메모가 있으면 그 뜻을 줄에 반드시 담는다.\n"
     "- 원문에서 따온 값은 따옴표로 감싸고, submit 의 quotes 에 그 문서(AN/DS)·자리(loc)·원문 그대로의 구절을 적는다.\n"
     "- 도구는 {max_calls}번까지 부를 수 있다. 충분히 읽었으면 submit 을 부른다. 글로만 답하지 말고 반드시 submit 으로 낸다.")
+
+# 다듬기 — 에이전트가 줄을 못 썼을 때(읽기 한도·대조 걸림) 원문을 읽지 않고 틀 줄만 문장으로 고친다. 도구 없이 한 번 묻는다
+POLISH = (
+    "너는 설계서 검토의견서의 지적 줄을 다듬는 도우미다. 검토 도구가 만든 끊어 쓴 줄 하나를 받아, 의견서를 받는 기관이 읽기 쉬운 문장으로 다시 쓴다.\n"
+    "지킬 것:\n"
+    "- 한두 문장, '~습니다' 체, 한 줄. 줄 앞에 '- ' 는 붙이지 않는다. 요청 문장('~해 주시기 바랍니다')은 쓰지 않는다 — 따로 붙는다.\n"
+    "- 식별자(RQ-…, DS-…), 따옴표 안의 값, 숫자, 장절 번호와 제목은 하나도 바꾸거나 빼거나 더하지 않는다. 줄에 없는 사실을 더하지 않는다.\n"
+    "- 뜻을 바꾸지 않는다. 줄에 없는 '모두', '일부', '정확하지 않다' 같은 판단의 말을 더하지 않는다. 줄이 말한 것만 문장으로 잇는다.\n"
+    "- ' — ', ':', 'vs', '/' 로 끊어 쓴 것을 문장으로 잇는다. 예: \"A — 이름 다름 — 목록 'x' vs 본문 'y'\" → \"A 의 이름이 목록에는 'x', 본문에는 'y' 로 서로 다릅니다.\"\n"
+    "- 검토 도구의 낱말은 받는 기관이 아는 말로 푼다: '본문 표' → '해당 항목 절의 표', '추적성 표' → '요구사항 추적성 표'. "
+    "목록·부록 A·목차·장절 제목은 그대로 쓴다.\n"
+    "- 다듬은 줄만 답한다. 설명이나 머리말을 붙이지 않는다.")
 
 _DOC = {"type": "string", "enum": ["AN", "DS"], "description": "AN = 기본설계서, DS = 상세설계서"}
 TOOLS = [
@@ -77,8 +89,9 @@ def _cfg():
 # ---------------------------------------------------------------- LLM 부르기
 def chat(url, model, messages, tools, timeout):
     """OpenAI 호환 chat/completions 한 번 → assistant message. 연결이 안 되면 typos.LLMError, 그 밖의 실패는 LineFail"""
-    body = {"model": model, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False},
-            "messages": messages, "tools": tools, "tool_choice": "auto"}
+    body = {"model": model, "temperature": 0, "chat_template_kwargs": {"enable_thinking": False}, "messages": messages}
+    if tools:                                            # 다듬기는 도구 없이 묻는다
+        body.update(tools=tools, tool_choice="auto")
     req = urllib.request.Request(url + "/chat/completions", json.dumps(body, ensure_ascii=False).encode("utf-8"),
                                  {"Content-Type": "application/json"})
     try:
@@ -194,6 +207,16 @@ def write_line(fact, views, chat_fn, cfg):
     raise LineFail(f"도구 부름 한도({limit}번)에 닿음", looked)
 
 
+def polish_line(fact, chat_fn):
+    """틀 줄 → 다듬은 줄(글). 도구 없이 한 번 묻는다. 답이 비면 LineFail"""
+    src = (fact.get("template") or "").strip()
+    msg = chat_fn([{"role": "system", "content": POLISH}, {"role": "user", "content": src[2:] if src.startswith("- ") else src}], None)
+    text = str(msg.get("content") or "").strip()
+    if not text:
+        raise LineFail("빈 답")
+    return text
+
+
 # ---------------------------------------------------------------- 여러 줄
 _CACHE, _LOCK, _MAX = OrderedDict(), threading.Lock(), 500
 
@@ -239,19 +262,35 @@ def run(facts, views, chat_fn=None, progress=None, fresh=()):
             line = _line(f, f.get("template") or "", "template", down["reason"])
         else:
             try:
-                r = write_line(f, views, chat_fn, cfg)
-                text = _as_line(r["text"])
-                why = verify.check(text, r["quotes"], f, views, int(cfg.get("line_max", 300)))
-                if why:
-                    line = _line(f, f.get("template") or "", "template", "대조: " + why, r["looked"])
+                why, looked, line = "", [], None
+                try:
+                    r = write_line(f, views, chat_fn, cfg)
+                    text, looked = _as_line(r["text"]), r["looked"]
+                    why = verify.check(text, r["quotes"], f, views, int(cfg.get("line_max", 300)))
+                    if why:
+                        why = "대조: " + why
+                    else:
+                        line = _line(f, text, "agent", "", looked)
+                except LineFail as e:
+                    why, looked = str(e), e.looked
+                if line is None and cfg.get("polish", True) and (f.get("template") or "").strip():
+                    # 에이전트가 못 쓴 줄 — 원문을 읽지 않고 틀 줄만 문장으로 다듬어 본다. 틀 줄의 식별자·숫자·값이 그대로일 때만 쓴다
+                    try:
+                        text = polish_line(f, chat_fn)
+                        bad = verify.polished(text, f["template"])
+                        if bad:
+                            why += " · 다듬기도 대조에 걸림: " + bad
+                        else:
+                            line = _line(f, _as_line(text), "agent", "", list(looked) + [f"다듬기 — 원문을 읽지 않고 틀 줄을 문장으로 고침({why})"])
+                    except LineFail as e:
+                        why += f" · 다듬기 실패: {e}"
+                if line is None:
+                    line = _line(f, f.get("template") or "", "template", why, looked)
                 else:
-                    line = _line(f, text, "agent", "", r["looked"])
                     with _LOCK:
                         _CACHE[ck] = OrderedDict(line)
                         while len(_CACHE) > _MAX:
                             _CACHE.popitem(last=False)
-            except LineFail as e:
-                line = _line(f, f.get("template") or "", "template", str(e), e.looked)
             except typos.LLMError as e:
                 down.setdefault("reason", str(e) if "연결" in str(e) else f"사내 LLM 에 연결할 수 없어요: {e}")
                 line = _line(f, f.get("template") or "", "template", down["reason"])
