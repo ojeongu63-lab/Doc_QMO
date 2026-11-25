@@ -168,8 +168,8 @@ def fake(title, message, check="상세-03", doc=1):
             "note": "", "loc": None, "title": title, "message": message, "places": []}
 
 
-def ds_rows(rv, S, items, folds=()):
-    return build(rv[0], items, rv[1], INTRO, S, folds)[1]["rows"]
+def ds_rows(rv, S, items, folds=(), summary=True):
+    return build(rv[0], items, rv[1], INTRO, S, folds, summary=summary)[1]["rows"]
 
 
 def test_kind_of():
@@ -183,6 +183,15 @@ def test_kind_of():
     assert kind_of("표기 차이: 'ID:' 없음") == "표기 차이" and kind_of("'ID:' 표기 없음") == "표기 없음"
 
 
+def test_kind_of_ignores_brackets_and_id_codes():
+    """괄호·대괄호 안의 세부, 식별자의 코드는 종류를 가르지 않는다(독립 검토 I4) — 괄호 안의 ' — ' 에서 잘리지도 않는다"""
+    assert kind_of("형식과 다름 (3곳)") == kind_of("형식과 다름") == "형식과 다름"
+    assert kind_of("파란 글씨 2곳(TBD 2)") == kind_of("파란 글씨 5곳(양식 안내 글 5)") == "파란 글씨 N곳"
+    assert kind_of("목차(미갱신 — 본문 절은 있음)에 없음") != kind_of("목차(미갱신 — 본문 절은 있음)·추적성 표에 없음")
+    assert kind_of("목록 표에 RQ-FR-RS-BK-001 가 2번") == kind_of("목록 표에 DS-SED-RS-BK-004 가 3번") == "목록 표에 ID 가 N번"
+    assert kind_of("[ID: …] 표기가 깨짐 — 식별자를 읽을 수 없음") == "표기가 깨짐"
+
+
 def test_targets_of_compresses_ids():
     assert targets_of(["RQ-FR-RS-BK-001", "RQ-FR-RS-BK-003", "RQ-FR-RS-BK-002", "RQ-FR-RS-BK-005", "RQ-ER-RS-BK-001"]) \
         == "RQ-ER-RS-BK-001, RQ-FR-RS-BK-001 ~ 003, 005"
@@ -194,6 +203,13 @@ def test_targets_of_keeps_every_title():
     got = targets_of(["4.1.4 DS-SED-RS-BK-004", "MapView · f()", "DS-SED-RS-BK-001 과 DS-SED-RS-BK-002", "MapView · f()", ""])
     assert got == "DS-SED-RS-BK-004, MapView · f(), DS-SED-RS-BK-001 과 DS-SED-RS-BK-002"
     assert targets_of([]) == "" and targets_of(["", " "]) == ""
+
+
+def test_targets_of_does_not_shorten_malformed_ids():
+    """꼴이 틀린 식별자(끝 번호가 4자리 등)를 제목으로 쓴 지적 — 다른 식별자로 줄이지 않고 제목 그대로(독립 검토 I5)"""
+    assert targets_of(["RQ-FR-RS-BK-0051", "RQ-FR-RS-BK-0052"]) == "RQ-FR-RS-BK-0051, RQ-FR-RS-BK-0052"
+    assert targets_of(["RQ-FR-RS-BK-005", "RQ-FR-RS-BK-0051", "RQ-FR-RS-BK-006", "RQ-FR-RS-BK-007"]) \
+        == "RQ-FR-RS-BK-005 ~ 007, RQ-FR-RS-BK-0051"
 
 
 def test_rows_split_by_kind_in_order_of_first_finding(rv, S):
@@ -244,3 +260,78 @@ def test_together_only_on_first_row_of_the_check(rv, S):
     folds = [{"doc": 1, "check": "상세-04", "check_name": "출처 기입 양식", "into_doc": 1, "into_check": "상세-03"}]
     r = ds_rows(rv, S, items, folds)
     assert len(r) == 2 and "출처 기입 양식" in r[0]["together"] and r[1]["together"] == ""
+
+
+# ---------------------------------------------------------------- 요약해도 되는 묶음만 요약한다 (독립 검토 C1·I1)
+def test_no_summary_unless_asked(rv, S):
+    """요약은 화면이 청할 때만(summary=True) — 다시 켠 서버에 옛 화면(대상 줄을 모름)이 붙어도 지적이 엑셀에서 빠지지 않게"""
+    items = [fake(f"DS-SCD-RS-BK-00{n}", f"갑 — {n}") for n in (1, 2, 3, 4)]
+    old = ds_rows(rv, S, items, summary=False)
+    assert len(old) == 1 and len(old[0]["lines"]) == 4 and old[0]["targets"] == "" and old[0]["count"] == 4
+    assert build(rv[0], items, rv[1], INTRO, S)[1]["rows"][0]["targets"] == ""            # 기본값도 요약하지 않음
+    assert ds_rows(rv, S, items)[0]["targets"] == "(대상) DS-SCD-RS-BK-001 ~ 004"
+
+
+def test_no_summary_when_titles_do_not_tell_findings_apart(rv, S):
+    """제목이 같거나 비어 지적마다 대상 하나를 적을 수 없으면 요약하지 않는다 — 대상이 엑셀에서 빠진다"""
+    same = [dict(fake("목록 표", f"목록 표에 RQ-FR-RS-BK-00{n} 가 2번"), key=f"k{n}") for n in (1, 2, 3, 4)]
+    r = ds_rows(rv, S, same)
+    assert len(r) == 1 and len(r[0]["lines"]) == 4 and r[0]["targets"] == ""
+    one_blank = [fake("DS-SCD-RS-BK-001", "갑 — 1"), dict(fake("", "갑 — 2"), key="b"), fake("DS-SCD-RS-BK-003", "갑 — 3"), fake("DS-SCD-RS-BK-004", "갑 — 4")]
+    r = ds_rows(rv, S, one_blank)
+    assert len(r[0]["lines"]) == 4 and r[0]["targets"] == ""
+    twice = [fake("4.1 DS-SCD-RS-BK-001", "갑 — 1"), fake("부록 A DS-SCD-RS-BK-001", "갑 — 2"), fake("DS-SCD-RS-BK-003", "갑 — 3"), fake("DS-SCD-RS-BK-004", "갑 — 4")]
+    assert ds_rows(rv, S, twice)[0]["targets"] == ""                                      # 제목은 달라도 같은 대상으로 줄어든다
+
+
+def test_no_summary_when_messages_carry_ids_the_row_would_not_show(rv, S):
+    """문구에만 있는 식별자가 예시 줄에도 대상에도 없게 되면 요약하지 않는다(상세-04 처럼 제목은 갈래, 항목은 문구에)"""
+    hidden = [fake(f"{c} 출처", f"빈칸 1개: DS-{c}-RS-BK-001") for c in ("SCD", "SED", "SID", "SBD")]
+    r = ds_rows(rv, S, hidden)
+    assert len(r) == 1 and len(r[0]["lines"]) == 4 and r[0]["targets"] == ""
+    # 문구의 식별자가 제 대상이거나(공통-08 꼴) 예시 줄에 보이는 것뿐이면 요약한다
+    own = [fake(f"DS-SED-RS-BK-00{n}", f"표기 차이: 'ID:' 없음 — 기준 '[ID: DS-SED-RS-BK-00{n}]'") for n in (1, 2, 3, 4)]
+    assert ds_rows(rv, S, own)[0]["targets"] == "(대상) DS-SED-RS-BK-001 ~ 004"
+    first = [fake("DS-SED-RS-BK-001", "갑 — RQ-FR-RS-BK-003 과 다름")] + [fake(f"DS-SED-RS-BK-00{n}", "갑 — 다름") for n in (2, 3, 4)]
+    assert ds_rows(rv, S, first)[0]["targets"] == "(대상) DS-SED-RS-BK-001 ~ 004"
+
+
+def unfold(targets):
+    """'(대상) A-001 ~ 003, 005, 제목' → 풀어 쓴 대상들 — 대상 줄을 받는 사람이 읽는 대로 거꾸로 푼다"""
+    out, head = [], None
+    for tok in targets[len("(대상) "):].split(", "):
+        a, _, b = tok.partition(" ~ ")
+        if len(a) > 3 and a[-3:].isdigit() and a[-4] == "-":
+            head, a = a[:-3], a[-3:]
+        elif not (len(a) == 3 and a.isdigit() and head):
+            out.append(tok)
+            head = None
+            continue
+        out += [f"{head}{n:03d}" for n in range(int(a), int(b or a) + 1)]
+    return out
+
+
+def test_every_finding_is_in_the_lines_or_the_targets(rv, S):
+    """요약 행이든 아니든 — 고른 지적은 줄(문장)에 있거나 대상 목록에 있고, 요약 행의 대상 수는 머리 문장의 건수와 같다"""
+    items = ([fake(f"DS-SCD-RS-BK-00{n}", f"갑 — {n}") for n in (1, 2, 3, 5, 7, 8, 9)] + [fake(f"을 {n}", f"을 — {n}") for n in range(5)]
+             + [fake("병", "병 — 1"), fake("정", "정 — 1")])
+    rows = ds_rows(rv, S, items)
+    assert [bool(r["targets"]) for r in rows] == [True, True, False]
+    assert rows[0]["targets"] == "(대상) DS-SCD-RS-BK-001 ~ 003, 005, 007 ~ 009"
+    for r in rows:
+        shown = {l["key"] for l in r["lines"]}
+        listed = unfold(r["targets"]) if r["targets"] else []
+        assert not listed or (len(listed) == r["count"] and f"{r['count']}건" in r["head"])
+        for f in r["findings"]:
+            title = next(x["title"] for x in items if x["key"] == f["key"])
+            assert f["key"] in shown or title in listed, (r["key"], title)
+    assert sum(len(r["findings"]) for r in rows) == len(items)
+
+
+def test_full_max_comes_from_config(rv, S, monkeypatch):
+    from qmo.config import CFG
+    items = [fake(f"DS-SCD-RS-BK-00{n}", f"갑 — {n}") for n in (1, 2, 3, 4)]
+    monkeypatch.setitem(CFG["opinion"], "full_max", 4)
+    assert ds_rows(rv, S, items)[0]["targets"] == "" and len(ds_rows(rv, S, items)[0]["lines"]) == 4
+    monkeypatch.setitem(CFG["opinion"], "full_max", 1)
+    assert ds_rows(rv, S, items[:2])[0]["targets"] == "(대상) DS-SCD-RS-BK-001, 002"

@@ -12,7 +12,10 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
   한 체크에서 종류가 같은 지적이 2건 이상이면 그 종류가 한 행, 1건뿐인 종류들은 한 행에 모은다(모음 행). 행 차례 = 첫 지적 차례.
   같은 종류가 full_max(config.toml [opinion], 3)건을 넘으면 요약 행: lines 는 예시(첫 지적) 한 줄, targets 는 '(대상) 목록'(targets_of),
   findings 는 모두. 모음 행은 몇 건이든 줄마다 문장 — 서로 다른 문제를 예시 하나로 뭉뚱그리지 않는다.
-  행에 더하는 칸: kind(체크가 여러 행으로 나뉘었을 때의 종류, 아니면 ''), count(지적 수), targets(요약 행만, 아니면 '').
+  요약은 안전할 때만(_listed): 지적마다 서로 다른 대상이 하나씩 있고, 나가지 않는 문구들의 식별자가 대상·예시 줄에 보일 때.
+  아니면 줄마다 문장 — 틀리게 요약하느니 길게 적는다. 그리고 화면이 청할 때만(build 의 summary).
+  행에 더하는 칸: group(체크가 여러 행으로 나뉘었을 때의 종류, 아니면 '' — kind 는 행의 갈래 opinion·minor·none), count(지적 수),
+  targets(요약 행만, 아니면 '').
   행 열쇠: 체크가 한 행이면 '문서번호|opinion|체크'(예전 그대로), 여러 행이면 '…|체크|종류'(모음 행은 종류가 빈 글).
 - 자체수정: 고칠 자리마다 한 줄(item 의 fixes — 11-23), 그 자리가 있는 문서 구역의 첫 행(마이너 수정 사항).
   쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역. 예전 꼴 item(before·after·loc·loc_doc)도 한 줄로 읽는다.
@@ -37,26 +40,42 @@ KIND_RANK = {"AN": 0, "DS": 1}
 
 
 RE_QUOTED = re.compile(r"‘[^’]*’|'[^']*'|\"[^\"]*\"|“[^”]*”")
+RE_BRACKET = re.compile(r"\([^()]*\)|\[[^\[\]]*\]")
 RE_NUMBER = re.compile(r"\d+(?:[.\s]+\d+)*\.?")
 
 
 def kind_of(message):
-    """지적 문구 → 문제 종류: 첫 ' — ' 앞, 그 안의 첫 ':' 앞. 따옴표 안 값은 빼고 숫자는 N — 값만 다른 문구는 같은 종류"""
-    s = RE_QUOTED.sub(" ", message or "").split(" — ")[0]
-    s = re.split(r"[:：]", s)[0]
+    """지적 문구 → 문제 종류: 첫 ' — ' 앞, 그 안의 첫 ':' 앞. 값만 다른 문구는 같은 종류가 되게 —
+    따옴표 안 값과 괄호·대괄호 안의 세부는 빼고(그 안의 ' — '·':' 에서 잘리지 않게 먼저 뺀다), 식별자는 'ID', 숫자는 'N' 으로 본다"""
+    s = RE_QUOTED.sub(" ", message or "")
+    for _ in range(3):                                  # 겹친 괄호는 안쪽부터
+        s, n = RE_BRACKET.subn(" ", s)
+        if not n:
+            break
+    for i in iu.ids_in(s):
+        s = s.replace(i, "ID")
+    s = re.split(r"[:：]", s.split(" — ")[0])[0]
     return " ".join(RE_NUMBER.sub("N", s).split())
+
+
+def _target(title):
+    """지적 제목 → 대상 하나. 제목에 식별자가 하나, 그것도 낱말 전체로 있으면 그 식별자. 아니면 제목 그대로 —
+    꼴이 틀린 식별자('…-0051')의 앞부분을 다른 식별자('…-005')로 읽지 않는다"""
+    t = " ".join(str(title or "").split())
+    found = iu.ids_in(t)
+    if len(found) == 1 and found[0][-3:].isdigit() and re.search(r"(?<![\w-])" + re.escape(found[0]) + r"(?![\w-])", t):
+        return found[0], True
+    return t, False
 
 
 def targets_of(titles):
     """지적 제목들 → 대상 목록 글. 제목에 식별자가 하나면 식별자만(앞부분이 같은 것끼리 번호 순, 셋 이상 이어지면 '001 ~ 004'),
     없거나 둘 이상이면 제목 그대로(식별자 뒤에, 나온 차례대로). 같은 것은 한 번 — 빠지는 제목은 없다"""
     groups, texts = OrderedDict(), []
-    for t in titles:
-        t = " ".join(str(t or "").split())
-        found = iu.ids_in(t)
-        one = found[0] if len(found) == 1 else ""
-        if one and one[-3:].isdigit():
-            groups.setdefault(one[:-3], set()).add(int(one[-3:]))
+    for title in titles:
+        t, is_id = _target(title)
+        if is_id:
+            groups.setdefault(t[:-3], set()).add(int(t[-3:]))
         elif t and t not in texts:
             texts.append(t)
     out = []
@@ -72,6 +91,19 @@ def targets_of(titles):
             parts += [f"{a:03d} ~ {b:03d}"] if b - a >= 2 else [f"{x:03d}" for x in range(a, b + 1)]
         out.append(head + ", ".join(parts))
     return ", ".join(out + texts)
+
+
+def _listed(g, example_line):
+    """한 종류의 지적들을 요약해도 되면 대상 목록 글, 안 되면 '' — 요약하느라 대상이 엑셀에서 빠지면 안 된다(독립 검토 C1).
+    (가) 지적마다 서로 다른 대상이 하나씩 있다(제목이 같거나 비면 안 됨 — 머리 문장의 건수와 대상 수가 같아진다).
+    (나) 예시 말고는 문구가 나가지 않으므로, 그 문구들의 식별자가 대상이나 예시 줄에 보인다(제목은 갈래이고 항목은 문구에 든 지적을 막는다)."""
+    ts = [_target(it.get("title"))[0] for it in g]
+    if not all(ts) or len(set(ts)) != len(ts):
+        return ""
+    seen = set(iu.ids_in(" ".join(ts))) | set(iu.ids_in(example_line))
+    if any(i not in seen for it in g[1:] for i in iu.ids_in(it.get("message") or "")):
+        return ""
+    return targets_of([it.get("title") for it in g])
 
 
 def _packs(items):
@@ -187,8 +219,9 @@ def _together(docs, folds, i, cid, sentences):
     return (sentences.get("together") or "").replace("{checks}", "·".join(got[k] for k in order))
 
 
-def build(docs, items, views, intro, sentences, folds=()):
-    """선별 결과 → 구역 목록. docs[i]·views[i] 는 같은 문서, item['doc'] 는 결정이 저장된 문서의 차례"""
+def build(docs, items, views, intro, sentences, folds=(), summary=False):
+    """선별 결과 → 구역 목록. docs[i]·views[i] 는 같은 문서, item['doc'] 는 결정이 저장된 문서의 차례.
+    summary = 요약 행을 만들어도 되나 — 대상 줄(targets)을 아는 화면이 청할 때만(옛 화면은 그 줄을 엑셀에 싣지 못한다)"""
     minors, groups = defaultdict(list), defaultdict(OrderedDict)
     for it in items:
         if it.get("choice") == "자체수정":
@@ -219,14 +252,14 @@ def build(docs, items, views, intro, sentences, folds=()):
             s, name = checks.get(cid, {}), its[0].get("check_name") or cid
             packs = _packs(its)
             for k, (kind, g, loose) in enumerate(packs):
-                listed = targets_of([it.get("title") for it in g]) if (not loose and len(g) > full_max) else ""
-                shown = g[:1] if listed else g                     # 요약 행은 예시(첫 지적) 한 줄 — 에이전트도 그 줄만 쓴다
+                lines = [_line(it, template_line(it, views, i)) for it in g]
+                listed = _listed(g, lines[0]["template"]) if (summary and not loose and len(g) > full_max) else ""
                 rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
                                         kind="opinion", check=cid, check_name=name,
                                         head=_fill(s.get("head") or default.get("head"), len(g), name),
                                         together=_together(docs, folds, i, cid, sentences) if k == 0 else "",
                                         request=_fill(s.get("request") or default.get("request"), len(g), name),
-                                        state="열림", lines=[_line(it, template_line(it, views, i)) for it in shown],
+                                        state="열림", lines=lines[:1] if listed else lines,   # 요약 행은 예시(첫 지적) 한 줄 — 에이전트도 그 줄만
                                         findings=[{"doc": it["doc"], "key": it["key"]} for it in g],
                                         group=kind if len(packs) > 1 else "", count=len(g),
                                         targets=f"(대상) {listed}" if listed else ""))
