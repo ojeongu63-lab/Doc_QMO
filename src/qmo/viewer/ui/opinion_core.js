@@ -1,5 +1,5 @@
 // 의견서 화면 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 opinion.js. 시험: tests/js/opinion_core.test.js (node v10 으로 돌아서 옛 문법만)
-// 꼴(구역·행·줄·item)은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'. 행에 화면이 덧붙이는 것: edited(고친 글), prev(전에 고친 글)
+// 구역·행·줄은 서버(opinion/rows.py 머리말)가 만들고, item(지적 하나)은 아래 request 가 만든다. 행에 화면이 덧붙이는 것: edited(고친 글), prev(전에 고친 글)
 // 브라우저 저장 꼴: {docs: {문서번호: {rows: {행 열쇠: {keys, together, targets, count, lines: {줄 열쇠: 줄}, edited, seen}}}}, reviewee, date}
 //   seen = 행 열쇠가 바뀌어 짝을 잃은 고친 글을 검토자가 이미 봄(그 글이 보인 행을 고침) — 다시 '전에 고친 글'로 보이지 않는다
 // 서버가 행에 싣는 것(opinion/rows.py): group(체크가 여러 행으로 나뉘었을 때의 문제 종류), count(지적 수), targets(요약 행의 '(대상) …')

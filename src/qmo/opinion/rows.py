@@ -24,7 +24,7 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
   대표 행(into_doc 구역의 into_check 행)에 together 한 문장 — 같은 자리에서 함께 검출된 체크들. 대표 행이 없으면 조용히 지나간다.
   체크가 여러 행으로 나뉘면 그 체크의 첫 행에만 붙는다.
 - 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘(사용자 결정).
-item·line·row 꼴은 docs/superpowers/plans/2026-11-20-검토의견서.md '함께 쓰는 꼴'.
+item(지적 하나)은 화면이 만들어 보낸다 — viewer/ui/opinion_core.js 의 request. 줄(line)의 칸은 아래 _line(에이전트가 쓴 줄은 agent/writer.py 의 _line).
 """
 import difflib
 import hashlib

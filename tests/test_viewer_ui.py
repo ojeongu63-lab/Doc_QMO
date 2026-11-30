@@ -81,7 +81,7 @@ def test_css_loads_whole(tmp_path, docs):
     assert r[0] and r[1] == "solid"
 
 
-# ---------------------------------------------------------------- 선별 (설계: docs/superpowers/specs/2026-11-20-선별-화면-design.md)
+# ---------------------------------------------------------------- 선별
 DETAIL = "setTab('detail');showTab('chk');"
 ST = ("const st=()=>({bar:(document.querySelector('#selbar')||{}).textContent||'',"
       "fd:Array.from(document.querySelectorAll('#chk .fd')).map(e=>[e.dataset.f,e.dataset.choice||'',e.classList.contains('on')])});")
@@ -401,7 +401,7 @@ def test_legacy_decision_shows_as_one_row(tmp_path, docs):
     assert r["rows"] == 1 and r["b"] == "TBD" and r["a"] == "RQ-FR-RS-BK-001" and "원문에서 찾음" in r["find"]
 
 
-# ---------------------------------------------------------------- 겹친 지적 묶기 — '포함' (설계: docs/superpowers/specs/2026-11-24-겹친-지적-묶기-design.md)
+# ---------------------------------------------------------------- 겹친 지적 묶기 — '포함'
 # 견본 쌍: 상세-04·05·06·추적-03 의 0번이 강한 후보(대표 공통-06), 상세-04 1번은 후보 없음. 상세설계서 문서 키 XYZ-DS-001
 def test_into_button_and_key(tmp_path, docs):
     """강한 후보: 단추 글에 대표가 보이고, 4 를 누르면 '포함 → 공통-06' 으로 저장되고 현황 줄에 센다"""
@@ -523,7 +523,7 @@ def test_loose_judged_at_same_place(tmp_path, docs):
     assert "대표 없는 포함" not in r["b"]
 
 
-# ---------------------------------------------------------------- 의견서 (설계: docs/superpowers/specs/2026-11-20-검토의견서-design.md)
+# ---------------------------------------------------------------- 의견서
 # 가짜 서버 — window.__ans[주소 앞부분] = 답({status, body} 또는 그것을 돌려주는 함수(주소, 요청)). 받은 요청은 window.__req
 STUB = ("window.__req=[];window.__ans={};"
         "window.fetch=async(u,o)=>{u=String(u);window.__req.push({u,body:o&&o.body});"

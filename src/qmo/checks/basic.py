@@ -1,6 +1,6 @@
 """기본설계서 내 체크 기본-01 ~ 기본-04 — 기본설계서에만 돌린다.
 
-로직은 기존 검토 로직(reference/09_체크별_로직.md 1장, 옛 도구 checks/basic.py·places.py)을 따른다. 코드는 새로 짰다.
+로직은 기존 검토 로직(docs/체크별_로직.md 1장, 옛 도구 checks/basic.py·places.py)을 따른다. 코드는 새로 짰다.
 """
 from collections import OrderedDict, defaultdict
 

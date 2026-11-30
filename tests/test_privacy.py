@@ -1,4 +1,4 @@
-"""회사 이름(.qmo.env 의 QMO_REVIEW_ORG)과 회사 양식의 안내 문장은 git 에 넣지 않는다(spec 8·13, 계획 제약)"""
+"""회사 이름(.qmo.env 의 QMO_REVIEW_ORG)과 회사 양식의 안내 문장은 git 에 넣지 않는다"""
 import subprocess
 from pathlib import Path
 

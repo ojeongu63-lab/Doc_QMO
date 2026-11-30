@@ -21,3 +21,6 @@ __pycache__/
 .venv/
 .pytest_cache/
 .superpowers/
+
+# 만드는 동안의 기록(진행 현황·계획서·옛 코드) — 이 컴퓨터에만 둔다
+_보관/
