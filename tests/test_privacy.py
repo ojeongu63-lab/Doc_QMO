@@ -1,4 +1,4 @@
-"""회사 이름(.qmo.env 의 QMO_REVIEW_ORG)과 회사 양식의 안내 문장은 git 에 넣지 않는다"""
+"""회사 이름(.qmo.env 의 QMO_REVIEW_ORG)과 회사 양식의 안내 문장은 코드·문서에 옮겨 적지 않는다 — 양식 파일(templates/)에만 둔다"""
 import subprocess
 from pathlib import Path
 

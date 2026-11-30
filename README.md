@@ -31,7 +31,6 @@ git 에 올리지 않아 직접 넣어야 하는 것:
 | 경로 | 무엇 |
 |---|---|
 | `documents/` | 검토할 설계서 HWPX. 서버의 '문서 고르기'가 이 폴더를 본다 |
-| `templates/검토의견서_양식.xlsx` | 검토의견서 회사 양식. 없으면 의견서 화면·엑셀 내려받기만 안 된다 |
 | `.qmo.env` | 서버 설정. 없거나 LLM 주소가 비어 있으면 오탈자 검사와 '에이전트로 쓰기'만 안 된다 |
 
 ## 쓰는 법
@@ -171,6 +170,7 @@ uv run qmo overlap documents/샘플/*.hwpx       # 겹친 지적 묶기 후보 �
 | `src/qmo/config.toml` | 검토 규칙의 설정값. 의견서 문장 틀은 `src/qmo/opinion/sentences.toml` |
 | `tests/` | 시험. 가짜 견본 문서로 돈다(회사 문서 불필요) |
 | `scripts/server.sh` | 서버 켜기·끄기 |
+| `templates/` | 검토의견서 회사 양식(빈 양식). 의견서 화면과 엑셀 내려받기가 이 파일을 채운다 |
 | `docs/` | `체크별_로직.md`(체크마다 판정하는 법), `문서지도_설명.md`(문서에서 뽑는 것) |
 | `.qmo.env.example` | 서버 설정 견본 |
 
@@ -187,6 +187,6 @@ Node 가 없으면 JavaScript 시험을, Chrome 이 없으면 화면 시험을 �
 
 ## 지킬 것
 
-- 설계서 원본(`*.hwpx`), 검토 결과(`out/`), 회사 양식(`templates/`), 서버 설정(`.qmo.env`)은 git 에 올리지 않는다(`.gitignore`).
-- 회사 이름과 회사 양식의 안내 문장은 코드·문서에 옮겨 적지 않는다(`tests/test_privacy.py` 가 확인한다).
+- 설계서 원본(`*.hwpx`), 검토 결과(`out/`), 서버 설정(`.qmo.env`)은 git 에 올리지 않는다(`.gitignore`).
+- 회사 이름과 회사 양식의 안내 문장은 코드·문서에 옮겨 적지 않는다 — 양식 파일(`templates/`)에만 둔다(`tests/test_privacy.py` 가 확인한다).
 - 특정 문서에 맞춘 예외 코드를 두지 않는다 — 어떤 문서 쌍이 와도 같은 규칙으로 검토한다.

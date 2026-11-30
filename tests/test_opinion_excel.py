@@ -1,4 +1,4 @@
-"""검토의견서 엑셀(opinion/excel.py) — 회사 양식을 열어 채운다. 양식(templates/, git 밖)이 없으면 건너뛴다"""
+"""검토의견서 엑셀(opinion/excel.py) — 회사 양식을 열어 채운다. 양식(templates/)이 없으면 건너뛴다"""
 import io
 
 import pytest

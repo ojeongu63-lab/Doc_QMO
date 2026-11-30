@@ -1,9 +1,9 @@
 """검토의견서 엑셀 — 검토의견서 양식을 열어 구역·행을 채운다(openpyxl).
 
-    minor_intro(path) → 마이너 행의 안내 글(양식 B3 그대로 — 코드·git 에 옮겨 적지 않는다)
+    minor_intro(path) → 마이너 행의 안내 글(양식 B3 그대로 — 코드·문서에 옮겨 적지 않는다)
     write(payload, path) → xlsx bytes. payload = {org, reviewee, sections: [{title, rows: [{no, text, state}]}]}
 
-양식은 저장소의 templates/ (git 에 올리지 않음 — vts-qmo/tool/templates/ 에서 복사해 둔다). 없으면 FormMissing.
+양식은 저장소의 templates/ 에 있다(빈 양식 — {{ }} 자리 표시뿐, 회사 이름·문서 내용은 없다). 없으면 FormMissing.
 - 머리(1행)의 {{피검토기관명}} · {{검토기관명}} 은 값이 있을 때만 바꾼다.
 - 견본 행(2~6)과 작성 안내 행(8~11)을 지우고, 견본 2행(회색 구역 줄, A~E 병합)·4행(의견 행, 줄바꿈) 모양으로 차례대로 쓴다.
 - 질의(B)·상태(D)만 쓴다. 답변(C)·확인 의견(E)은 상대 기관과 나중의 우리가 채운다.
