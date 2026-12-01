@@ -96,7 +96,7 @@ def sbd_judge(i, vals, it, row):
     국문만·영문만·'국문 (영문)' 가운데 어느 꼴로 적었는지는 보지 않는다."""
     out = []
     en_f = field(it, CFG["items"]["name_en_labels"]["SBD"]) if it else None
-    ko_from_label = it and it.get("name_how", "").startswith("'")   # '테이블명(국문)' 칸에서 읽은 이름일 때만 국문으로 본다
+    ko_from_label = it and (it.get("name_how") or "").startswith("'")   # '테이블명(국문)' 칸에서 읽은 이름일 때만 국문으로 본다(못 읽었으면 None)
     pt = (real(en_f["text"]) if en_f else "", real(it["table_name"]) if ko_from_label else "")
     pt_loc = (en_f["loc"] if en_f else None, it.get("table_name_loc") if it else None)
     pl = (real(row.get("name_en")), real(row.get("name_ko"))) if row else ("", "")
