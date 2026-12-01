@@ -195,6 +195,17 @@ Node 가 없으면 JavaScript 시험을, Chrome 이 없으면 화면 시험을 �
 읽기·문서 지도 규칙은 파이썬(`src/qmo/hwpx`, `src/qmo/docmap`)과 JavaScript(`src/qmo/viewer/js`) 두 벌이다.
 `tests/test_js_parity.py` 가 같은 문서에서 두 쪽 결과가 한 글자도 다르지 않은지 확인한다. 한쪽을 고치면 다른 쪽도 고친다.
 
+## CI
+
+`main` 에 push 할 때마다 회사 Gitea Actions 가 시험 전체를 돌린다(`.gitea/workflows/test.yml`). 결과는 Gitea 의 커밋 옆(✓ / ✗)과
+저장소의 Actions 화면(로그)에서 본다.
+
+- 시험은 서버 컴퓨터의 실행기(라벨 `self-hosted`)가 그 컴퓨터에서 바로 돌린다 — 이미 있는 uv·Chrome·node 를 쓴다.
+- CI 에서는 건너뛴 시험이 하나라도 있으면 실패다(`QMO_CI_STRICT=1`, `tests/strict_skips.py`). 일부만 확인하고 ✓ 가 뜨지 않게.
+- 합치기 요청(PR)으로는 돌지 않는다 — 공개 저장소라 남의 코드가 서버 컴퓨터에서 실행되지 않게.
+- 실행기는 저장소 밖 `~/ci-runner/` 에 있다: `~/ci-runner/runner.sh start | stop | status`. 컴퓨터를 다시 켜면 `start` 를 다시 친다.
+- 처음 설치: 저장소 설정 → Actions → Runners 에서 '새 실행기 만들기'로 토큰을 받아 `act_runner register … --labels self-hosted:host` 로 등록한다.
+
 ## 지킬 것
 
 - 설계서 원본(`*.hwpx`), 검토 결과(`out/`), 서버 설정(`.qmo.env`)은 git 에 올리지 않는다(`.gitignore`).
