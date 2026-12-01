@@ -2,7 +2,7 @@
 
   qmo map 기본.hwpx 상세.hwpx [-o 결과폴더]   문서 지도를 만들고 뷰어(HTML)로 본다
   qmo viewer [-o 파일.html]                   빈 뷰어 — 브라우저에서 HWPX 를 끌어다 놓아 문서 지도를 본다
-  qmo serve [--host 0.0.0.0] [--port 8600]    뷰어 서버 — 브라우저로 접속하면 늘 최신 뷰어가 열린다
+  qmo serve [--host 0.0.0.0] [--port 8600]    뷰어 서버 — 브라우저로 접속하면 늘 최신 뷰어가 열린다(.qmo.env 를 읽는다)
   qmo sample [-o 폴더]                        가짜 견본 HWPX 한 쌍을 만든다(내용은 지어낸 것)
 """
 import argparse
@@ -77,8 +77,8 @@ def cmd_viewer(a):
 
 
 def cmd_serve(a):
-    from .server import serve
-    serve(a.host, a.port, a.docs)
+    from .server import start
+    start(a.host, a.port, a.docs)
     return 0
 
 
@@ -223,7 +223,7 @@ def main(argv=None):
     p.set_defaults(fn=cmd_viewer)
     p = sub.add_parser("serve", help="뷰어 서버를 띄운다")
     p.add_argument("--host", default="0.0.0.0")
-    p.add_argument("--port", type=int, default=8600)
+    p.add_argument("--port", type=int, default=None, help="포트 (기본: .qmo.env 의 QMO_PORT, 없으면 8600)")
     p.add_argument("--docs", default=None, help="HWPX 문서 폴더 (기본: 프로젝트의 documents/)")
     p.set_defaults(fn=cmd_serve)
     p = sub.add_parser("check", help="검토 체크를 돌려 판정을 찍는다")

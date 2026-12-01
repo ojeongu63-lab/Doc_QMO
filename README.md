@@ -22,8 +22,8 @@
 ## 준비
 
 ```bash
-uv sync                            # 설치 (Python 3.11 이상, 외부 라이브러리는 openpyxl 하나)
-cp .qmo.env.example .qmo.env       # 서버 설정 — 사내 LLM 주소, 검토기관명을 적는다
+uv sync                            # 설치 (Python 3.11 이상, 외부 라이브러리는 openpyxl·python-dotenv)
+cp .qmo.env.example .qmo.env       # 서버 설정(윈도우는 copy) — 사내 LLM 주소, 검토기관명을 적는다
 ```
 
 git 에 올리지 않아 직접 넣어야 하는 것:
@@ -31,16 +31,21 @@ git 에 올리지 않아 직접 넣어야 하는 것:
 | 경로 | 무엇 |
 |---|---|
 | `documents/` | 검토할 설계서 HWPX. 화면에서 넣으면 서버가 `documents/기본설계서/`·`상세설계서/` 에 저장한다(직접 넣어도 된다). '문서 고르기'가 이 폴더를 본다 |
-| `.qmo.env` | 서버 설정. 없거나 LLM 주소가 비어 있으면 오탈자 검사와 '에이전트로 쓰기'만 안 된다 |
+| `.qmo.env` | 서버 설정. 서버가 켜질 때 스스로 읽는다(어느 운영체제든). 없거나 LLM 주소가 비어 있으면 오탈자 검사와 '에이전트로 쓰기'만 안 된다 |
 
 ## 쓰는 법
 
-```bash
-scripts/server.sh start      # 서버 켜기 → 브라우저로 http://<이 컴퓨터 주소>:8600/
-scripts/server.sh stop       # 끄기
-scripts/server.sh status     # 상태
-scripts/server.sh restart    # 파이썬 코드를 고쳤을 때 (뷰어·설정만 고쳤으면 브라우저 새로고침으로 충분)
-```
+서버를 켜고 브라우저로 `http://<서버 컴퓨터 주소>:8600/` 에 들어간다(서버 컴퓨터에서는 `http://localhost:8600/`).
+
+| 어디서 | 켜기 | 끄기 |
+|---|---|---|
+| 어느 운영체제든 | `uv run qmo serve` | 그 창에서 `Ctrl+C` (창을 닫아도 꺼진다) |
+| 리눅스 — 뒤에서 계속 | `scripts/server.sh start` (터미널을 닫아도 돈다) | `scripts/server.sh stop` |
+
+- 켜질 때 `.qmo.env` 에서 읽은 설정의 이름만 찍는다(값은 찍지 않는다). 사내 LLM 주소가 없으면 그것도 알린다.
+- 포트는 `--port` → `.qmo.env` 의 `QMO_PORT` → 8600 차례. 예: `uv run qmo serve --port 8601`, `QMO_PORT=8601 scripts/server.sh start`.
+- 파이썬 코드·`config.toml`·`.qmo.env` 를 고쳤으면 서버를 다시 켠다(`scripts/server.sh restart`). 화면(`viewer/` 의 js·css)만 고쳤으면 브라우저 새로고침으로 충분하다.
+  `scripts/server.sh status` 는 켜져 있는지, `port` 는 쓸 포트를 알려 준다.
 
 화면에서 하는 일은 네 단계다.
 

@@ -3,11 +3,15 @@
 #   scripts/server.sh start   켜기 (터미널을 닫아도 계속 돈다)
 #   scripts/server.sh stop    끄기
 #   scripts/server.sh status  상태
-#   scripts/server.sh restart 다시 켜기 (파이썬 코드를 고쳤을 때. 뷰어·설정만 고쳤으면 새로고침으로 충분)
+#   scripts/server.sh restart 다시 켜기 (파이썬 코드·config.toml·.qmo.env 를 고쳤을 때. 화면(viewer/ 의 js·css)만 고쳤으면 브라우저 새로고침으로 충분)
+#   scripts/server.sh port    이 스크립트가 쓸 포트
 set -u
 cd "$(dirname "$0")/.."
-# 저장소에 넣지 않는 서버 설정(.qmo.env — 견본은 .qmo.env.example). 사내 LLM 주소가 없으면 오탈자 검사와 의견서 '에이전트로 쓰기'만 안 된다
-if [ -f .qmo.env ]; then set -a; . ./.qmo.env; set +a; fi
+# 서버 설정(.qmo.env — 견본은 .qmo.env.example)은 서버(qmo serve)가 켜질 때 스스로 읽는다. 여기서는 포트만 본다:
+# 켤 때 준 QMO_PORT(예: QMO_PORT=8601 scripts/server.sh start) → .qmo.env 의 QMO_PORT → 8600
+if [ -z "${QMO_PORT:-}" ] && [ -f .qmo.env ]; then
+  QMO_PORT=$(grep -E '^[[:space:]]*(export[[:space:]]+)?QMO_PORT[[:space:]]*=' .qmo.env | tail -1 | cut -d= -f2- | tr -d ' "'"'"'\r')
+fi
 PORT="${QMO_PORT:-8600}"
 LOG=out/serve.log
 pids() { pgrep -f "qmo serve --port $PORT" ; }
@@ -25,5 +29,6 @@ case "${1:-status}" in
   status)
     if curl -s -m 2 "http://127.0.0.1:$PORT/healthz" >/dev/null; then echo "켜져 있습니다: http://$(hostname -I | awk '{print $1}'):$PORT/"
     else echo "꺼져 있습니다."; fi ;;
-  *) echo "쓰는 법: $0 start|stop|restart|status"; exit 2 ;;
+  port) echo "$PORT" ;;
+  *) echo "쓰는 법: $0 start|stop|restart|status|port"; exit 2 ;;
 esac

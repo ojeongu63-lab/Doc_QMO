@@ -35,6 +35,7 @@ from . import typos
 from .agent import docview, writer
 from .checks import CHECKS, run_all
 from .checks.base import _run
+from .config import ENV_PATH, load_env, server_port
 from .docmap import build_map, link_pairs
 from .hwpx import convert
 from .opinion import excel
@@ -378,10 +379,26 @@ def serve(host, port, docs_root=None):
         httpd.server_close()
 
 
+SETTINGS = ("QMO_LLM_URL", "QMO_LLM_MODEL", "QMO_REVIEW_ORG", "QMO_PORT")
+
+
+def start(host="0.0.0.0", port=None, docs_root=None):
+    """서버 켜기 — 저장소 맨 위의 .qmo.env 를 스스로 읽고(어느 운영체제·폴더든) 포트를 정해 serve. 읽은 설정은 이름만 알린다"""
+    load_env()
+    if ENV_PATH.is_file():
+        have = [k for k in SETTINGS if os.environ.get(k)]
+        print(f"[서버] 설정 파일(.qmo.env)을 읽음 — 설정된 것: {', '.join(have) or '없음'}", flush=True)
+    else:
+        print("[서버] 설정 파일(.qmo.env)이 없음 — 저장소 맨 위의 .qmo.env.example 을 복사해 만든다", flush=True)
+    if not os.environ.get("QMO_LLM_URL"):
+        print("[서버] 사내 LLM 주소(QMO_LLM_URL)가 없어 오탈자 검사와 의견서 '에이전트로 쓰기'는 쓸 수 없음", flush=True)
+    serve(host, server_port(port), docs_root)
+
+
 def main(argv=None):
     ap = argparse.ArgumentParser(prog="qmo serve")
     ap.add_argument("--host", default="0.0.0.0")
-    ap.add_argument("--port", type=int, default=8600)
+    ap.add_argument("--port", type=int, default=None, help="포트 (기본: .qmo.env 의 QMO_PORT, 없으면 8600)")
     ap.add_argument("--docs", default=None, help="HWPX 문서 폴더 (기본: 프로젝트의 documents/)")
     a = ap.parse_args(argv)
-    serve(a.host, a.port, a.docs)
+    start(a.host, a.port, a.docs)
