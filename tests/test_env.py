@@ -106,3 +106,12 @@ def test_start_reads_env_and_tells_names_only(monkeypatch, tmp_path, capsys):
 def test_start_warns_without_llm_url(monkeypatch, tmp_path, capsys):
     out, _ = start_with(monkeypatch, tmp_path, "", capsys)
     assert "사내 LLM 주소(QMO_LLM_URL)가 없어 오탈자 검사와 의견서 '에이전트로 쓰기'는 쓸 수 없음" in out
+
+
+def test_non_utf8_file_stops_with_clear_message(tmp_path):
+    """예전 윈도우 메모장의 'ANSI'(한글은 CP949)로 저장하면 알아들을 수 있는 말로 멈춘다(값은 찍지 않음)"""
+    p = tmp_path / ".qmo.env"
+    p.write_bytes("QMO_T_ORG=가나기관\r\n".encode("cp949"))
+    with pytest.raises(SystemExit) as e:
+        load_env(p)
+    assert "UTF-8" in str(e.value) and "가나" not in str(e.value)

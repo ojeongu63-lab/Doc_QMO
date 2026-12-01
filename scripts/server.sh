@@ -10,7 +10,9 @@ cd "$(dirname "$0")/.."
 # 서버 설정(.qmo.env — 견본은 .qmo.env.example)은 서버(qmo serve)가 켜질 때 스스로 읽는다. 여기서는 포트만 본다:
 # 켤 때 준 QMO_PORT(예: QMO_PORT=8601 scripts/server.sh start) → .qmo.env 의 QMO_PORT → 8600
 if [ -z "${QMO_PORT:-}" ] && [ -f .qmo.env ]; then
-  QMO_PORT=$(grep -E '^[[:space:]]*(export[[:space:]]+)?QMO_PORT[[:space:]]*=' .qmo.env | tail -1 | cut -d= -f2- | tr -d ' "'"'"'\r')
+  # 서버(python-dotenv)와 같게: 첫 줄 BOM·줄 끝 CR 을 떼고, 값 뒤의 ' # 메모' 를 떼고, 따옴표·공백을 뗀다
+  QMO_PORT=$(sed '1s/^\xEF\xBB\xBF//' .qmo.env | tr -d '\r' | grep -E '^[[:space:]]*(export[[:space:]]+)?QMO_PORT[[:space:]]*=' | tail -1 \
+    | cut -d= -f2- | sed -E 's/[[:space:]]+#.*$//' | tr -d ' "'"'"'')
 fi
 PORT="${QMO_PORT:-8600}"
 LOG=out/serve.log

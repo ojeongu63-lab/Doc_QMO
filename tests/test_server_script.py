@@ -40,3 +40,10 @@ def test_script_does_not_run_env_file_as_shell(tmp_path):
     """값에 띄어쓰기가 있어도 오류가 없다 — 예전에는 bash 가 '다라'를 명령으로 돌리려 했다"""
     out, err = port(tmp_path, "QMO_REVIEW_ORG=가나 다라\n")
     assert out == "8600" and err == ""
+
+
+def test_port_line_reads_like_the_server(tmp_path):
+    """스크립트가 QMO_PORT 줄을 서버(python-dotenv)와 똑같이 읽는다 — 줄 끝 메모, 따옴표 + 메모, 첫 줄 BOM"""
+    assert port(tmp_path, "QMO_PORT=8601 # 다른 포트\n")[0] == "8601"
+    assert port(tmp_path, 'QMO_PORT="8601" # memo\n')[0] == "8601"
+    assert port(tmp_path, "﻿QMO_PORT=8601\r\n")[0] == "8601"

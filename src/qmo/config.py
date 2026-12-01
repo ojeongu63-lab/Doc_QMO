@@ -20,8 +20,12 @@ def load_env(path=None):
     p = Path(path or ENV_PATH)
     if not p.is_file():
         return []
+    try:
+        values = dotenv_values(p, encoding="utf-8-sig")
+    except UnicodeDecodeError:                  # 예전 윈도우 메모장의 'ANSI'(한글은 CP949) 등 — 값은 알리지 않는다
+        raise SystemExit(f"{p.name} 를 UTF-8 로 저장해 주세요(메모장: 다른 이름으로 저장 → 인코딩 'UTF-8')") from None
     done = []
-    for key, value in dotenv_values(p, encoding="utf-8-sig").items():
+    for key, value in values.items():
         if value is None or key in os.environ:
             continue
         os.environ[key] = value
