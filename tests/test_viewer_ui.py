@@ -730,3 +730,103 @@ def test_fix_row_for_finding_without_place(tmp_path, docs):
                "const f=Array.from(document.querySelectorAll('#chk .fd')).find(x=>/표 없음/.test(x.textContent));f.click();key('2');"
                "return {inputs:document.querySelectorAll('#insp .selfb').length,text:document.querySelector('#insp .selfix').textContent}")
     assert r["inputs"] == 1 and "자리 모름" in r["text"]
+
+
+# ---------------------------------------------------------------- 문서 넣기 (서버 화면 — 12-01)
+# 가짜 서버의 업로드 답: 주소의 folder·name 으로 경로를 만들어 저장한 척한다. ups()·revs() = 보낸 업로드·검토 요청
+PUT = STUB + ("window.__ans['api/upload']=(u)=>{const q=new URL(u,'http://x').searchParams;"
+              "return {body:{path:q.get('folder')+'/'+q.get('name'),replaced:false}}};"
+              "const ups=()=>window.__req.filter(x=>x.u.indexOf('api/upload')===0).map(x=>Object.fromEntries(new URL(x.u,'http://x').searchParams));"
+              "const revs=()=>window.__req.filter(x=>x.u.indexOf('api/review')===0).map(x=>new URL(x.u,'http://x').searchParams.getAll('f'));"
+              "const NOTE=()=>document.querySelector('#note').textContent;")
+VIS = "const vis=s=>{const e=document.querySelector(s);return !!e&&!e.hidden&&getComputedStyle(e).display!=='none'};"
+
+
+def review_ans(docs):
+    return "window.__ans['api/review']={body:" + json.dumps({"docs": docs, "errors": []}, ensure_ascii=False) + "};"
+
+
+def put_js(name, folder):
+    return f"await putFiles([new File(['x'],{json.dumps(name, ensure_ascii=False)})],{json.dumps(folder, ensure_ascii=False)});"
+
+
+def test_put_buttons_only_on_server(tmp_path, docs):
+    look = VIS + ("return {open:vis('#open'),an:vis('#putan'),ds:vis('#putds'),"
+                  "t:[document.querySelector('#putan').textContent,document.querySelector('#putds').textContent]}")
+    assert ui_run(tmp_path, docs, look, server=True) == {"open": False, "an": True, "ds": True, "t": ["기본설계서 넣기", "상세설계서 넣기"]}
+    r = ui_run(tmp_path, docs, look)
+    assert (r["open"], r["an"], r["ds"]) == (True, False, False)
+
+
+def test_put_uploads_then_reviews_with_open_docs(tmp_path, docs):
+    """넣은 문서는 지금 열린 문서와 함께 검토한다 — 기본설계서가 열려 있으면 상세설계서만 넣어도 짝이 이어진다"""
+    r = ui_run(tmp_path, docs, PUT + review_ans(docs) + put_js("새 문서.hwpx", "상세설계서") + "return {ups:ups(),revs:revs()}",
+               server=True)
+    assert r["ups"] == [{"folder": "상세설계서", "name": "새 문서.hwpx"}]
+    assert r["revs"] == [[f"샘플/{sample.AN_NAME}", f"샘플/{sample.DS_NAME}", "상세설계서/새 문서.hwpx"]]
+
+
+def test_put_same_open_doc_reviews_once(tmp_path, docs):
+    fixed = "window.__ans['api/upload']={body:{path:" + json.dumps(f"샘플/{sample.DS_NAME}", ensure_ascii=False) + ",replaced:true}};"
+    r = ui_run(tmp_path, docs, PUT + fixed + review_ans(docs) + put_js(sample.DS_NAME, "상세설계서") + "return revs()", server=True)
+    assert r == [[f"샘플/{sample.AN_NAME}", f"샘플/{sample.DS_NAME}"]]
+
+
+def test_put_asks_before_replacing(tmp_path, docs):
+    exists = ("window.__ans['api/upload']=(u)=>u.indexOf('replace=1')<0"
+              "?{status:409,body:{exists:true,path:'상세설계서/a.hwpx',error:'같은 이름의 파일이 있습니다: a.hwpx'}}"
+              ":{body:{path:'상세설계서/a.hwpx',replaced:true}};")
+    look = put_js("a.hwpx", "상세설계서") + "return {ups:ups(),revs:revs().length,asked:window.__asked||'',note:NOTE()}"
+    yes = ui_run(tmp_path, docs, PUT + exists + review_ans(docs) + "window.confirm=m=>{window.__asked=m;return true};" + look, server=True)
+    assert yes["asked"] == "같은 이름의 파일이 있어요: a.hwpx\n바꿔 쓸까요?"
+    assert yes["ups"] == [{"folder": "상세설계서", "name": "a.hwpx"}, {"folder": "상세설계서", "name": "a.hwpx", "replace": "1"}]
+    assert yes["revs"] == 1
+    no = ui_run(tmp_path, docs, PUT + exists + review_ans(docs) + "window.confirm=()=>false;" + look, server=True)
+    assert len(no["ups"]) == 1 and no["revs"] == 0
+    assert no["note"] == "a.hwpx: 같은 이름의 파일이 있어 넣지 않았어요"
+
+
+def test_put_warns_wrong_folder(tmp_path, docs):
+    """상세설계서를 기본설계서 폴더에 넣으면 저장·검토는 그대로 하고 알리기만 한다"""
+    import copy
+    moved = copy.deepcopy(docs)
+    moved[1]["path"] = f"기본설계서/{sample.DS_NAME}"
+    r = ui_run(tmp_path, docs, PUT + review_ans(moved) + put_js(sample.DS_NAME, "기본설계서") + "return {note:NOTE(),n:DOCS.length}",
+               server=True)
+    assert f"{sample.DS_NAME}: 기본설계서 폴더에 넣었지만 내용은 상세설계서로 보여요 — 검토는 그대로 했어요" in r["note"]
+    assert r["n"] == 2
+
+
+def test_put_refuses_non_hwpx_without_sending(tmp_path, docs):
+    r = ui_run(tmp_path, docs, PUT + review_ans(docs) + put_js("a.hwp", "기본설계서") + "return {ups:ups(),revs:revs(),note:NOTE()}",
+               server=True)
+    assert r["ups"] == [] and r["revs"] == []
+    assert ".hwp 는 한글에서 .hwpx 로 저장한 뒤" in r["note"]
+
+
+def drop_js(name, target):
+    """target(요소를 찾는 JS 식)에 파일 하나를 끌어다 놓는다"""
+    return (f"{{const dt=new DataTransfer();dt.items.add(new File(['x'],{json.dumps(name, ensure_ascii=False)}));"
+            f"({target}).dispatchEvent(new DragEvent('drop',{{dataTransfer:dt,bubbles:true,cancelable:true}}))}}")
+
+
+def test_server_drop_puts_into_zone(tmp_path, docs):
+    """서버 화면에서 끌어다 놓으면 놓은 칸이 곧 폴더 — 칸 밖에 놓으면 넣지 않고 알린다"""
+    zone = "document.querySelector('#drop [data-folder=\"상세설계서\"]')"
+    r = ui_run(tmp_path, docs, PUT + review_ans(docs) + drop_js("d.hwpx", zone) + "await wait(300);const a=ups();"
+               + drop_js("e.hwpx", "document.body") + "await wait(100);return {a,b:ups().length,note:NOTE()}", server=True)
+    assert r["a"] == [{"folder": "상세설계서", "name": "d.hwpx"}]
+    assert r["b"] == 1 and r["note"] == "기본설계서·상세설계서 칸 가운데 하나에 놓으세요"
+
+
+def test_server_first_screen(tmp_path):
+    """서버 첫 화면은 넣기를 안내하고 문서 고르기 창을 저절로 열지 않는다. 끌어다 놓기는 두 칸(서버가 아닐 때는 지금 안내 그대로)"""
+    look = ("const z=Array.from(document.querySelectorAll('#drop [data-folder]'));"
+            "return {picker:document.querySelector('#picker').hidden,main:document.querySelector('#main').textContent,"
+            "local:!document.querySelector('#drop .local').hidden,zones:z.filter(x=>!x.hidden).map(x=>x.dataset.folder),"
+            "drop:document.querySelector('#drop').textContent}")
+    s = ui_run(tmp_path, [], look, server=True)
+    assert s["picker"] is True and "기본설계서 넣기" in s["main"]
+    assert s["local"] is False and s["zones"] == ["기본설계서", "상세설계서"]
+    v = ui_run(tmp_path, [], look)
+    assert v["local"] is True and v["zones"] == [] and "어디로도 보내지 않습니다" in v["drop"]

@@ -5,14 +5,14 @@ async function openPicker(){
   try{
     const r=await fetch('api/docs');const d=await r.json();const by={};
     d.files.forEach(f=>{(by[f.folder]=by[f.folder]||[]).push(f)});
-    $('#pkm').innerHTML=`<h3>문서 고르기</h3><div class="w">서버의 ${esc(d.root)}/ 폴더에 있는 HWPX 예요. 기본설계서와 상세설계서를 함께 고르면 짝을 찾아요. 서버가 읽어 문서 지도와 검토 결과를 만들어 보내요(저장하지 않음).</div><div class="pick">`
+    $('#pkm').innerHTML=`<h3>문서 고르기</h3><div class="w">서버의 ${esc(d.root)}/ 폴더에 있는 HWPX 예요. 기본설계서와 상세설계서를 함께 고르면 짝을 찾아요. 서버가 읽어 문서 지도와 검토 결과를 만들어 보내요(검토 결과는 저장하지 않음).</div><div class="pick">`
       +(Object.entries(by).map(([fd,fs])=>`<h4>${esc(fd||'(맨 위)')}</h4>`
         +fs.map(f=>`<label><input type="checkbox" value="${esc(f.path)}"> ${esc(f.name)}</label>`).join('')).join('')||'<p class="empty">문서가 없어요.</p>')
       +`</div><div class="bar"><button id="pkgo" class="on">검토하기</button><button id="pkx">닫기</button></div>`;
   }catch(e){$('#pkm').innerHTML=`<p class="empty">목록을 읽지 못했어요: ${esc(e.message||e)}</p><div class="bar"><button id="pkx">닫기</button></div>`}
 }
 async function runReview(paths){
-  if(!paths.length){note('검토할 문서를 하나 이상 고르세요.',true);return}
+  if(!paths.length){note('검토할 문서를 하나 이상 고르세요.',true);return null}
   $('#picker').hidden=true;note(`${paths.length}개 문서를 서버에서 읽고 검토하는 중…`);
   try{
     const r=await fetch('api/review?'+paths.map(p=>'f='+encodeURIComponent(p)).join('&'));const d=await r.json();
@@ -20,7 +20,36 @@ async function runReview(paths){
     DOCS.length=0;d.docs.forEach(x=>DOCS.push(x));curF=null;
     refreshDocs();if(DOCS.length)showTab('chk');
     if(d.errors.length)note('열지 못한 문서\n'+d.errors.join('\n'),true);else note(`${d.docs.length}개 문서를 검토했어요.`);
-  }catch(e){note('검토하지 못했어요: '+(e.message||e),true)}
+    return d;
+  }catch(e){note('검토하지 못했어요: '+(e.message||e),true);return null}
+}
+// ---------------------------------------------------------------- 서버에 문서 넣기(12-01) — 누른 단추(놓은 칸)가 곧 폴더
+// 넣은 파일은 서버의 문서 폴더에 남고(같은 이름이면 물어보고 바꿔 씀), 지금 열린 문서와 함께 다시 검토한다
+function uploadOne(file,folder,replace){
+  return fetch('api/upload?folder='+encodeURIComponent(folder)+'&name='+encodeURIComponent(file.name)+(replace?'&replace=1':''),{method:'POST',body:file});
+}
+async function putFiles(list,folder){
+  const files=Array.from(list||[]);if(!files.length)return;
+  const saved=[],msgs=[];
+  for(const f of files){
+    if(!/\.hwpx$/i.test(f.name)){msgs.push(notHwpx(f.name));continue}
+    note(`${f.name} 올리는 중…`);
+    try{
+      let r=await uploadOne(f,folder,false),j=await r.json();
+      if(r.status===409&&j.exists){
+        if(!confirm(`같은 이름의 파일이 있어요: ${f.name}\n바꿔 쓸까요?`)){msgs.push(`${f.name}: 같은 이름의 파일이 있어 넣지 않았어요`);continue}
+        r=await uploadOne(f,folder,true);j=await r.json();
+      }
+      if(!r.ok)throw new Error(j.error||r.status);
+      saved.push({path:j.path,name:f.name});
+    }catch(e){msgs.push(`${f.name}: ${e.message||e}`)}
+  }
+  if(saved.length){
+    const d=await runReview([...new Set([...DOCS.map(x=>x.path).filter(Boolean),...saved.map(x=>x.path)])]);
+    if(d)saved.forEach(x=>{const doc=DOCS.find(y=>y.path===x.path),k=doc&&doc.map&&doc.map.kind;   // 폴더와 내용이 다르면 알리기만
+      if((folder==='기본설계서'&&k==='DS')||(folder==='상세설계서'&&k==='AN'))msgs.push(`${x.name}: ${folder} 폴더에 넣었지만 내용은 ${kindName(doc.map)}로 보여요 — 검토는 그대로 했어요`)});
+  }
+  if(msgs.length)note(msgs.join('\n'),true);
 }
 // 검토 묶음 — 짝(상세설계서와, 함께 연 그 짝 기본설계서)을 먼저, 그다음 어느 짝에도 들지 않은 문서 하나씩.
 // 기본설계서 하나에 상세설계서 둘이 짝이면 같은 기본설계서가 두 묶음에 다 든다
@@ -97,7 +126,7 @@ function refreshDocs(sel){
 function welcome(){
   $('#main').className='';
   if(SERVER){
-    $('#main').innerHTML='<div class="welcome"><b>위쪽 \'문서 고르기\'로 문서를 골라 검토하세요</b>서버의 문서 폴더에 있는 기본설계서·상세설계서를 골라 문서 지도와 검토 결과를 봅니다.<br>HWPX 를 이 화면에 끌어다 놓으면 브라우저 안에서 문서 지도만 봅니다(서버로 보내지 않음).</div>';
+    $('#main').innerHTML='<div class="welcome"><b>위쪽 \'기본설계서 넣기\'·\'상세설계서 넣기\'로 내 컴퓨터의 HWPX 를 넣으세요</b>넣은 파일은 서버의 문서 폴더에 저장되고 바로 검토해요. 화면에 끌어다 놓아도 돼요.<br>이미 넣은 문서는 \'문서 고르기\'로 다시 열어요.</div>';
     $('#mapv').innerHTML='<p class="empty">문서를 열면 문서 지도가 여기에 나와요.</p>';$('#chk').innerHTML='';
     $('#toc').innerHTML='';$('#stats').textContent='';return;
   }
@@ -105,11 +134,12 @@ function welcome(){
   $('#mapv').innerHTML='<p class="empty">파일을 열면 문서 지도가 여기에 나와요.</p>';
   $('#toc').innerHTML='';$('#stats').textContent='';
 }
+const notHwpx=name=>`${name}: HWPX 파일이 아닙니다${/\.hwp$/i.test(name)?' (.hwp 는 한글에서 .hwpx 로 저장한 뒤 넣어 주세요)':''}`;
 async function addFiles(list){
   const files=Array.from(list||[]);if(!files.length)return;
   const used=new Set(DOCS.map(d=>d.name));let added=0,last=-1;const errs=[];
   for(const f of files){
-    if(!/\.hwpx$/i.test(f.name)){errs.push(`${f.name}: HWPX 파일이 아닙니다${/\.hwp$/i.test(f.name)?' (.hwp 는 한글에서 .hwpx 로 저장한 뒤 넣어 주세요)':''}`);continue}
+    if(!/\.hwpx$/i.test(f.name)){errs.push(notHwpx(f.name));continue}
     try{
       note(`${f.name} 읽는 중…`);
       const doc=await QMO.convert(await f.arrayBuffer(),f.name);
@@ -128,12 +158,21 @@ $('#doc').onchange=e=>load(e.target.value);
 $('#ins').onclick=e=>{const on=document.body.classList.toggle('insp');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 $('#open').onclick=()=>$('#file').click();
 $('#file').onchange=e=>{addFiles(e.target.files);e.target.value=''};
+let putFolder='';
+$('#putan').onclick=()=>{putFolder='기본설계서';$('#putfile').click()};
+$('#putds').onclick=()=>{putFolder='상세설계서';$('#putfile').click()};
+$('#putfile').onchange=e=>{putFiles(e.target.files,putFolder);e.target.value=''};
 let dragDepth=0;
 const hasFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).indexOf('Files')>=0;
 window.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth++;$('#drop').hidden=false});
-window.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy'});
-window.addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth)$('#drop').hidden=true});
-window.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$('#drop').hidden=true;addFiles(e.dataTransfer.files)});
+// 서버 화면에서는 두 칸(기본설계서·상세설계서) — 놓은 칸이 곧 폴더. 서버가 아니면 지금처럼 브라우저 안에서만 읽는다
+const zoneOf=e=>e.target&&e.target.closest?e.target.closest('#drop [data-folder]'):null;
+const lightZone=z=>document.querySelectorAll('#drop .zone').forEach(x=>x.classList.toggle('on',x===z));
+window.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';if(SERVER)lightZone(zoneOf(e))});
+window.addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth){$('#drop').hidden=true;lightZone(null)}});
+window.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$('#drop').hidden=true;lightZone(null);
+  if(!SERVER){addFiles(e.dataTransfer.files);return}
+  const z=zoneOf(e);if(z)putFiles(e.dataTransfer.files,z.dataset.folder);else note('기본설계서·상세설계서 칸 가운데 하나에 놓으세요',true)});
 $('#tg').onclick=e=>{const on=document.body.classList.toggle('show');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 $('#tm').onclick=e=>{const on=document.body.classList.toggle('map');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 document.querySelectorAll('.tabs button').forEach(bt=>bt.onclick=()=>showTab(bt.dataset.tab));
@@ -176,6 +215,6 @@ document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go,pOf(g));return}
   const el=e.target.closest('td[data-loc],.blk[data-loc]');if(el){const pn=el.closest('.pane');inspect(el.dataset.loc,pn?+pn.dataset.p:focusP)}
 });
-if(SERVER){$('#pick').hidden=false;$('h1').textContent='문서 검토 뷰어'}
+if(SERVER){$('#pick').hidden=false;$('#open').hidden=true;$('#putan').hidden=false;$('#putds').hidden=false;$('h1').textContent='문서 검토 뷰어';
+  $('#drop .local').hidden=true;document.querySelectorAll('#drop .zone').forEach(x=>x.hidden=false)}
 refreshDocs();
-if(SERVER&&!DOCS.length)openPicker();

@@ -3,7 +3,9 @@
 - `/`              뷰어 화면. 요청마다 새로 만들므로 코드·설정을 고치면 새로고침만으로 반영된다.
 - `/api/docs`      문서 폴더(기본 `documents/`)의 HWPX 목록
 - `/api/review?f=…&f=…`  고른 문서를 이 서버(파이썬)가 읽어 문서 지도와 검토 체크를 만들어 돌려준다(11-18 사용자 결정).
-                   문서 내용은 이 서버와 사용자 브라우저 사이(사내망)에서만 오간다. 서버는 받은 결과를 저장하지 않는다.
+                   문서 내용은 이 서버와 사용자 브라우저 사이(사내망)에서만 오간다. 서버는 검토 결과를 저장하지 않는다.
+- `POST /api/upload?folder=기본설계서|상세설계서&name=…(&replace=1)`  사용자가 넣은 HWPX 하나(몸통 = 파일 그대로)를
+                   문서 폴더의 그 폴더에 저장한다(12-01 사용자 결정 — 넣은 파일은 남긴다). 같은 이름이 있으면 409, replace=1 이면 바꿔 쓴다.
 - `/api/typos?f=…`  공통-14 오탈자 — 그 문서를 사내 LLM 으로 뒤에서 검사한다(11-19 사용자 결정: 버튼으로 따로).
                    처음 부르면 시작하고, 다시 부르면 진행(묶음 몇 개 끝남)이나 결과(공통-14 체크)를 돌려준다.
                    결과는 서버 메모리에만 잠깐 둔다(디스크에 남기지 않음). LLM 주소는 환경 변수 QMO_LLM_URL.
@@ -15,11 +17,14 @@
 - 브라우저에 HWPX 를 끌어다 놓는 문서 지도 보기는 그대로 브라우저 안에서만 처리한다(서버로 보내지 않음).
 """
 import argparse
+import io
 import json
 import os
+import re
 import sys
 import threading
 import uuid
+import zipfile
 from collections import OrderedDict
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -58,6 +63,52 @@ def safe_path(root, rel):
     if root not in p.parents or p.suffix.lower() != ".hwpx" or not p.is_file():
         return None
     return p
+
+
+UPLOAD_FOLDERS = ("기본설계서", "상세설계서")     # 사용자가 문서를 넣는 폴더 — 누른 단추(놓은 칸)가 곧 폴더
+MAX_UPLOAD = 50 * 1024 * 1024                    # 파일 하나 — 가장 큰 설계서가 35MB
+_SAVE_LOCK = threading.Lock()                     # '있나 확인 → 저장'을 한 번에 — 같은 이름을 동시에 넣어도 말없이 덮지 않게
+
+
+def save_upload(root, folder, name, data, replace=False):
+    """넣은 HWPX 하나를 <문서 폴더>/<folder>/<이름> 에 저장 → (상태 코드, 답).
+    이름 속 폴더 경로는 버리고 확장자는 .hwpx 로 맞춘다(목록은 *.hwpx 만 찾는다). 압축 파일이고 Contents/header.xml 이 있어야 HWPX.
+    같은 이름이 있으면 replace 일 때만 바꿔 쓴다. 임시 이름으로 다 쓴 뒤 이름을 바꿔, 반쯤 쓴 파일이 목록에 보이지 않게 한다."""
+    if folder not in UPLOAD_FOLDERS:
+        return 400, {"error": "폴더는 기본설계서·상세설계서 가운데 하나여야 합니다"}
+    base = re.split(r"[\\/]", name or "")[-1].strip()
+    if not base or base.startswith(".") or not base.lower().endswith(".hwpx"):
+        return 400, {"error": f"HWPX 파일(.hwpx)만 넣을 수 있습니다: {name}"}
+    base = base[:-len(".hwpx")] + ".hwpx"
+    if not data:
+        return 400, {"error": f"빈 파일입니다: {base}"}
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as z:
+            ok = "Contents/header.xml" in z.namelist()
+    except zipfile.BadZipFile:
+        ok = False
+    if not ok:
+        return 400, {"error": f"HWPX 파일이 아닙니다(읽을 수 없음): {base}"}
+    d = (Path(root) / folder).resolve()
+    p = d / base
+    if p.parent != d:
+        return 400, {"error": f"HWPX 파일(.hwpx)만 넣을 수 있습니다: {name}"}
+    rel = f"{folder}/{base}"
+    conflict = 409, {"exists": True, "path": rel, "error": f"같은 이름의 파일이 있습니다: {base}"}
+    if p.exists() and not replace:                # 다 쓰기 전에 먼저 알린다(아래에서 한 번 더 본다)
+        return conflict
+    d.mkdir(parents=True, exist_ok=True)
+    tmp = d / f".{base}.{uuid.uuid4().hex}.part"
+    try:
+        tmp.write_bytes(data)
+        with _SAVE_LOCK:
+            existed = p.exists()
+            if existed and not replace:
+                return conflict
+            os.replace(tmp, p)
+    finally:
+        tmp.unlink(missing_ok=True)
+    return 200, {"path": rel, "replaced": existed}
 
 
 def review(root, rels):
@@ -251,9 +302,19 @@ class Handler(BaseHTTPRequestHandler):
     do_HEAD = do_GET
 
     def do_POST(self):
-        path = urlsplit(self.path).path
+        url = urlsplit(self.path)
+        path = url.path
         routes = {"/api/opinion": "draft", "/api/opinion/agent": "agent", "/api/opinion/xlsx": "xlsx"}
-        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            n = -1
+        if n < 0:                                        # 음수면 rfile.read(-1) 이 한도 없이 끝까지 읽는다
+            self._json(400, {"error": "Content-Length 가 잘못되었습니다"})
+            return
+        if path == "/api/upload":                        # 파일 그대로 — 의견서 요청(MAX_BODY)과 한도가 다르다
+            self._upload(parse_qs(url.query), n)
+            return
         if n > MAX_BODY:
             if n <= 10 * MAX_BODY:                       # 다 읽어 버려야 브라우저가 답을 받는다
                 self.rfile.read(n)
@@ -283,6 +344,19 @@ class Handler(BaseHTTPRequestHandler):
                     self._json(409, {"error": str(e)})
         except BadRequest as e:
             self._json(400, {"error": str(e)})
+        except Exception as e:
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def _upload(self, q, n):
+        if n > MAX_UPLOAD:
+            if n <= 2 * MAX_UPLOAD:                      # 다 읽어 버려야 브라우저가 답을 받는다
+                self.rfile.read(n)
+            self._json(413, {"error": f"파일이 너무 큽니다({n // 1024 // 1024}MB > {MAX_UPLOAD // 1024 // 1024}MB)"})
+            return
+        data = self.rfile.read(n) if n else b""
+        one = lambda k: (q.get(k) or [""])[0]
+        try:
+            self._json(*save_upload(self.docs_root, one("folder"), one("name"), data, one("replace") == "1"))
         except Exception as e:
             self._json(500, {"error": f"{type(e).__name__}: {e}"})
 

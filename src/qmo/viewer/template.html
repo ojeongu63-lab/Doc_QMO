@@ -16,12 +16,15 @@
   <button id="tm" class="on" aria-pressed="true">지도 표시</button>
   <input id="q" type="search" placeholder="식별자나 단어 검색" aria-label="검색">
   <button id="open" title="HWPX 파일을 고르거나 화면에 끌어다 놓으세요">HWPX 열기</button>
+  <button id="putan" hidden title="내 컴퓨터의 HWPX 를 서버의 기본설계서 폴더에 넣고 바로 검토합니다">기본설계서 넣기</button>
+  <button id="putds" hidden title="내 컴퓨터의 HWPX 를 서버의 상세설계서 폴더에 넣고 바로 검토합니다">상세설계서 넣기</button>
   <button id="pick" hidden title="서버의 문서 폴더에서 문서를 골라 검토합니다">문서 고르기</button>
   <button id="ins" hidden aria-pressed="false" title="쌍 보기에서 오른쪽 '선택한 요소' 패널을 펼치거나 접습니다">선택한 요소</button>
   <input id="file" type="file" accept=".hwpx" multiple hidden>
+  <input id="putfile" type="file" accept=".hwpx" multiple hidden>
   <span class="stats" id="stats"></span>
 </header>
-<div id="drop" hidden><div>HWPX 파일을 여기에 놓으세요<small>파일은 이 컴퓨터의 브라우저 안에서만 읽습니다. 어디로도 보내지 않습니다.</small></div></div>
+<div id="drop" hidden><div class="local">HWPX 파일을 여기에 놓으세요<small>파일은 이 컴퓨터의 브라우저 안에서만 읽습니다. 어디로도 보내지 않습니다.</small></div><div class="zone" data-folder="기본설계서" hidden>기본설계서<small>여기에 놓으면 서버의 기본설계서 폴더에 넣고 검토해요</small></div><div class="zone" data-folder="상세설계서" hidden>상세설계서<small>여기에 놓으면 서버의 상세설계서 폴더에 넣고 검토해요</small></div></div>
 <div id="note" hidden></div>
 <div id="evid" hidden><div class="modal" id="evm"></div></div>
 <div id="picker" hidden><div class="modal" id="pkm"></div></div>

@@ -99,6 +99,11 @@ body.map .blk.m-item{border-left:3px solid var(--m)}
 #drop[hidden]{display:none}
 #drop>div{background:var(--panel);border:2px dashed var(--acc);border-radius:12px;padding:28px 40px;font-size:18px;font-weight:600;color:var(--acc);text-align:center}
 #drop small{display:block;font-size:12.5px;font-weight:400;color:var(--sub);margin-top:6px}
+#drop{gap:24px}
+#drop>div[hidden]{display:none}
+#drop .zone{min-width:260px;padding:48px 40px}
+#drop .zone.on{border-style:solid;background:var(--acc);color:#fff}
+#drop .zone.on small{color:#fff}
 #note{position:fixed;left:50%;transform:translateX(-50%);top:62px;z-index:15;background:var(--panel);border:1px solid var(--line);border-radius:8px;
 padding:8px 14px;font-size:13px;box-shadow:0 4px 14px rgba(0,0,0,.12);white-space:pre-wrap;max-width:90vw}
 #note.err{border-color:var(--bad);color:var(--bad)}
