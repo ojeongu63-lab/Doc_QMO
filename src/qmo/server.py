@@ -14,7 +14,8 @@
 - `POST /api/opinion/agent`  에이전트로 지적 줄 쓰기를 뒤에서 시작 → 일 번호. `GET /api/opinion/agent?job=…` 진행·끝난 줄.
                    모르는 일(서버가 다시 켜짐 등)은 404. 일·답 기억은 서버 메모리에만.
 - `POST /api/opinion/xlsx`  화면에서 검토자가 본 글로 양식 엑셀을 채워 돌려준다.
-- 브라우저에 HWPX 를 끌어다 놓는 문서 지도 보기는 그대로 브라우저 안에서만 처리한다(서버로 보내지 않음).
+- 이 서버 화면에 HWPX 를 끌어다 놓으면 놓은 칸(기본설계서·상세설계서)으로 /api/upload 에 올려 저장·검토한다(12-01, viewer/ui/app.js).
+  브라우저 안에서만 처리하는(서버로 보내지 않는) 것은 내려받은 뷰어 HTML(qmo viewer)에 끌어다 놓을 때다.
 """
 import argparse
 import io
