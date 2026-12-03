@@ -1,12 +1,15 @@
 """검토의견서 엑셀 — 검토의견서 양식을 열어 구역·행을 채운다(openpyxl).
 
     minor_intro(path) → 마이너 행의 안내 글(양식 B3 그대로 — 코드·문서에 옮겨 적지 않는다)
-    write(payload, path) → xlsx bytes. payload = {org, reviewee, sections: [{title, rows: [{no, text, state}]}]}
+    write(payload, path) → xlsx bytes. payload = {org, reviewee, sections: [{title, (docno, kind, pair), rows: [{no, text, state, (answer, confirm)}]}]}
 
 양식은 저장소의 templates/ 에 있다(빈 양식 — {{ }} 자리 표시뿐, 회사 이름·문서 내용은 없다). 없으면 FormMissing.
 - 머리(1행)의 {{피검토기관명}} · {{검토기관명}} 은 값이 있을 때만 바꾼다.
 - 견본 행(2~6)과 작성 안내 행(8~11)을 지우고, 견본 2행(회색 구역 줄, A~E 병합)·4행(의견 행, 줄바꿈) 모양으로 차례대로 쓴다.
-- 질의(B)·상태(D)만 쓴다. 답변(C)·확인 의견(E)은 상대 기관과 나중의 우리가 채운다.
+- 질의(B)·상태(D)를 쓴다. 답변(C)·확인 의견(E)은 상대 기관과 나중의 우리가 채운다 — 행에 answer·confirm 이 있으면(종합으로 옮긴 행) 그대로 쓴다.
+  상태는 행에 state 칸이 있으면 빈 글이라도 그대로, 없을 때만 '열림'.
+- 구역에 docno 가 있으면 파일 정보에 구역마다 속성 qmo.section.<n> = '번호|종류|짝'(12-03 종합 — opinion/merge.py 가 읽는다).
+  번호·짝은 문서번호 꼴(ids.RE_DOCNO)일 때만, 종류는 AN·DS 일 때만 — 아니면 그 칸은 빈 글. 표에는 보이지 않는다.
 - 엑셀은 행 높이를 저절로 맞추지 않으므로 줄 수(셀 안 줄바꿈 + B 열 너비로 넘친 줄)로 어림한다.
 글은 화면에서 검토자가 본 그대로 — 여기서는 채우기만 한다.
 """
@@ -15,10 +18,13 @@ import math
 from copy import copy
 from pathlib import Path
 
+from qmo import ids as iu
+
 FORM = Path(__file__).resolve().parents[3] / "templates" / "검토의견서_양식.xlsx"
 SHEET = "검토의견"
 LINE_PT = 15
 MAX_PT = 409            # 엑셀 행 높이의 최대값
+SECTION_PROP = "qmo.section."     # 구역마다 문서 번호·종류·짝을 적는 파일 속성 이름의 앞(뒤에 1부터 구역 차례)
 
 
 class FormMissing(Exception):
@@ -65,6 +71,20 @@ def _height(text, width):
     return n * LINE_PT
 
 
+def _section_props(wb, sections):
+    """구역마다 속성 qmo.section.<n> = '번호|종류|짝' — 구역 가운데 하나라도 docno 칸이 있을 때만. 양식에 있던 같은 속성은 먼저 지운다"""
+    from openpyxl.packaging.custom import StringProperty
+    props = wb.custom_doc_props
+    for p in [p for p in props if str(p.name).startswith(SECTION_PROP)]:
+        props.props.remove(p)
+    if not any("docno" in s for s in sections):
+        return
+    no = lambda x: x if iu.RE_DOCNO.fullmatch(x or "") else ""        # noqa: E731
+    for n, s in enumerate(sections, 1):
+        kind = s.get("kind") if s.get("kind") in ("AN", "DS") else ""
+        props.append(StringProperty(name=f"{SECTION_PROP}{n}", value=f"{no(s.get('docno'))}|{kind}|{no(s.get('pair'))}"))
+
+
 def write(payload, path=FORM):
     from openpyxl.worksheet.cell_range import MultiCellRange
     wb = _open(path)
@@ -97,12 +117,16 @@ def write(payload, path=FORM):
             _apply(ws, r, row_style)
             ws.cell(r, 1).value = row.get("no") or ""
             ws.cell(r, 2).value = row.get("text") or ""
-            ws.cell(r, 4).value = row.get("state") or "열림"
+            ws.cell(r, 4).value = (row.get("state") or "") if "state" in row else "열림"
+            for c, k in ((3, "answer"), (5, "confirm")):
+                if row.get(k):
+                    ws.cell(r, c).value = row[k]
             ws.row_dimensions[r].height = min(max(_height(row.get("text"), width_b), 2 * LINE_PT), MAX_PT)
             r += 1
     for dv in ws.data_validations.dataValidation:
         if any(str(x).startswith("D") for x in dv.sqref.ranges):
             dv.sqref = MultiCellRange(f"D2:D{max(r - 1, 500)}")
+    _section_props(wb, payload.get("sections") or [])
     out = io.BytesIO()
     wb.save(out)
     return out.getvalue()

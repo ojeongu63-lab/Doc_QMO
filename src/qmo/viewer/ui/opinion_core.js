@@ -181,10 +181,15 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
     return n;
   };
 
-  // 엑셀 요청 — 화면에서 본 글 그대로
+  // 엑셀 요청 — 화면에서 본 글 그대로. 구역마다 docno·kind·pair 도 — 서버가 파일 속성에 적어 종합(12-03)이 문서 번호·짝을 안다
+  //   pair: 기본설계서는 자기 번호, 상세설계서는 같은 묶음의 기본설계서 번호(없으면 빈 글), 그 밖은 빈 글
   O.payload = function (sections, date, org, reviewee) {
+    var an = sections.filter(function (s) { return s.kind === 'AN'; })[0];
     return { org: org || '', reviewee: reviewee || '', sections: sections.map(function (s) {
-      return { title: s.title, rows: s.rows.map(function (r) { return { no: r.no, text: O.compose(r, date, org), state: r.state }; }) };
+      var kind = s.kind === 'AN' || s.kind === 'DS' ? s.kind : '';
+      var pair = kind === 'AN' ? s.docno : kind === 'DS' && an ? an.docno : '';
+      return { title: s.title, docno: s.docno || '', kind: kind, pair: pair || '',
+               rows: s.rows.map(function (r) { return { no: r.no, text: O.compose(r, date, org), state: r.state }; }) };
     }) };
   };
   O.fileName = function (sections, date) {

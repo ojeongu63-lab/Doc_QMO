@@ -172,6 +172,16 @@ t('payload·fileName — 엑셀 요청과 파일 이름', () => {
   eq(O.fileName([s[1]], '20261120'), '검토의견서_D_20261120.xlsx');
 });
 
+t('payload — 구역마다 docno·kind·pair(기본설계서는 자기 번호, 상세설계서는 묶음의 기본설계서 번호)', () => {
+  const an = { title: '1. 가 기본설계서 검토 의견', docno: 'XYZ-AN-001', kind: 'AN', rows: [] };
+  const ds = { title: '2. 가 상세설계서 검토 의견', docno: 'XYZ-DS-001', kind: 'DS', rows: [] };
+  const other = { title: '1. 나 검토 의견', docno: '나_v1.0', kind: null, rows: [] };
+  const pick = p => p.sections.map(s => [s.docno, s.kind, s.pair]);
+  eq(pick(O.payload([an, ds], '20261203', '', '')), [['XYZ-AN-001', 'AN', 'XYZ-AN-001'], ['XYZ-DS-001', 'DS', 'XYZ-AN-001']]);
+  eq(pick(O.payload([ds], '20261203', '', '')), [['XYZ-DS-001', 'DS', '']]);
+  eq(pick(O.payload([other], '20261203', '', '')), [['나_v1.0', '', '']]);
+});
+
 t('merge — 틀 줄이 바뀌었으면(문서 판이 바뀜) 전에 받은 에이전트 줄을 되살리지 않는다', () => {
   const s = secs(); O.apply(s, { k1: line('k1', { text: '- ‘4.2 옛 장절’ 에이전트', source: 'agent' }) });
   const store = O.remember({ docs: {} }, s);

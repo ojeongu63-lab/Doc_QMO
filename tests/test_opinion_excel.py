@@ -62,3 +62,51 @@ def test_row_height_capped():
     ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [
         {"no": "1-1", "text": "\n".join(f"- 줄 {i}" for i in range(60)), "state": "열림"}]}]}))
     assert ws.row_dimensions[3].height == 409
+
+
+def props(b):
+    from openpyxl import load_workbook
+    return [(p.name, p.value) for p in load_workbook(io.BytesIO(b)).custom_doc_props]
+
+
+@needs_form
+def test_write_section_props():
+    """구역마다 문서 번호·종류·짝을 파일 속성 qmo.section.<n> 에 — 꼴이 아닌 번호·종류는 빈 칸(종합 12-03)"""
+    b = write({"org": "", "reviewee": "", "sections": [
+        {"title": "1. 가 기본설계서 검토 의견", "docno": "XYZ-AN-001", "kind": "AN", "pair": "XYZ-AN-001", "rows": []},
+        {"title": "2. 가 상세설계서 검토 의견", "docno": "XYZ-DS-001", "kind": "DS", "pair": "XYZ-AN-001", "rows": []},
+        {"title": "3. 나 검토 의견", "docno": "가짜_파일이름", "kind": "", "pair": "", "rows": []}]})
+    assert props(b) == [("qmo.section.1", "XYZ-AN-001|AN|XYZ-AN-001"), ("qmo.section.2", "XYZ-DS-001|DS|XYZ-AN-001"),
+                        ("qmo.section.3", "||")]
+
+
+@needs_form
+def test_write_no_props_without_docno():
+    b = write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": []}]})
+    assert props(b) == []
+
+
+@needs_form
+def test_write_answer_confirm_and_state_kept():
+    """옮긴 행은 답변·확인 의견도 C·E 에, 빈 상태는 빈 채로 — '열림'은 state 칸이 없을 때만"""
+    ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [
+        {"no": "1-1", "text": "질의", "state": "", "answer": "답", "confirm": "확인"},
+        {"no": "1-2", "text": "질의2"}]}]}))
+    assert (ws["B3"].value, ws["C3"].value, ws["E3"].value) == ("질의", "답", "확인")
+    assert ws["D3"].value in (None, "") and ws["D4"].value == "열림"
+
+
+@needs_form
+def test_write_replaces_old_section_props(tmp_path):
+    """양식(이나 종합으로 다시 쓰는 파일)에 이미 qmo.section.* 가 있으면 지우고 새로 적는다"""
+    from openpyxl import load_workbook
+    from openpyxl.packaging.custom import StringProperty
+    wb = load_workbook(FORM)
+    for n in (1, 2, 3):
+        wb.custom_doc_props.append(StringProperty(name=f"qmo.section.{n}", value="OLD|AN|OLD"))
+    wb.custom_doc_props.append(StringProperty(name="다른 속성", value="그대로"))
+    form = tmp_path / "양식.xlsx"
+    wb.save(form)
+    b = write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "docno": "XYZ-DS-001", "kind": "DS", "pair": "", "rows": []}]},
+              form)
+    assert props(b) == [("다른 속성", "그대로"), ("qmo.section.1", "XYZ-DS-001|DS|")]
