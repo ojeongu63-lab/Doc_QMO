@@ -164,31 +164,34 @@ $('#putds').onclick=()=>{putFolder='상세설계서';$('#putfile').click()};
 $('#putfile').onchange=e=>{putFiles(e.target.files,putFolder);e.target.value=''};
 let dragDepth=0;
 const hasFiles=e=>e.dataTransfer&&Array.from(e.dataTransfer.types||[]).indexOf('Files')>=0;
-window.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth++;$('#drop').hidden=false});
+// 종합 칸(merge.js)이 열려 있으면 놓은 파일은 그 칸의 엑셀 — 문서 넣기 칸(#drop)을 띄우지 않는다
+const mrgOn=()=>!$('#mrg').hidden;
+window.addEventListener('dragenter',e=>{if(!hasFiles(e))return;e.preventDefault();if(mrgOn())return;dragDepth++;$('#drop').hidden=false});
 // 서버 화면에서는 두 칸(기본설계서·상세설계서) — 놓은 칸이 곧 폴더. 서버가 아니면 지금처럼 브라우저 안에서만 읽는다
 const zoneOf=e=>e.target&&e.target.closest?e.target.closest('#drop [data-folder]'):null;
 const lightZone=z=>document.querySelectorAll('#drop .zone').forEach(x=>x.classList.toggle('on',x===z));
 window.addEventListener('dragover',e=>{if(!hasFiles(e))return;e.preventDefault();e.dataTransfer.dropEffect='copy';if(SERVER)lightZone(zoneOf(e))});
 window.addEventListener('dragleave',e=>{if(!hasFiles(e))return;dragDepth=Math.max(0,dragDepth-1);if(!dragDepth){$('#drop').hidden=true;lightZone(null)}});
 window.addEventListener('drop',e=>{if(!hasFiles(e))return;e.preventDefault();dragDepth=0;$('#drop').hidden=true;lightZone(null);
+  if(mrgOn()){mrgAdd(e.dataTransfer.files);return}
   if(!SERVER){addFiles(e.dataTransfer.files);return}
   const z=zoneOf(e);if(z)putFiles(e.dataTransfer.files,z.dataset.folder);else note('기본설계서·상세설계서 칸 가운데 하나에 놓으세요',true)});
 $('#tg').onclick=e=>{const on=document.body.classList.toggle('show');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 $('#tm').onclick=e=>{const on=document.body.classList.toggle('map');e.target.classList.toggle('on',on);e.target.setAttribute('aria-pressed',on)};
 document.querySelectorAll('.tabs button').forEach(bt=>bt.onclick=()=>showTab(bt.dataset.tab));
 $('#pick').onclick=openPicker;
-document.addEventListener('change',e=>{if(opnChange(e))return;
+document.addEventListener('change',e=>{if(mrgChange(e)||opnChange(e))return;
   if(e.target.id==='evonly'){evOnly=e.target.checked;drawEvidence()}
   if(e.target.id==='selopen'){SELOPEN=e.target.checked;selPaint()}
   if(e.target.id==='selfile'){const f=e.target.files[0];e.target.value='';if(f){const r=new FileReader();r.onload=()=>selImport(r.result);r.readAsText(f)}}
   if(e.target.classList&&e.target.classList.contains('selfx'))selToggleFix(+e.target.dataset.p,e.target.checked)});
-document.addEventListener('input',e=>{if(opnInput(e))return;const id=e.target.id;
+document.addEventListener('input',e=>{if(mrgInput(e)||opnInput(e))return;const id=e.target.id;
   if(id==='selnote')selText(id,e.target.value);
   if(e.target.classList&&(e.target.classList.contains('selfb')||e.target.classList.contains('selfa')))selFixText(e.target)});
 document.addEventListener('keydown',selKey);
 let tmr;$('#q').oninput=e=>{clearTimeout(tmr);tmr=setTimeout(()=>search(e.target.value),250)};
 document.addEventListener('click',e=>{
-  if(opnClick(e))return;
+  if(mrgClick(e)||opnClick(e))return;
   if(e.target.id==='evid'||e.target.id==='evx'){$('#evid').hidden=true;return}
   if(e.target.id==='picker'||e.target.id==='pkx'){$('#picker').hidden=true;return}
   if(e.target.id==='selm'||e.target.id==='selmx'){$('#selm').hidden=true;return}
@@ -215,6 +218,6 @@ document.addEventListener('click',e=>{
   const g=e.target.closest('[data-go]');if(g){e.preventDefault();go(g.dataset.go,pOf(g));return}
   const el=e.target.closest('td[data-loc],.blk[data-loc]');if(el){const pn=el.closest('.pane');inspect(el.dataset.loc,pn?+pn.dataset.p:focusP)}
 });
-if(SERVER){$('#pick').hidden=false;$('#open').hidden=true;$('#putan').hidden=false;$('#putds').hidden=false;$('h1').textContent='문서 검토 뷰어';
+if(SERVER){$('#pick').hidden=false;$('#mrgopen').hidden=false;$('#open').hidden=true;$('#putan').hidden=false;$('#putds').hidden=false;$('h1').textContent='문서 검토 뷰어';
   $('#drop .local').hidden=true;document.querySelectorAll('#drop .zone').forEach(x=>x.hidden=false)}
 refreshDocs();

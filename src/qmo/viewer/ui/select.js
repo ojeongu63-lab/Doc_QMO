@@ -375,7 +375,7 @@ function selKey(e){
   const t=e.target,typing=t&&(t.isContentEditable||t.tagName==='TEXTAREA'||t.tagName==='SELECT'||(t.tagName==='INPUT'&&!SEL_NOTYPE.test(t.type)));
   if(typing){if(e.key==='Enter'&&(t.id==='selnote'||(t.classList&&(t.classList.contains('selfb')||t.classList.contains('selfa'))))){e.preventDefault();selNext()}return}
   if(t&&t.closest&&t.closest('#insp .selfix'))return;   // 자체수정 칸의 단추·체크 칸 — 숫자로 고른 값이 바뀌면 적어 둔 수정 전·후가 날아간다
-  if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||!$('#opn').hidden||$('#chk').hidden)return;
+  if(!$('#evid').hidden||!$('#picker').hidden||!$('#selm').hidden||!$('#opn').hidden||!$('#mrg').hidden||$('#chk').hidden)return;
   if(!selCur()||!document.querySelector('#insp .selbox'))return;     // 문서 블록을 눌러 읽는 중이면 화살표·숫자는 문서 몫
   if(e.key in PICK_KEYS){e.preventDefault();selPick(PICK_KEYS[e.key]);return}
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){

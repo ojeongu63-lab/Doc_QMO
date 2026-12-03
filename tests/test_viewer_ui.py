@@ -830,3 +830,128 @@ def test_server_first_screen(tmp_path):
     assert s["local"] is False and s["zones"] == ["기본설계서", "상세설계서"]
     v = ui_run(tmp_path, [], look)
     assert v["local"] is True and v["zones"] == [] and "어디로도 보내지 않습니다" in v["drop"]
+
+
+# ---------------------------------------------------------------- 의견서 종합 (서버 화면 — 12-03)
+# 가짜 서버의 읽기 답: 파일 이름마다 window.__mrg[이름] — 몸통(구역들) 또는 {status, body}. 내려받기는 CATCH 로 잡는다
+def mrg_sec(docno, kind, pair, n):
+    names = {"AN": "기본설계서", "DS": "상세설계서"}
+    return {"title": f"{n}. {docno} {names.get(kind, '')} 검토 의견", "docno": docno, "kind": kind, "pair": pair,
+            "rows": [{"no": f"{n}-1", "text": f"(20261201, 갑)\n{docno} 글", "answer": "", "state": "열림", "confirm": ""}]}
+
+
+def mrg_file(an, ds, reviewee=""):
+    return {"reviewee": reviewee, "sections": [mrg_sec(an, "AN", an, 1), mrg_sec(ds, "DS", an, 2)]}
+
+
+def MRG(answers):
+    return (STUB + CATCH + VIS + "window.__mrg=" + json.dumps(answers, ensure_ascii=False) + ";"
+            "window.__ans['api/opinion/read']=(u)=>{const n=new URL(u,'http://x').searchParams.get('name'),a=window.__mrg[n];"
+            "return a&&a.status?a:{body:Object.assign({file:n,org:'검토기관A'},a)}};"
+            "window.__ans['api/opinion/xlsx']={raw:'xlsx',type:'application/octet-stream'};"
+            "const reads=()=>window.__req.filter(x=>x.u.indexOf('api/opinion/read')===0).length;"
+            "const cks=()=>Array.from(document.querySelectorAll('#mrg input.mrgck')).map(x=>[x.dataset.f,x.checked]);"
+            "const txt=s=>(document.querySelector(s)||{}).textContent||'';")
+
+
+MRG_OPEN = "document.querySelector('#mrgopen').click();await wait(50);"
+AB = {"A.xlsx": mrg_file("XYZ-AN-002", "XYZ-DS-002", "갑"), "B.xlsx": mrg_file("XYZ-AN-001", "XYZ-DS-001", "을")}
+
+
+def add_js(*names):
+    return "await mrgAdd([" + ",".join(f"new File(['x'],{json.dumps(n, ensure_ascii=False)})" for n in names) + "]);await wait(50);"
+
+
+def test_merge_button_only_on_server(tmp_path, docs):
+    look = VIS + "return vis('#mrgopen')"
+    assert ui_run(tmp_path, docs, look, server=True) is True
+    assert ui_run(tmp_path, docs, look, profile=tmp_path / "p2") is False
+
+
+def test_merge_reads_and_orders(tmp_path, docs):
+    r = ui_run(tmp_path, docs, MRG(AB) + MRG_OPEN + add_js("A.xlsx", "B.xlsx")
+               + "return {ck:cks(),order:txt('#mrgorder'),who:document.querySelector('#mrgwho').value,diff:txt('#mrgdiff')}",
+               server=True)
+    assert r["ck"] == [["0:0", True], ["0:1", True], ["1:0", True], ["1:1", True]]
+    o = r["order"]
+    assert 0 <= o.index("XYZ-AN-001") < o.index("XYZ-DS-001") < o.index("XYZ-AN-002") < o.index("XYZ-DS-002"), o
+    assert r["who"] == "갑" and "갑" in r["diff"] and "을" in r["diff"]
+
+
+def test_merge_duplicate_off_and_warns(tmp_path, docs):
+    r = ui_run(tmp_path, docs, MRG(AB) + MRG_OPEN + add_js("A.xlsx", "A.xlsx")
+               + "const a={ck:cks(),text:txt('#mrgm'),dup:txt('#mrgdup')};"
+               + "document.querySelector('#mrg input.mrgck[data-f=\"1:0\"]').click();await wait(30);"
+               + "return {a,dup:txt('#mrgdup')}", server=True)
+    assert r["a"]["ck"] == [["0:0", True], ["0:1", True], ["1:0", False], ["1:1", False]]
+    assert "앞 파일에도 있음" in r["a"]["text"] and r["a"]["dup"] == ""
+    assert "같은 문서가 두 번 들어가요" in r["dup"] and "XYZ-AN-002" in r["dup"]
+
+
+def test_merge_download_payload(tmp_path, docs):
+    r = ui_run(tmp_path, docs, MRG(AB) + MRG_OPEN + "const k0=Object.keys(localStorage).sort();" + add_js("A.xlsx", "B.xlsx")
+               + "document.querySelector('#mrg input.mrgck[data-f=\"1:0\"]').click();await wait(30);"
+               + "const w=document.querySelector('#mrgwho');w.value='갑 기관';w.dispatchEvent(new Event('input',{bubbles:true}));"
+               + "document.querySelector('#mrgdl').click();await wait(100);"
+               + "const q=JSON.parse(window.__req.find(x=>x.u==='api/opinion/xlsx').body);"
+               + "return {q,name:__name,same:JSON.stringify(k0)===JSON.stringify(Object.keys(localStorage).sort())}", server=True)
+    q = r["q"]
+    assert [s["title"] for s in q["sections"]] == ["1. XYZ-DS-001 상세설계서 검토 의견", "2. XYZ-AN-002 기본설계서 검토 의견",
+                                                   "3. XYZ-DS-002 상세설계서 검토 의견"]
+    assert [[x["no"] for x in s["rows"]] for s in q["sections"]] == [["1-1"], ["2-1"], ["3-1"]]
+    assert q["sections"][0]["rows"][0]["text"] == "(20261201, 갑)\nXYZ-DS-001 글"
+    assert [(s["docno"], s["kind"], s["pair"]) for s in q["sections"]][0] == ("XYZ-DS-001", "DS", "XYZ-AN-001")
+    assert q["reviewee"] == "갑 기관" and q["org"] == "검토기관A"
+    assert re.fullmatch(r"검토의견서_종합_갑 기관_\d{8}\.xlsx", r["name"]), r["name"]
+    assert r["same"] is True
+
+
+def test_merge_read_error_listed(tmp_path, docs):
+    bad = {"a.xlsx": {"status": 400, "body": {"error": "a.xlsx: 검토의견서 양식이 아닙니다 — 구역 줄이 없습니다"}}}
+    r = ui_run(tmp_path, docs, MRG(bad) + MRG_OPEN + add_js("a.xlsx", "b.txt")
+               + "return {text:txt('#mrgm'),boxes:cks().length,reads:reads(),dl:document.querySelector('#mrgdl').disabled}",
+               server=True)
+    assert "a.xlsx: 검토의견서 양식이 아닙니다 — 구역 줄이 없습니다" in r["text"]
+    assert "b.txt: 엑셀 파일(.xlsx)이 아니에요" in r["text"]
+    assert r["boxes"] == 0 and r["reads"] == 1 and r["dl"] is True
+
+
+def test_merge_empty_disables_download(tmp_path, docs):
+    r = ui_run(tmp_path, docs, MRG(AB) + MRG_OPEN + add_js("A.xlsx")
+               + "const dl=()=>document.querySelector('#mrgdl').disabled,box=s=>document.querySelector(`#mrg input.mrgck[data-f=\"${s}\"]`);"
+               + "const a=[dl(),txt('#mrgorder').trim()!==''];box('0:0').click();box('0:1').click();await wait(30);"
+               + "const b=[dl(),txt('#mrgorder').trim()];box('0:0').click();await wait(30);"
+               + "document.querySelector('#mrg .mrgdel[data-fi=\"0\"]').click();await wait(30);"
+               + "return {a,b,c:[dl(),txt('#mrgorder').trim(),cks().length]}", server=True)
+    assert r["a"] == [False, True] and r["b"] == [True, ""] and r["c"] == [True, "", 0]
+
+
+def test_merge_drop_goes_to_panel(tmp_path, docs):
+    enter = ("{const dt=new DataTransfer();dt.items.add(new File(['x'],'A.xlsx'));"
+             "window.dispatchEvent(new DragEvent('dragenter',{dataTransfer:dt,bubbles:true,cancelable:true}))}")
+    r = ui_run(tmp_path, docs, MRG(AB) + MRG_OPEN + enter + "const shown=vis('#drop');"
+               + drop_js("A.xlsx", "document.querySelector('#mrgm')") + "await wait(80);"
+               + "return {shown,reads:reads(),ups:window.__req.filter(x=>x.u.indexOf('api/upload')===0).length,drop:vis('#drop'),n:cks().length}",
+               server=True)
+    assert r == {"shown": False, "reads": 1, "ups": 0, "drop": False, "n": 2}
+
+
+def test_merge_keys_not_taken(tmp_path, docs):
+    r = ui_run(tmp_path, docs, MRG(AB) + OPEN("detail", "상세-04", 0) + MRG_OPEN + "key('1');await wait(30);"
+               + "return DEC('XYZ-DS-001','상세-04',0)", server=True)
+    assert r == {}
+
+
+def test_merge_replace_file_keeps_document(tmp_path, docs):
+    """고친 파일을 넣고 옛 파일을 빼도(1:2 짝) 기본설계서가 빠지지 않고, '앞 파일에도 있음'은 켜진 앞 사본이 있을 때만(최종 검토)"""
+    ans = {"X.xlsx": mrg_file("XYZ-AN-001", "XYZ-DS-001"), "Y.xlsx": mrg_file("XYZ-AN-001", "XYZ-DS-003"),
+           "X2.xlsx": mrg_file("XYZ-AN-001", "XYZ-DS-001")}
+    lab = "const lab=f=>{const b=document.querySelector(`#mrg input.mrgck[data-f=\"${f}\"]`);return b.closest('label').textContent.indexOf('앞 파일에도 있음')>=0};"
+    r = ui_run(tmp_path, docs, MRG(ans) + lab + MRG_OPEN + add_js("X.xlsx", "Y.xlsx", "X2.xlsx")
+               + "document.querySelector('#mrg .mrgdel[data-fi=\"0\"]').click();await wait(30);"
+               + "const a={ck:cks(),order:txt('#mrgorder'),yLab:lab('0:0')};"
+               + "document.querySelector('#mrg input.mrgck[data-f=\"0:0\"]').click();await wait(30);"
+               + "return {a,x2Lab:lab('1:0')}", server=True)
+    assert r["a"]["ck"] == [["0:0", True], ["0:1", True], ["1:0", False], ["1:1", True]]
+    assert "XYZ-AN-001" in r["a"]["order"] and r["a"]["yLab"] is False
+    assert r["x2Lab"] is False                          # 앞 사본(Y)을 끄면 X2 의 기본설계서 줄에서 '앞 파일에도 있음'이 사라진다
