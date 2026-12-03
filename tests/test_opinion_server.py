@@ -142,3 +142,25 @@ def test_post_refuses_outside_files_bad_json_and_big_body(base):  # noqa: F811
     assert send(base + "/api/opinion", raw=b"{not json")[0] == 400
     assert send(base + "/api/opinion", raw=b"x" * (6 * 1024 * 1024))[0] == 413
     assert send(base + "/api/nothing", {})[0] == 404
+
+
+@pytest.mark.skipif(not excel.FORM.exists(), reason="양식 없음")
+def test_read_endpoint(base, monkeypatch, tmp_path):
+    """종합(12-03) — 넣은 엑셀을 읽어 구역·행을 돌려주고 아무것도 남기지 않는다. 못 읽으면 400 + 파일 이름"""
+    from urllib.parse import quote
+    from test_opinion_merge import NAME, pair_book
+    monkeypatch.setenv("QMO_REVIEW_ORG", " 갑 ")
+    before = sorted(p.name for p in (tmp_path / "docs").rglob("*"))
+    code, body, _ = send(base + "/api/opinion/read?name=" + quote(NAME), raw=pair_book())
+    j = json.loads(body.decode("utf-8"))
+    assert code == 200 and j["file"] == NAME and j["org"] == "갑" and len(j["sections"]) == 2
+    code, body, _ = send(base + "/api/opinion/read?name=" + quote("나쁜.xlsx"), raw=b"x")
+    assert code == 400 and json.loads(body.decode("utf-8"))["error"].startswith("나쁜.xlsx: ")
+    assert sorted(p.name for p in (tmp_path / "docs").rglob("*")) == before
+
+
+def test_read_endpoint_too_big(base, monkeypatch):
+    """읽기 요청도 의견서 요청의 한도(MAX_BODY) 안에서만"""
+    monkeypatch.setattr(server, "MAX_BODY", 1000)
+    code, body, _ = send(base + "/api/opinion/read?name=a.xlsx", raw=b"x" * 2000)
+    assert code == 413 and "너무 큽니다" in json.loads(body.decode("utf-8"))["error"]

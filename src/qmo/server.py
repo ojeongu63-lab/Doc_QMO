@@ -14,6 +14,7 @@
 - `POST /api/opinion/agent`  에이전트로 지적 줄 쓰기를 뒤에서 시작 → 일 번호. `GET /api/opinion/agent?job=…` 진행·끝난 줄.
                    모르는 일(서버가 다시 켜짐 등)은 404. 일·답 기억은 서버 메모리에만.
 - `POST /api/opinion/xlsx`  화면에서 검토자가 본 글로 양식 엑셀을 채워 돌려준다.
+- `POST /api/opinion/read?name=…`  의견서 종합(12-03) — 내려받은 의견서 엑셀 하나(몸통 = 파일 그대로)를 구역·행으로 읽어 돌려준다. 남기지 않는다.
 - 이 서버 화면에 HWPX 를 끌어다 놓으면 놓은 칸(기본설계서·상세설계서)으로 /api/upload 에 올려 저장·검토한다(12-01, viewer/ui/app.js).
   브라우저 안에서만 처리하는(서버로 보내지 않는) 것은 내려받은 뷰어 HTML(qmo viewer)에 끌어다 놓을 때다.
 """
@@ -40,6 +41,7 @@ from .config import ENV_PATH, load_env, server_port
 from .docmap import build_map, link_pairs
 from .hwpx import convert
 from .opinion import excel
+from .opinion import merge as opinion_merge
 from .opinion import rows as opinion_rows
 from .viewer import build_html
 
@@ -323,6 +325,9 @@ class Handler(BaseHTTPRequestHandler):
             self._json(413, {"error": f"보낸 내용이 너무 큽니다({n // 1024 // 1024}MB > {MAX_BODY // 1024 // 1024}MB)"})
             return
         raw = self.rfile.read(n) if n else b""
+        if path == "/api/opinion/read":                  # 엑셀 그대로 — JSON 이 아니다
+            self._read_opinion(parse_qs(url.query), raw)
+            return
         if path not in routes:
             self._send(404, "없는 주소입니다.", "text/plain; charset=utf-8")
             return
@@ -348,6 +353,18 @@ class Handler(BaseHTTPRequestHandler):
             self._json(400, {"error": str(e)})
         except Exception as e:
             self._json(500, {"error": f"{type(e).__name__}: {e}"})
+
+    def _read_opinion(self, q, raw):
+        name = (q.get("name") or [""])[0]
+        try:
+            j = opinion_merge.read(raw, name)
+        except opinion_merge.NotOpinion as e:
+            self._json(400, {"error": f"{name}: {e}"})
+            return
+        except Exception as e:
+            self._json(500, {"error": f"{type(e).__name__}: {e}"})
+            return
+        self._json(200, dict(j, org=(os.environ.get("QMO_REVIEW_ORG") or "").strip()))
 
     def _upload(self, q, n):
         if n > MAX_UPLOAD:
