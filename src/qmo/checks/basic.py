@@ -80,7 +80,7 @@ def b03(m):
         verdict = "출처 불일치" if not same else "표기 차이" if spaced else "같음"
         ev.append(ev_row(i, {A: a or "(빈칸)", B: b or "(빈칸)"}, {A: wa, B: wb},
                          verdict + (" — 추적성 표 합친 칸" if note else ""), [] if verdict == "같음" else [A, B]))
-    return result("기본-03", fs, summary=f"본문 표와 추적성 표 두 곳에 모두 있는 요구사항 {n}개 비교",
+    return result("기본-03", fs, summary=f"본문 표와 추적성 표 두 곳에 모두 있는 요구사항 {n}개 비교", compared=n,
                   evidence=evidence([A, B], ev, "요구사항마다 본문 항목 표의 출처 칸과 요구사항 추적성 표의 출처 칸을 견줌 — "
                                                 "공백을 지우고 같거나, 줄로 나눠 차례 없이 같으면 같음"))
 
@@ -115,4 +115,5 @@ def b04(m):
                               [place(A, loc, f"{i} {v or '(빈칸)'}", True) for i, loc in its]))
     use = ", ".join(f"{v or '(빈칸)'} {len(x)}" for v, x in sorted(used.items()))
     return result("기본-04", fs, summary=f"정의 {', '.join(defined)} / 사용 {use}",
+                  compared=sum(len(x) for x in used.values()),
                   evidence=evidence([A, B], ev, "요구사항 항목 표마다 우선순위 칸의 값을 읽어, 우선순위 정의표 첫 칸에 있는 값인지 봄(공백 무시)"))

@@ -56,12 +56,45 @@ def test_missing_form(tmp_path):
     assert excel.FORM.name == "검토의견서_양식.xlsx"
 
 
+LONG = "(20261204, 갑)\n머리\n" + "\n".join(f"- 줄 {i}" for i in range(60)) + "\n요청"
+
+
+def cells(ws):
+    return [tuple(ws.cell(r, c).value for c in range(1, 6)) for r in range(3, ws.max_row + 1)]
+
+
 @needs_form
-def test_row_height_capped():
-    """엑셀 행 높이는 409pt 까지 — 지적이 많은 행도 그 안에서(최종 검토)"""
+def test_long_row_continues_on_next_rows():
+    """행 높이 한계(409pt, 27줄쯤)를 넘는 행은 넘치는 줄부터 다음 행에 '번호(이어서)'로 — 한 행에 몰아 잘리지 않게(12-04 사용자 결정)"""
     ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [
-        {"no": "1-1", "text": "\n".join(f"- 줄 {i}" for i in range(60)), "state": "열림"}]}]}))
-    assert ws.row_dimensions[3].height == 409
+        {"no": "1-3", "text": LONG, "state": "열림", "answer": "답", "confirm": "확인"},
+        {"no": "1-4", "text": "짧은 행", "state": "닫힘"}]}]}))
+    rows, width = cells(ws), ws.column_dimensions["B"].width
+    assert rows[0][0] == "1-3" and rows[-1][0] == "1-4" and len(rows) >= 4
+    assert all(x[0] == "1-3(이어서)" for x in rows[1:-1])
+    assert "\n".join(x[1] for x in rows[:-1]) == LONG                                 # 줄 경계에서만 나눈다 — 이으면 원래 글
+    assert all(excel._height(x[1], width) <= excel.MAX_PT for x in rows)
+    assert all(ws.row_dimensions[r].height <= excel.MAX_PT for r in range(3, ws.max_row + 1))
+    assert rows[0][2:] == ("답", "열림", "확인")                                       # 답변·확인 의견은 첫 행에만, 상태는 같게
+    assert all(x[2] is None and x[3] == "열림" and x[4] is None for x in rows[1:-1])
+    assert rows[-1][1:4] == ("짧은 행", None, "닫힘")
+
+
+@needs_form
+def test_short_row_stays_one_row():
+    ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [
+        {"no": "1-1", "text": "\n".join(f"- 줄 {i}" for i in range(20)), "state": "열림"}]}]}))
+    assert [x[0] for x in cells(ws)] == ["1-1"]
+
+
+@needs_form
+def test_one_line_longer_than_a_row_is_cut_by_length():
+    """한 줄이 혼자 한계를 넘는 드문 경우 — 그 줄은 글자 수로 나눈다(이으면 원래 줄)"""
+    line = "가" * 1500
+    ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [{"no": "1-1", "text": line}]}]}))
+    rows, width = cells(ws), ws.column_dimensions["B"].width
+    assert len(rows) > 1 and "".join(x[1] for x in rows) == line
+    assert all(excel._height(x[1], width) <= excel.MAX_PT for x in rows)
 
 
 def props(b):

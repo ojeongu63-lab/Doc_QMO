@@ -14,6 +14,9 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
   findings 는 모두. 모음 행은 몇 건이든 줄마다 문장 — 서로 다른 문제를 예시 하나로 뭉뚱그리지 않는다.
   요약은 안전할 때만(_listed): 지적마다 서로 다른 대상이 하나씩 있고, 나가지 않는 문구들의 식별자가 대상·예시 줄에 보일 때.
   아니면 줄마다 문장 — 틀리게 요약하느니 길게 적는다. 그리고 화면이 청할 때만(build 의 summary).
+  제목이 대상(함수·목록 행)이고 문구에는 견준 값만 든 종류(config [opinion] titled_kinds — 상세-05 '관련 요구사항 불일치' 등)는
+  틀 줄에 그 제목을 넣고, full_max 건을 넘으면 예시 examples 줄('대상 — 값') + targets '(그 밖 n건) 대상 이름'(_examples, 12-04 사용자 결정 —
+  값이 든 문구라 위 요약이 막혀 엑셀에서 잘리던 행).
   행에 더하는 칸: group(체크가 여러 행으로 나뉘었을 때의 종류, 아니면 '' — kind 는 행의 갈래 opinion·minor·none), count(지적 수),
   targets(요약 행만, 아니면 '').
   행 열쇠: 체크가 한 행이면 '문서번호|opinion|체크'(예전 그대로), 여러 행이면 '…|체크|종류'(모음 행은 종류가 빈 글).
@@ -107,6 +110,24 @@ def _listed(g, example_line, titles):
     if any(i not in seen for it in g[1:] for i in iu.ids_in(it.get("message") or "")):
         return ""
     return targets_of(titles)
+
+
+def _titled(item):
+    """제목이 대상(함수·목록 행)이고 문구에는 견준 값만 든 종류인가 — config [opinion] titled_kinds 의 '체크|종류'"""
+    kinds = (CFG.get("opinion") or {}).get("titled_kinds") or []
+    return f"{item.get('check')}|{kind_of(item.get('message') or '')}" in kinds
+
+
+def _examples(g, titles, views):
+    """제목이 대상인 종류(_titled)의 요약 — 예시 examples 줄('대상 — 값') + 나머지 대상 목록 '(그 밖 n건) …'(12-04 사용자 결정).
+    예시 말고는 값(견준 요구사항 ID)이 빠지지만 대상은 이름으로 모두 남는다. 지적마다 서로 다른 대상이 하나씩 있어야 하고
+    (_listed 의 (가) — 아니면 나머지를 가를 수 없다), 예시 수보다 많아야 한다. 아니면 None"""
+    n = int((CFG.get("opinion") or {}).get("examples", 3))
+    ts = [_target(t)[0] for t in titles]
+    if not all(ts) or len(set(ts)) != len(ts) or len(g) <= n:
+        return None
+    lines = [_line(it, "- " + example_of(ts[k], full_message(it, views))) for k, it in enumerate(g[:n])]
+    return lines, f"(그 밖 {len(g) - n}건) {targets_of(titles[n:])}"
 
 
 def example_of(target, message):
@@ -210,6 +231,9 @@ def template_line(item, views, home):
         pre = (KIND_NAME.get(v.kind, "") + " ") if (hv and v.file != hv.file and v.kind in KIND_NAME) else ""
         where = (p.get("where") or "").strip()
         w = f" {where}" if where and where not in msg and where != label else ""
+        title = " ".join(str(item.get("title") or "").split())
+        if title and _titled(item):              # 장절 이름만으로는 어느 함수·행의 지적인지 모른다 — 칸 이름 대신 대상(12-04)
+            w = f" {title}"
         s = f"- {pre}‘{label}’{w} — {msg}"
     else:
         s = f"- {item.get('title') or ''} — {msg}"
@@ -344,10 +368,14 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
             packs = _packs(its)
             for k, (kind, g, loose) in enumerate(packs):
                 lines = [_line(it, template_line(it, views, i)) for it in g]
-                listed = ""
+                listed, rest = "", ""
                 if summary and not loose and len(g) > full_max:
                     titles = [full_title(it.get("title"), _place_label(it, views)[2]) for it in g]
-                    listed = _listed(g, lines[0]["template"], titles)
+                    ex = _examples(g, titles, views) if _titled(g[0]) else None
+                    if ex:                                         # 예시 몇 줄 + 나머지 대상 이름(12-04)
+                        lines, rest = ex
+                    else:
+                        listed = _listed(g, lines[0]["template"], titles)
                     if listed:                                     # 예시는 코드가 '대상 — 값' 한 줄로(사용자 11-25: 수기 의견서처럼)
                         lines[0] = _line(g[0], "- " + example_of(_target(titles[0])[0], full_message(g[0], views)))
                 rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
@@ -358,7 +386,7 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
                                         state="열림", lines=lines[:1] if listed else lines,   # 요약 행은 예시(첫 지적) 한 줄 — 에이전트도 그 줄만
                                         findings=[{"doc": it["doc"], "key": it["key"]} for it in g],
                                         group=kind if len(packs) > 1 else "", count=len(g),
-                                        targets=f"(대상) {listed}" if listed else ""))
+                                        targets=f"(대상) {listed}" if listed else rest))
         if not rows:
             rows.append(OrderedDict(key=f"{docno}|none|", kind="none", check="", check_name="의견 없음",
                                     head=sentences.get("none", ""), together="", request="", state="닫힘", lines=[], findings=[]))

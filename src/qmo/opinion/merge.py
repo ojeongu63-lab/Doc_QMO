@@ -5,6 +5,8 @@
 
 - 읽는 꼴: 시트 '검토의견'. 1행은 머리. 2행부터 A~E 가 병합된 행은 구역 제목, 그 밖은 의견 행(A 순번 · B 질의 · C 답변 · D 상태 · E 확인 의견).
   A·B 가 모두 빈 행은 건너뛴다(엑셀에서 저장하면 모양만 있는 빈 행이 붙는다). 아니면 NotOpinion.
+- '번호(이어서)' 행(excel.write 가 긴 행을 나눈 것, excel.CONT)은 바로 앞 행이 그 번호면 그 행 글 뒤에 줄바꿈으로 붙인다 —
+  답변·확인 의견이 적혀 있으면 그것도 뒤에. 앞 행이 그 번호가 아니면 따로 한 행. 다시 쓸 때 excel.write 가 필요한 만큼 다시 나눈다.
 - 문서 번호·짝: 파일 속성 qmo.section.<n>(excel.write 가 적음)이 구역 수와 같으면 그것, 아니면 파일 이름 속 문서 번호들이 구역 수와 같을 때 차례대로.
   짝(속성이 없을 때): 기본설계서는 자기 번호, 상세설계서는 그 파일의 기본설계서가 꼭 하나이고 번호가 있으면 그 번호.
 - 종류: 늘 구역 제목의 낱말(config [kind] name) — 문서 번호의 AN·DS 는 보지 않는다(분석서도 AN 이라서). 두 낱말이 다 있으면 뒤의 것.
@@ -92,8 +94,16 @@ def read(data, name, form=excel.FORM):
             continue
         if not sections:
             raise NotOpinion("검토의견서 양식이 아닙니다 — 구역 줄이 없습니다")
-        sections[-1]["rows"].append({"no": a, "text": b, "answer": _s(ws.cell(r, 3).value),
-                                     "state": _s(ws.cell(r, 4).value), "confirm": _s(ws.cell(r, 5).value)})
+        row = {"no": a, "text": b, "answer": _s(ws.cell(r, 3).value), "state": _s(ws.cell(r, 4).value),
+               "confirm": _s(ws.cell(r, 5).value)}
+        prev = sections[-1]["rows"][-1] if sections[-1]["rows"] else None
+        if a.strip().endswith(excel.CONT) and prev and prev["no"].strip() == a.strip()[:-len(excel.CONT)]:
+            prev["text"] += "\n" + b                     # 쓸 때 나눈 행(excel.CONT) — 한 행으로. 상태는 앞 행 것
+            for k in ("answer", "confirm"):
+                if row[k]:
+                    prev[k] = f"{prev[k]}\n{row[k]}" if prev[k] else row[k]
+            continue
+        sections[-1]["rows"].append(row)
     if not sections:
         raise NotOpinion("검토의견서 양식이 아닙니다 — 구역 줄이 없습니다")
     for s, (no, kind, pair) in zip(sections, _meta(wb, name, sections)):

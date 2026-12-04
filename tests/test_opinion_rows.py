@@ -440,3 +440,57 @@ def test_full_message_leaves_the_message_when_it_cannot_recover_exactly(rv):
 def test_opinion_line_carries_the_full_list(rv, S):
     row = ds_rows(rv, S, [cut_item(5)])[0]
     assert row["lines"][0]["text"].endswith("외 3개(RQ-FR-RS-BK-003 ~ 005)") and row["lines"][0]["template"] == row["lines"][0]["text"]
+
+
+# ---------------------------------------------------------------- 제목이 대상인 종류 — 줄에 대상 이름, 많으면 예시 몇 줄 + 나머지 대상 (12-04 사용자 결정)
+MISMATCH = "관련 요구사항 불일치 — 목록에만 RQ-FR-RS-BK-00{a}; 본문 출처에만 RQ-FR-RS-BK-00{b}"
+
+
+def mismatch(rv, n, title=None):
+    """상세-05 '관련 요구사항 불일치' 지적 — 제목은 컴포넌트 · 함수(대상), 문구에는 견준 요구사항 ID(값). 자리는 견본 상세-05 지적의 것"""
+    base = it(rv, 1, "상세-05", 0, "검토사항O")
+    return dict(base, key=f"상세-05|m{n}", title=title or f"MapView · fn{n}()", message=MISMATCH.format(a=n, b=n + 1))
+
+
+def test_titled_line_names_the_target(rv):
+    """장절 이름만으로는 어느 함수의 지적인지 모른다 — 줄마다 제목(컴포넌트 · 함수)이 보인다(실제 문서: 두 줄이 글자까지 같았음)"""
+    assert template_line(mismatch(rv, 1), rv[1], 1) == "- ‘4.1 시퀀스 설계 목록’ MapView · fn1() — " + MISMATCH.format(a=1, b=2)
+    assert "MapView · fn2()" in template_line(mismatch(rv, 2), rv[1], 1)
+    plain = it(rv, 1, "상세-05", 0, "검토사항O")                       # 항목이 문구에 든 종류(TBD·빈칸 N개)는 예전 그대로
+    assert template_line(plain, rv[1], 1).startswith("- ‘4.1 시퀀스 설계 목록’ 목록 관련 요구사항 — 관련 요구사항 또는 본문 출처가 TBD")
+
+
+def test_titled_kind_up_to_full_max_stays_full_lines(rv, S):
+    r = ds_rows(rv, S, [mismatch(rv, n) for n in (1, 2, 3)])[0]
+    assert len(r["lines"]) == 3 and r["targets"] == ""
+    assert "MapView · fn3()" in r["lines"][2]["text"]
+
+
+def test_titled_kind_over_full_max_shows_examples_then_the_rest(rv, S):
+    """3건을 넘으면 예시 3줄('대상 — 값') + 나머지는 대상 이름만 — 요약하면 값이 빠져 막히던 행(실제 문서 14건 44줄)"""
+    items = [mismatch(rv, n) for n in range(1, 7)]
+    r = ds_rows(rv, S, items)
+    assert len(r) == 1 and r[0]["count"] == 6 and "6건" in r[0]["head"]
+    assert [l["text"] for l in r[0]["lines"]] == [f"- MapView · fn{n}() — " + MISMATCH.format(a=n, b=n + 1) for n in (1, 2, 3)]
+    assert r[0]["targets"] == "(그 밖 3건) MapView · fn4(), MapView · fn5(), MapView · fn6()"
+    assert [f["key"] for f in r[0]["findings"]] == [x["key"] for x in items]       # 지적은 모두 그 행에
+    old = ds_rows(rv, S, items, summary=False)[0]                                     # 대상 줄을 모르는 옛 화면 — 줄마다 문장
+    assert len(old["lines"]) == 6 and old["targets"] == ""
+
+
+def test_titled_examples_need_a_distinct_target_per_finding(rv, S):
+    """제목이 같으면 나머지를 이름으로 가를 수 없다 — 줄마다 문장"""
+    r = ds_rows(rv, S, [mismatch(rv, n, title="MapView · fn()") for n in range(1, 6)])[0]
+    assert len(r["lines"]) == 5 and r["targets"] == ""
+
+
+def test_examples_and_titled_kinds_come_from_config(rv, S, monkeypatch):
+    from qmo.config import CFG
+    items = [mismatch(rv, n) for n in range(1, 7)]
+    monkeypatch.setitem(CFG["opinion"], "examples", 4)
+    r = ds_rows(rv, S, items)[0]
+    assert len(r["lines"]) == 4 and r["targets"] == "(그 밖 2건) MapView · fn5(), MapView · fn6()"
+    monkeypatch.setitem(CFG["opinion"], "titled_kinds", [])
+    r = ds_rows(rv, S, items)[0]
+    assert len(r["lines"]) == 6 and r["targets"] == ""                              # 목록에서 빼면 예전처럼 줄마다 문장
+    assert "MapView" not in r["lines"][0]["text"]

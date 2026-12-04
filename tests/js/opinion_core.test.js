@@ -213,6 +213,12 @@ t('body — 요약 행은 (예) 줄 + 대상 줄, 보통 행은 그대로(target
   eq(O.body({ head: '머리', lines: [{ text: '줄표 없이 쓴 줄' }], targets: '(대상) X', request: '' }), '머리\n(예) 줄표 없이 쓴 줄\n(대상) X');
 });
 
+t('body — 예시가 여러 줄인 요약 행(12-04: 제목이 대상인 종류)은 줄마다 (예), 그 아래 (그 밖 n건) 줄', () => {
+  const r = { head: '머리 5건', lines: [{ text: '- 가 — 1' }, { text: '- 나 — 2' }, { text: '- 다 — 3' }],
+              targets: '(그 밖 2건) 라, 마', together: '', request: '요청' };
+  eq(O.body(r), '머리 5건 요청\n(예) 가 — 1\n(예) 나 — 2\n(예) 다 — 3\n(그 밖 2건) 라, 마');
+});
+
 t('merge — 대상 목록이 바뀌면 고친 글을 잇지 않는다(예시 줄이 같아도). 같으면 그대로, 옛 기록은 빈 글로 본다', () => {
   const withG = (txt) => { const s = secs(); s[1].rows[1].targets = txt; return s; };
   const store = O.remember({ docs: {} }, withG('(대상) A-001 ~ 004'));

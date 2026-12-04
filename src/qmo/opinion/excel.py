@@ -11,6 +11,8 @@
 - 구역에 docno 가 있으면 파일 정보에 구역마다 속성 qmo.section.<n> = '번호|종류|짝'(12-03 종합 — opinion/merge.py 가 읽는다).
   번호·짝은 문서번호 꼴(ids.RE_DOCNO)일 때만, 종류는 AN·DS 일 때만 — 아니면 그 칸은 빈 글. 표에는 보이지 않는다.
 - 엑셀은 행 높이를 저절로 맞추지 않으므로 줄 수(셀 안 줄바꿈 + B 열 너비로 넘친 줄)로 어림한다.
+- 행 글이 높이 한계(MAX_PT 409pt, 27줄쯤)를 넘으면 줄 경계에서 나눠 다음 행에 이어 쓴다 — 순번 '번호(이어서)'(CONT), 상태는 같게,
+  답변·확인 의견은 첫 행에만(12-04 사용자 결정 — 한 행에 몰면 넘친 줄이 엑셀에서 가려진다). 한 줄이 혼자 넘치면 그 줄만 글자 수로.
 글은 화면에서 검토자가 본 그대로 — 여기서는 채우기만 한다.
 """
 import io
@@ -24,6 +26,7 @@ FORM = Path(__file__).resolve().parents[3] / "templates" / "검토의견서_양�
 SHEET = "검토의견"
 LINE_PT = 15
 MAX_PT = 409            # 엑셀 행 높이의 최대값
+CONT = "(이어서)"       # 높이 한계를 넘어 다음 행에 이어 쓴 행의 순번 꼬리 — '1-3(이어서)'(12-04 사용자 결정). merge.read 가 앞 행에 붙인다
 SECTION_PROP = "qmo.section."     # 구역마다 문서 번호·종류·짝을 적는 파일 속성 이름의 앞(뒤에 1부터 구역 차례)
 
 
@@ -71,6 +74,34 @@ def _height(text, width):
     return n * LINE_PT
 
 
+def _cut_line(line, width):
+    """한 줄이 혼자 높이 한계를 넘으면 글자 수로 나눈 조각들(''.join 하면 그 줄), 아니면 [줄]"""
+    room = (MAX_PT // LINE_PT) * max(width, 1)          # 한 행에 들어가는 칸 수
+    if _height(line, width) <= MAX_PT:
+        return [line]
+    parts, cur, w = [], "", 0
+    for ch in line:
+        cw = 2 if ord(ch) > 0x2E80 else 1
+        if w + cw > room:
+            parts.append(cur)
+            cur, w = "", 0
+        cur, w = cur + ch, w + cw
+    return parts + [cur]
+
+
+def _pieces(text, width):
+    """행 글 → 한 행 높이 한계(MAX_PT) 안에 드는 조각들. 줄 경계에서 나누고(이으면 '\\n'.join), 한 줄이 혼자 넘치면 그 줄만 글자 수로.
+    지적 줄 하나가 두 행에 갈라지지 않는다 — 받는 기관이 줄 단위로 읽는다"""
+    out, cur = [], []
+    for line in str(text or "").split("\n"):
+        for part in _cut_line(line, width):
+            if cur and _height("\n".join(cur + [part]), width) > MAX_PT:
+                out.append("\n".join(cur))
+                cur = []
+            cur.append(part)
+    return out + ["\n".join(cur)]
+
+
 def _section_props(wb, sections):
     """구역마다 속성 qmo.section.<n> = '번호|종류|짝' — 구역 가운데 하나라도 docno 칸이 있을 때만. 양식에 있던 같은 속성은 먼저 지운다"""
     from openpyxl.packaging.custom import StringProperty
@@ -114,15 +145,17 @@ def write(payload, path=FORM):
         ws.row_dimensions[r].height = sec_h
         r += 1
         for row in sec.get("rows") or []:
-            _apply(ws, r, row_style)
-            ws.cell(r, 1).value = row.get("no") or ""
-            ws.cell(r, 2).value = row.get("text") or ""
-            ws.cell(r, 4).value = (row.get("state") or "") if "state" in row else "열림"
-            for c, k in ((3, "answer"), (5, "confirm")):
-                if row.get(k):
-                    ws.cell(r, c).value = row[k]
-            ws.row_dimensions[r].height = min(max(_height(row.get("text"), width_b), 2 * LINE_PT), MAX_PT)
-            r += 1
+            no, state = row.get("no") or "", (row.get("state") or "") if "state" in row else "열림"
+            for k, piece in enumerate(_pieces(row.get("text") or "", width_b)):   # 넘치면 다음 행에 '번호(이어서)'
+                _apply(ws, r, row_style)
+                ws.cell(r, 1).value = no if k == 0 else no + CONT
+                ws.cell(r, 2).value = piece
+                ws.cell(r, 4).value = state
+                for c, key in ((3, "answer"), (5, "confirm")):
+                    if k == 0 and row.get(key):
+                        ws.cell(r, c).value = row[key]
+                ws.row_dimensions[r].height = min(max(_height(piece, width_b), 2 * LINE_PT), MAX_PT)
+                r += 1
     for dv in ws.data_validations.dataValidation:
         if any(str(x).startswith("D") for x in dv.sqref.ranges):
             dv.sqref = MultiCellRange(f"D2:D{max(r - 1, 500)}")

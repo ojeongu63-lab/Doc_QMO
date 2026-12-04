@@ -117,3 +117,36 @@ def test_refuses_non_opinion():
         merge.read(book(excel.SHEET, [["순번", "질의"], ["1-1", "글"]]), "a.xlsx")
     with pytest.raises(merge.NotOpinion, match="구역 줄"):
         merge.read(book(excel.SHEET, [["순번", "질의"], ["1-1", "글"], ["1. 가 검토 의견"]], merged=["A3:E3"]), "a.xlsx")
+
+
+# ---------------------------------------------------------------- 긴 행을 나눈 '번호(이어서)' 행 (12-04 사용자 결정)
+LONG = "(20261204, 갑)\n머리\n" + "\n".join(f"- 줄 {i}" for i in range(60)) + "\n요청"
+
+
+def long_book():
+    return write({"org": "", "reviewee": "", "sections": [sec("1. 가 상세설계서 검토 의견", [
+        {"no": "1-1", "text": LONG, "state": "열림", "answer": "답"}, {"no": "1-2", "text": "둘째", "state": "닫힘"}])]})
+
+
+@needs_form
+def test_read_joins_continued_rows_back_into_one():
+    """쓸 때 나눈 행은 읽을 때 앞 행에 붙여 한 행 — 종합이 새 번호를 매기고 다시 쓸 때 필요한 만큼 다시 나눈다"""
+    rows = merge.read(long_book(), NAME)["sections"][0]["rows"]
+    assert [(x["no"], x["text"], x["answer"], x["state"]) for x in rows] == [("1-1", LONG, "답", "열림"), ("1-2", "둘째", "", "닫힘")]
+
+
+@needs_form
+def test_answer_written_on_a_continued_row_is_kept():
+    """받은 기관이 이어서 행에 답을 적었으면 앞 행의 답 뒤에 붙인다 — 버리지 않는다"""
+    b = resave(long_book(), lambda wb: wb[excel.SHEET].cell(4, 3, "이어서 쓴 답"))
+    rows = merge.read(b, NAME)["sections"][0]["rows"]
+    assert rows[0]["answer"] == "답\n이어서 쓴 답" and len(rows) == 2
+
+
+@needs_form
+def test_continued_row_without_its_head_stays_a_row():
+    """앞 행이 그 번호가 아니면(사람이 지웠거나 옮김) 붙이지 않는다 — 다른 행 글에 섞이지 않게"""
+    b = write({"org": "", "reviewee": "", "sections": [sec("1. 가 상세설계서 검토 의견", [
+        {"no": "1-1", "text": "첫째", "state": "열림"}, {"no": "1-9(이어서)", "text": "홀로 남은 줄", "state": "열림"}])]})
+    rows = merge.read(b, NAME)["sections"][0]["rows"]
+    assert [(x["no"], x["text"]) for x in rows] == [("1-1", "첫째"), ("1-9(이어서)", "홀로 남은 줄")]

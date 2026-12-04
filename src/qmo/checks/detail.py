@@ -448,9 +448,8 @@ def d04(m):
           for i, src in srcs]
     tally = Counter(f for i, _ in srcs for f in dict.fromkeys(got_form[i]))
     skipped = [] if an_no else ["짝 기본설계서 없음 — 다른 문서명 확인을 뺌"]
-    # 출처 칸이 하나도 없어도 기존 로직대로 '적합'(알려진 약점 — 고칠지는 따로 묻는다)
     return result("상세-04", fs, summary=f"출처 칸 {len(srcs)}개 — " + (", ".join(f"{x} {n}" for x, n in tally.most_common()) or "없음"),
-                  skipped=skipped,
+                  skipped=skipped, compared=len(srcs),
                   evidence=evidence((A, B), ev, "설계 항목 표의 출처 칸마다 꼴을 판별 — 요구사항 ID 만 / '문서번호_문서명 요구사항ID' "
                                                 "정식 꼴은 맞음. 문서번호 누락·순서 역전·다른 문서명(짝 기본설계서 파일 이름의 문서명과 견줌)·"
                                                 "범위 오류·빈칸·TBD, 한 문서 안 꼴 혼용(적은 쪽)은 지적"))
@@ -589,7 +588,7 @@ def d05(m):
                           + ", ".join(f"{k_}({w})" for k_, w, _ in xs[:8]) + (f" 외 {len(xs) - 8}개" if len(xs) > 8 else ""),
                           dedup([p for _, _, ps in xs for p in ps])))
     return result("상세-05", fs, summary="견준 목록: " + (", ".join(done) or "없음"), skipped=skipped, notes=notes,
-                  performed=bool(done),
+                  performed=bool(done), compared=sum(1 for x in ev if not x["verdict"].startswith("비교 안 함")),
                   evidence=evidence([L5, B5], ev, "컴포넌트 목록은 행마다 그 행 함수칸 함수들의 본문 출처를 모은 것과, "
                                                   "시퀀스·인터페이스·테이블 목록은 같은 ID 항목 표의 출처와 요구사항 ID 묶음으로 견줌(범위는 펼침)"))
 
@@ -653,6 +652,6 @@ def d06(m):
                           dedup([p for _, _, ps in tbd for p in ps])))
     summary = f"부록 A 와 본문 출처 두 곳에 모두 있는 설계 항목 {n}개 비교" + \
         (f", 부록 A 에 없는 {len(absent)}개는 뺌(상세-02 가 봄)" if absent else "")
-    return result("상세-06", fs, summary=summary,
+    return result("상세-06", fs, summary=summary, compared=n,
                   evidence=evidence([A6, B6], ev, "설계 항목마다 부록 A 의 기본설계서 식별자(여러 행이면 합)와 본문 항목 표의 출처를 "
                                                   "요구사항 ID 묶음으로 견줌(범위는 펼침)"))

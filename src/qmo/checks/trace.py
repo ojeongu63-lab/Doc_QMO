@@ -107,8 +107,7 @@ def t01(an, ds):
     summary = f"인용한 요구사항 {len(cites)}개, 기본설계서에 있는 요구사항 {len(defined)}개"
     if other:
         summary += f", 다른 기본설계서를 문서번호로 인용한 {len(other)}개는 뺌"
-    # ⚠ 인용이 0개여도 적합(옛 로직 그대로 — 알려진 약점)
-    return result("추적-01", fs, summary=summary,
+    return result("추적-01", fs, summary=summary, compared=len(cites),
                   evidence=evidence((A, B), ev, "상세설계서가 요구사항을 인용한 곳(본문 출처·하위 목록·컴포넌트 목록·부록 A·"
                                                 "관련 요구사항 칸이 있는 표)을 모아, 인용한 요구사항마다 기본설계서"
                                                 "(목록·장절 제목·본문 표·추적성 표)에 있는지 봄",
@@ -147,7 +146,7 @@ def t02(an, ds):
                           + f" (사유 기재 요청): {ids_text([q for q, _, _ in miss], 8)}", dedup(pl)))
     n_in = len(defined) - len(miss)
     rate = f"{n_in / len(defined) * 100:.0f}%" if defined else "-"
-    return result("추적-02", fs, summary=f"반영률 {n_in}/{len(defined)} ({rate})",
+    return result("추적-02", fs, summary=f"반영률 {n_in}/{len(defined)} ({rate})", compared=len(defined),
                   evidence=evidence((A, B, C), ev, "기본설계서 요구사항마다, 상세설계서 설계 항목 표의 출처 칸에 적혀 있으면 반영. "
                                                    "컴포넌트 목록·부록 A 같은 요약표에만 있으면 미반영으로 보고 그곳을 적음",
                                     docs={A: docname(an), B: docname(ds), C: docname(ds)}))
@@ -199,7 +198,7 @@ def t03(an, ds):
     no_table = sum(1 for r in ev if r["verdict"] == "출처 항목 표 없음")
     summary = f"설계 항목 {n}개, 출처 없음·TBD {len(bad)}개" + (f", 항목 표 없음 {no_table}개(지적 안 함)" if no_table else "") \
         + " · 본문-부록 A(참고) " + ", ".join(f"{x} {c}" for x, c in cnt.most_common())
-    return result("추적-03", fs, summary=summary,
+    return result("추적-03", fs, summary=summary, compared=n,
                   evidence=evidence((A, B), ev, "상세설계서 설계 항목마다 항목 표의 출처 칸에 요구사항이 적혀 있는지(빈칸·TBD·칸 없음은 지적, "
                                                 "항목 표가 없는 항목은 지적 안 함). 부록 A 와의 일치는 참고로만 적음(판정은 상세-06)",
                                     docs={A: docname(ds), B: docname(ds)}))
@@ -304,8 +303,7 @@ def t05(an, ds):
     summary = f"부록 A 에 이름을 적은 요구사항 {len(seen)}개 비교"
     if multi:
         summary += f", 한 칸에 요구사항을 여럿 적어 이름을 짝지을 수 없는 행 {multi}개는 뺌"
-    # ⚠ 비교한 요구사항이 0개여도 적합(옛 로직 그대로 — 알려진 약점)
-    return result("추적-05", fs, summary=summary,
+    return result("추적-05", fs, summary=summary, compared=len(seen),
                   evidence=evidence((A, B), ev, "부록 A 에 이름을 적은 요구사항마다, 그 이름이 기본설계서(목록·장절 제목·본문 표·추적성 표·목차)에 "
                                                 "적힌 이름 가운데 하나와 같은지(공백 무시). 공백만 다르면 표기 차이",
                                     docs={A: docname(ds), B: docname(an)}))
