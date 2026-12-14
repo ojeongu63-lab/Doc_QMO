@@ -177,7 +177,7 @@ const selWhen=s=>{if(!s)return '';const d=new Date(s),p=x=>String(x).padStart(2,
 // 자체수정의 고칠 자리 목록 — 이름·표기 지적은 맞출 글(align)의 자리(원래 글), 그 밖은 지적의 자리
 const selFixRows=e=>e.item.align?e.item.align.places:e.item.places;
 const selSame=(a,b)=>a.loc===b.loc&&(a.doc||null)===(b.doc||null);
-// 자리마다 체크 칸과 수정 전·후. 기준이 있으면 기준 줄, 기준이 없는 1:1 지적은 '‘A’ 로 맞춤' 단추(11-23 사용자 결정)
+// 자리마다 체크 칸과 수정 전·후. 기준이 있으면 기준 줄, 기준이 없는 1:1 지적은 '‘A’ 로 맞춤' 단추
 function selFixField(e,d){
   const a=e.item.align,ps=selFixRows(e),fs=QMO.sel.fixesOf(d),g=GROUPS[e.gi];
   const where=p=>{const q=paneOf(g,p),pl=e.item.places.find(x=>selSame(x,p));return `${q>=0?paneName(q):''}${(pl&&pl.where)||'자리'}`};

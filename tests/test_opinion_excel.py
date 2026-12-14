@@ -1,4 +1,4 @@
-"""검토의견서 엑셀(opinion/excel.py) — 회사 양식을 열어 채운다. 양식(templates/)이 없으면 건너뛴다"""
+"""검토의견서 엑셀(opinion/excel.py) — 양식을 열어 채운다. 양식(templates/)이 없으면 건너뛴다"""
 import io
 
 import pytest
@@ -6,7 +6,7 @@ import pytest
 from qmo.opinion import excel
 from qmo.opinion.excel import FORM, FormMissing, minor_intro, write
 
-needs_form = pytest.mark.skipif(not FORM.exists(), reason="양식 없음 — templates/ 에 검토의견서_양식.xlsx")
+needs_form = pytest.mark.skipif(not FORM.exists(), reason="양식 없음 — templates/ 에 검토의견서_양식.xlsx (scripts/make_form.py)")
 
 
 def sheet(b):
@@ -65,7 +65,7 @@ def cells(ws):
 
 @needs_form
 def test_long_row_continues_on_next_rows():
-    """행 높이 한계(409pt, 27줄쯤)를 넘는 행은 넘치는 줄부터 다음 행에 '번호(이어서)'로 — 한 행에 몰아 잘리지 않게(12-04 사용자 결정)"""
+    """행 높이 한계(409pt, 27줄쯤)를 넘는 행은 넘치는 줄부터 다음 행에 '번호(이어서)'로 — 한 행에 몰아 잘리지 않게"""
     ws = sheet(write({"org": "", "reviewee": "", "sections": [{"title": "1. 가", "rows": [
         {"no": "1-3", "text": LONG, "state": "열림", "answer": "답", "confirm": "확인"},
         {"no": "1-4", "text": "짧은 행", "state": "닫힘"}]}]}))
@@ -104,7 +104,7 @@ def props(b):
 
 @needs_form
 def test_write_section_props():
-    """구역마다 문서 번호·종류·짝을 파일 속성 qmo.section.<n> 에 — 꼴이 아닌 번호·종류는 빈 칸(종합 12-03)"""
+    """구역마다 문서 번호·종류·짝을 파일 속성 qmo.section.<n> 에 — 꼴이 아닌 번호·종류는 빈 칸(종합)"""
     b = write({"org": "", "reviewee": "", "sections": [
         {"title": "1. 가 기본설계서 검토 의견", "docno": "XYZ-AN-001", "kind": "AN", "pair": "XYZ-AN-001", "rows": []},
         {"title": "2. 가 상세설계서 검토 의견", "docno": "XYZ-DS-001", "kind": "DS", "pair": "XYZ-AN-001", "rows": []},

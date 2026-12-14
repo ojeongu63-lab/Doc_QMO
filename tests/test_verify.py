@@ -23,7 +23,7 @@ def test_quote_found_ignoring_spaces_and_brackets(views):
 
 
 def test_quote_from_the_row_the_read_tool_showed(views):
-    """읽기 도구는 칸 자리에 그 행 전체('칸 | 칸')를 보여 준다 — 그 행에서 따온 인용은 통과(실제 문서 실측 11-20)"""
+    """읽기 도구는 칸 자리에 그 행 전체('칸 | 칸')를 보여 준다 — 그 행에서 따온 인용은 통과(실제 문서에서 본 경우)"""
     assert ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "출처 | TBD"}]) == ""
     assert ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "출처"}]) == ""
     assert "인용" in ok("출처가 비어 있습니다.", views, [{"doc": "DS", "loc": "s0/p24/tbl0/r4c1", "quote": "출처 | 제목"}])
@@ -71,7 +71,7 @@ def test_empty_or_too_long(views):
 
 
 def test_quote_given_as_bare_text(views):
-    """모델이 인용을 자리 없이 글로만 보낼 때(실제 문서 실측 11-20) — 묶음 문서 어딘가에 있으면 통과, 없으면 걸림. 오류로 멈추지 않는다"""
+    """모델이 인용을 자리 없이 글로만 보낼 때(실제 문서에서 본 경우) — 묶음 문서 어딘가에 있으면 통과, 없으면 걸림. 오류로 멈추지 않는다"""
     assert ok("출처가 비어 있습니다.", views, ["TBD"]) == ""
     assert "인용" in ok("출처가 비어 있습니다.", views, ["없는 글 묶음"])
     assert "인용" in ok("출처가 비어 있습니다.", views, [{"quote": "없는 글 묶음"}])
@@ -79,7 +79,7 @@ def test_quote_given_as_bare_text(views):
 
 
 def test_internal_loc_codes_not_allowed(views):
-    """'s0/p24' 같은 자리 코드는 상대 기관이 읽을 수 없다 — 줄에 들어가면 걸림(실제 문서 실측 11-20)"""
+    """'s0/p24' 같은 자리 코드는 상대 기관이 읽을 수 없다 — 줄에 들어가면 걸림(실제 문서에서 본 경우)"""
     assert "자리 코드" in ok("본문 표(s0/p24/tbl0/r4c1)의 출처가 비어 있습니다.", views)
     assert "자리 코드" in ok("본문 표(s0/p24)의 출처가 비어 있습니다.", views)
 
@@ -106,13 +106,13 @@ def test_numbers_inside_quotes_are_doc_text():
     assert "3.7" in check("출처가 3.7절로 적혀 있습니다.", [], FACT, [v], 300)
 
 
-# ---------------------------------------------------------------- 빠뜨린 ID (11-25 — 옛 판의 '빠진 ID' 대조에서 가져옴)
+# ---------------------------------------------------------------- 빠뜨린 ID
 def _with_template(message, template):
     return dict(FACT, message=message, template=template)
 
 
 def test_id_of_the_template_line_must_stay(views):
-    """틀 줄에 있던 식별자가 에이전트 줄에서 빠지면 틀 줄로 — 실제 실행(11-24)에서 ID 를 절 번호로 바꿔 쓴 줄이 있었다"""
+    """틀 줄에 있던 식별자가 에이전트 줄에서 빠지면 틀 줄로 — 실제 실행에서 ID 를 절 번호로 바꿔 쓴 줄이 있었다"""
     fact = _with_template("빈칸·TBD 1개: DS-SED-RS-BK-001", "- ‘4.2 예약 요청 흐름’ 출처 — 빈칸·TBD 1개: DS-SED-RS-BK-001")
     assert ok("4.2 절 DS-SED-RS-BK-001 의 출처 칸이 비어 있습니다.", views, fact=fact) == ""
     why = ok("4.2 절 표의 출처 칸이 비어 있습니다.", views, fact=fact)
@@ -142,7 +142,7 @@ def test_nothing_to_keep_without_ids_in_the_template_line(views):
     assert ok("4.2 절 출처 칸이 비어 있습니다.", views, fact=_with_template("판 번호가 다름", "- 개정이력 4행 — 판 번호가 다름")) == ""
 
 
-# ---------------------------------------------------------------- 다듬은 줄 대조 (11-25 — 에이전트가 못 쓴 줄을 틀 줄에서 문장으로 다듬는다)
+# ---------------------------------------------------------------- 다듬은 줄 대조 (에이전트가 못 쓴 줄을 틀 줄에서 문장으로 다듬는다)
 from qmo.agent.verify import polished  # noqa: E402
 
 TPL = "- ‘7 부록 A. 요구사항 추적성’ 부록 A RQ-FR-RS-BK-001 이름 — 표기 차이(공백): 부록 A '통항승인 요청' / 기본설계서 '통항 승인 요청' (2행)"

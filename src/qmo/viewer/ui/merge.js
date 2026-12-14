@@ -1,4 +1,4 @@
-// 의견서 종합 화면(12-03) — 서버 화면에서만. 내려받은 검토의견서 엑셀 여러 개를 넣고(api/opinion/read), 구역을 골라 한 권으로 내려받는다(api/opinion/xlsx).
+// 의견서 종합 화면 — 서버 화면에서만. 내려받은 검토의견서 엑셀 여러 개를 넣고(api/opinion/read), 구역을 골라 한 권으로 내려받는다(api/opinion/xlsx).
 // 계산(차례·번호·같은 문서)은 merge_core.js(QMO.mrg), 여기는 그리기·넣기·내려받기. 넣은 엑셀은 메모리에만 — 브라우저 저장소에 넣지 않는다
 let MRG={files:[],checked:[],reviewee:'',org:''};
 

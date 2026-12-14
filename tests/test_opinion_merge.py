@@ -1,4 +1,4 @@
-"""검토의견서 엑셀 읽기(opinion/merge.py) — 종합(12-03)에 넣은 엑셀을 구역·행으로. 엑셀은 excel.write 로 만들어 쓴다"""
+"""검토의견서 엑셀 읽기(opinion/merge.py) — 종합에 넣은 엑셀을 구역·행으로. 엑셀은 excel.write 로 만들어 쓴다"""
 import io
 
 import pytest
@@ -6,7 +6,7 @@ import pytest
 from qmo.opinion import excel, merge
 from qmo.opinion.excel import FORM, write
 
-needs_form = pytest.mark.skipif(not FORM.exists(), reason="양식 없음 — templates/ 에 검토의견서_양식.xlsx")
+needs_form = pytest.mark.skipif(not FORM.exists(), reason="양식 없음 — templates/ 에 검토의견서_양식.xlsx (scripts/make_form.py)")
 NAME = "검토의견서_XYZ-AN-001_XYZ-DS-001_20261201.xlsx"
 TEXT = "(20261201, 갑)\n머리 '따옴표' | 막대\n- 줄  "
 
@@ -119,7 +119,7 @@ def test_refuses_non_opinion():
         merge.read(book(excel.SHEET, [["순번", "질의"], ["1-1", "글"], ["1. 가 검토 의견"]], merged=["A3:E3"]), "a.xlsx")
 
 
-# ---------------------------------------------------------------- 긴 행을 나눈 '번호(이어서)' 행 (12-04 사용자 결정)
+# ---------------------------------------------------------------- 긴 행을 나눈 '번호(이어서)' 행
 LONG = "(20261204, 갑)\n머리\n" + "\n".join(f"- 줄 {i}" for i in range(60)) + "\n요청"
 
 

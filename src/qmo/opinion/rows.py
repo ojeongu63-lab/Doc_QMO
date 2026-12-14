@@ -1,13 +1,13 @@
 """검토의견서 틀 초안('가') — 선별 결과로 양식의 구역·행을 만든다.
 
-LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실패·대조에 걸린 줄의 보험이다(사용자 결정 11-20).
+LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실패·대조에 걸린 줄의 보험이다.
 
     build(docs, items, views, intro, sentences, folds=()) → [구역 {title, docno, kind, rows}]
     template_line(item, views, home) → '- ‘장절’ 자리 — 문구( — 메모)'     검토사항O 지적 줄
     minor_line(item, views, name, fix) → "- ‘장절’ 이름 ('수정 전' → '수정 후')"   자체수정 줄(고칠 자리 하나)
 
 - 구역: 묶음의 문서마다 하나, 기본설계서 → 상세설계서 → 그 밖.
-- 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서). 행 = 체크 + 문제 종류(사용자 결정 11-25 — 수기 의견서가 기준).
+- 검토사항O: 결정이 저장된 문서의 구역(추적 체크는 상세설계서). 행 = 체크 + 문제 종류(수기 의견서가 기준).
   문제 종류(kind_of) = 지적 문구의 첫 마디. 종류의 낱말을 미리 정해 두지 않는다 — 처음 보는 체크·문구도 첫 마디가 같으면 한 묶음.
   한 체크에서 종류가 같은 지적이 2건 이상이면 그 종류가 한 행, 1건뿐인 종류들은 한 행에 모은다(모음 행). 행 차례 = 첫 지적 차례.
   같은 종류가 full_max(config.toml [opinion], 3)건을 넘으면 요약 행: lines 는 예시(첫 지적) 한 줄, targets 는 '(대상) 목록'(targets_of),
@@ -15,18 +15,18 @@ LLM 없이 늘 만든다. 사내 LLM 이 꺼졌거나 에이전트('나')가 실
   요약은 안전할 때만(_listed): 지적마다 서로 다른 대상이 하나씩 있고, 나가지 않는 문구들의 식별자가 대상·예시 줄에 보일 때.
   아니면 줄마다 문장 — 틀리게 요약하느니 길게 적는다. 그리고 화면이 청할 때만(build 의 summary).
   제목이 대상(함수·목록 행)이고 문구에는 견준 값만 든 종류(config [opinion] titled_kinds — 상세-05 '관련 요구사항 불일치' 등)는
-  틀 줄에 그 제목을 넣고, full_max 건을 넘으면 예시 examples 줄('대상 — 값') + targets '(그 밖 n건) 대상 이름'(_examples, 12-04 사용자 결정 —
+  틀 줄에 그 제목을 넣고, full_max 건을 넘으면 예시 examples 줄('대상 — 값') + targets '(그 밖 n건) 대상 이름'(_examples —
   값이 든 문구라 위 요약이 막혀 엑셀에서 잘리던 행).
   행에 더하는 칸: group(체크가 여러 행으로 나뉘었을 때의 종류, 아니면 '' — kind 는 행의 갈래 opinion·minor·none), count(지적 수),
   targets(요약 행만, 아니면 '').
   행 열쇠: 체크가 한 행이면 '문서번호|opinion|체크'(예전 그대로), 여러 행이면 '…|체크|종류'(모음 행은 종류가 빈 글).
-- 자체수정: 고칠 자리마다 한 줄(item 의 fixes — 11-23), 그 자리가 있는 문서 구역의 첫 행(마이너 수정 사항).
-  같은 체크의 같은 고침이 full_max 곳을 넘으면 한 줄로 묶고 대상을 모두 적는다(minor_lines — 11-25).
+- 자체수정: 고칠 자리마다 한 줄(item 의 fixes), 그 자리가 있는 문서 구역의 첫 행(마이너 수정 사항).
+  같은 체크의 같은 고침이 full_max 곳을 넘으면 한 줄로 묶고 대상을 모두 적는다(minor_lines).
   쌍 체크라도 고칠 자리가 기본설계서면 기본설계서 구역. 예전 꼴 item(before·after·loc·loc_doc)도 한 줄로 읽는다.
 - 포함(folds): '포함'으로 고른 지적은 items 에 없고 folds [{doc, check, check_name, into_doc, into_check}] 로 온다.
   대표 행(into_doc 구역의 into_check 행)에 together 한 문장 — 같은 자리에서 함께 검출된 체크들. 대표 행이 없으면 조용히 지나간다.
   체크가 여러 행으로 나뉘면 그 체크의 첫 행에만 붙는다.
-- 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘(사용자 결정).
+- 넣을 것이 없는 구역: '검토 결과 별도 의견 없습니다.' 한 행, 상태 닫힘.
 item(지적 하나)은 화면이 만들어 보낸다 — viewer/ui/opinion_core.js 의 request. 줄(line)의 칸은 아래 _line(에이전트가 쓴 줄은 agent/writer.py 의 _line).
 """
 import difflib
@@ -119,7 +119,7 @@ def _titled(item):
 
 
 def _examples(g, titles, views):
-    """제목이 대상인 종류(_titled)의 요약 — 예시 examples 줄('대상 — 값') + 나머지 대상 목록 '(그 밖 n건) …'(12-04 사용자 결정).
+    """제목이 대상인 종류(_titled)의 요약 — 예시 examples 줄('대상 — 값') + 나머지 대상 목록 '(그 밖 n건) …'.
     예시 말고는 값(견준 요구사항 ID)이 빠지지만 대상은 이름으로 모두 남는다. 지적마다 서로 다른 대상이 하나씩 있어야 하고
     (_listed 의 (가) — 아니면 나머지를 가를 수 없다), 예시 수보다 많아야 한다. 아니면 None"""
     n = int((CFG.get("opinion") or {}).get("examples", 3))
@@ -200,7 +200,7 @@ RE_MORE = re.compile(r"외 (\d+)(개|곳|가지)")
 
 def full_message(item, views):
     """지적 문구 — 체크가 화면에 맞춰 '외 n개'로 줄인 것은 가려진 식별자를 되찾아 '외 n개(목록)'으로. 받는 기관은 가려진 것을 알 수 없다
-    (실제 실행 세 번 모두 추적-02 에서 나옴, 11-25 사용자 결정). 가려진 것 = 지적이 가리킨 자리(bad)의 식별자 가운데 문구에 없는 것 —
+    (실제 실행에서는 추적-02 에서 나왔다). 가려진 것 = 지적이 가리킨 자리(bad)의 식별자 가운데 문구에 없는 것 —
     자리 이름(where)에서, 없으면 그 자리의 장절 이름에서 읽는다. 가려진 수와 딱 맞게 찾았을 때만 적는다 — 아니면 문구 그대로(지어내지 않는다)"""
     msg = item.get("message") or ""
     m = RE_MORE.search(msg)
@@ -232,7 +232,7 @@ def template_line(item, views, home):
         where = (p.get("where") or "").strip()
         w = f" {where}" if where and where not in msg and where != label else ""
         title = " ".join(str(item.get("title") or "").split())
-        if title and _titled(item):              # 장절 이름만으로는 어느 함수·행의 지적인지 모른다 — 칸 이름 대신 대상(12-04)
+        if title and _titled(item):              # 장절 이름만으로는 어느 함수·행의 지적인지 모른다 — 칸 이름 대신 대상
             w = f" {title}"
         s = f"- {pre}‘{label}’{w} — {msg}"
     else:
@@ -279,7 +279,7 @@ def _edit(before, after):
 
 def minor_lines(pairs, views, name_of, full_max):
     """자체수정의 고칠 자리들 [(item, fix)] → 마이너 줄들. 같은 체크에서 같은 고침(_edit)이 full_max 곳을 넘고 자리마다 대상이
-    하나씩 다르면 한 줄로 묶는다 — '- 이름 n곳을 수정하였습니다. (예: 자리 전 → 후)' 다음 줄에 '(대상) 목록'(사용자 결정 11-25: 묶어서 적되 대상이
+    하나씩 다르면 한 줄로 묶는다 — '- 이름 n곳을 수정하였습니다. (예: 자리 전 → 후)' 다음 줄에 '(대상) 목록'(묶어서 적되 대상이
     분명히 드러나게). 고침이 다르거나(오탈자처럼) 대상을 가를 수 없으면 자리마다 한 줄 그대로. 묶은 줄은 첫 자리 차례에 놓는다"""
     packs = OrderedDict()
     for n, (it, f) in enumerate(pairs):
@@ -372,11 +372,11 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
                 if summary and not loose and len(g) > full_max:
                     titles = [full_title(it.get("title"), _place_label(it, views)[2]) for it in g]
                     ex = _examples(g, titles, views) if _titled(g[0]) else None
-                    if ex:                                         # 예시 몇 줄 + 나머지 대상 이름(12-04)
+                    if ex:                                         # 예시 몇 줄 + 나머지 대상 이름
                         lines, rest = ex
                     else:
                         listed = _listed(g, lines[0]["template"], titles)
-                    if listed:                                     # 예시는 코드가 '대상 — 값' 한 줄로(사용자 11-25: 수기 의견서처럼)
+                    if listed:                                     # 예시는 코드가 '대상 — 값' 한 줄로(수기 의견서처럼)
                         lines[0] = _line(g[0], "- " + example_of(_target(titles[0])[0], full_message(g[0], views)))
                 rows.append(OrderedDict(key=f"{docno}|opinion|{cid}" + (f"|{kind}" if len(packs) > 1 else ""),
                                         kind="opinion", check=cid, check_name=name,

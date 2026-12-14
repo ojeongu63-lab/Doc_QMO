@@ -60,7 +60,7 @@ def edge_elements():
         ("t", [[L("화면 ID"), L("관련 요구사항")], ["SCR-01", "RQ-FR-RS-BK-001"], ["SCR-02", ""]]),
         ("h", 1, "요구사항 목록"),
         ("t", [[L("요구사항 ID"), L("요구사항명")], [{"text": "기능 요구사항 (FR)", "cs": 2}], ["RQ-FR-RS-BK-009", "합친 칸"], ["RQ-FR-RS-BK-009", "같은 ID 다른 이름"]]),
-        ("p", "Data Input·DataInput·data-input, Retry/RETRY, API G/W 와 API Gateway 와 API G/W, 300ms·500 ms·1.5 NM·2NM·10%·3 일반, S-100 S100"),
+        ("p", "Data Input·DataInput·data-input, Retry/RETRY, API G/W 와 API Gateway 와 API G/W, 300ms·500 ms·1.5 km·2km·10%·3 일반, S-100 S100"),
         ("h", 1, "요구사항 추적성"),
         ("t", [[L("식별자"), L("식별자명"), L("출처"), L("비고"), L("검토 담당 부서와 확인 날짜를 적는 메모 칸")],
                ["RQ-FR-RS-BK-009", "합친 칸", {"text": "운영개념기술서 3장", "rs": 2}, "-", {"text": "1팀", "rs": 2}],

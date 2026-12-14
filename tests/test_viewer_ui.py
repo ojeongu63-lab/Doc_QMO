@@ -256,7 +256,7 @@ def test_gone_list(tmp_path, docs):
       document.querySelector('[data-selgone]').click();
       return {more,tip,modal:document.querySelector('#selmm').textContent}""")
     assert "사라진 지적 1개" in r["more"] and "결과가 없는 체크의 결정 1개" in r["more"]
-    # 결과가 없는 까닭은 셋 — 다시 붙는 길(공통-14 돌리기 · 짝 열기)과 붙지 않는 것(0개 · 표 없음으로 미수행)을 함께 알린다(12-14)
+    # 결과가 없는 까닭은 셋 — 다시 붙는 길(공통-14 돌리기 · 짝 열기)과 붙지 않는 것(0개 · 표 없음으로 미수행)을 함께 알린다
     assert "공통-14" in r["tip"] and "짝 기본설계서" in r["tip"] and "견줄 대상이 0개" in r["tip"]
     assert "없어진 제목" in r["modal"]
 
@@ -437,7 +437,7 @@ def test_near_list_jumps(tmp_path, docs):
     assert len(r["n"]) == 4 and "상세-04" in r["n"][0] and "1/1곳" in r["n"][0] and r["cur"] == ["상세-04", 0]
 
 
-# 같은 자리 줄의 [여기에 포함](사용자 결정 11-24 — 대표 고르는 칸을 없앰). 견본: 상세-04 0번의 같은 자리 줄은 상세-05·상세-06·추적-03 의 0번, 공통-06 1번
+# 같은 자리 줄의 [여기에 포함](대표 고르는 칸을 없앰). 견본: 상세-04 0번의 같은 자리 줄은 상세-05·상세-06·추적-03 의 0번, 공통-06 1번
 HERE = "const here=v=>document.querySelector('#insp .selnear button.selhere[data-here=\"XYZ-DS-001|'+v+'\"]');"
 
 
@@ -628,7 +628,7 @@ def test_opinion_opens_with_template_rows(tmp_path, docs):
 
 
 def test_opinion_skip_counts_decisions_without_results(tmp_path, docs):
-    """결과가 없는 체크(공통-14 미수행)의 결정은 의견서에 넣지 않고 '넣지 않음' 줄에 센다 — 다시 들어가는 길도 알린다(12-14)"""
+    """결과가 없는 체크(공통-14 미수행)의 결정은 의견서에 넣지 않고 '넣지 않음' 줄에 센다 — 다시 들어가는 길도 알린다"""
     a, _ = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
     skip = ui_run(tmp_path, docs, STUB + ans(a) + AT + LOAD + D + DETAIL + "document.querySelector('#chk .fd').click();key('1');"
                   + "const x=at(0);await load({qmo_selection:1,docs:{[x.dk]:{name:'n',decisions:{'공통-14|1 개요|가→나':"
@@ -744,7 +744,7 @@ def test_fix_row_for_finding_without_place(tmp_path, docs):
     assert r["inputs"] == 1 and "자리 모름" in r["text"]
 
 
-# ---------------------------------------------------------------- 문서 넣기 (서버 화면 — 12-01)
+# ---------------------------------------------------------------- 문서 넣기 (서버 화면)
 # 가짜 서버의 업로드 답: 주소의 folder·name 으로 경로를 만들어 저장한 척한다. ups()·revs() = 보낸 업로드·검토 요청
 PUT = STUB + ("window.__ans['api/upload']=(u)=>{const q=new URL(u,'http://x').searchParams;"
               "return {body:{path:q.get('folder')+'/'+q.get('name'),replaced:false}}};"
@@ -840,14 +840,14 @@ def test_server_first_screen(tmp_path):
             "PANES=[{d:{name:'x'},i:0}];drawChecks();r.chk=document.querySelector('#chk').textContent;return r")   # 검토 결과 없는 문서
     s = ui_run(tmp_path, [], look, server=True)
     assert s["picker"] is True and "기본설계서 넣기" in s["main"]
-    # 서버 화면에서는 끌어다 놓은 문서도 서버에 넣고 검토한다 — '문서 지도만 보여요'는 서버 화면에 맞지 않는다(12-14)
+    # 서버 화면에서는 끌어다 놓은 문서도 서버에 넣고 검토한다 — '문서 지도만 보여요'는 서버 화면에 맞지 않는다
     assert "문서 지도만" not in s["chk"] and "상세설계서 넣기" in s["chk"]
     assert s["local"] is False and s["zones"] == ["기본설계서", "상세설계서"]
     v = ui_run(tmp_path, [], look)
     assert v["local"] is True and v["zones"] == [] and "어디로도 보내지 않습니다" in v["drop"]
 
 
-# ---------------------------------------------------------------- 의견서 종합 (서버 화면 — 12-03)
+# ---------------------------------------------------------------- 의견서 종합 (서버 화면)
 # 가짜 서버의 읽기 답: 파일 이름마다 window.__mrg[이름] — 몸통(구역들) 또는 {status, body}. 내려받기는 CATCH 로 잡는다
 def mrg_sec(docno, kind, pair, n):
     names = {"AN": "기본설계서", "DS": "상세설계서"}

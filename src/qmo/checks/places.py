@@ -10,7 +10,7 @@
     목차        목차 깊이가 항목 제목 단계 이상일 때만. 얕으면 빼고 참고 한 줄
 
 - 표가 없거나 ID 칸이 없는 위치는 빼고 남은 곳으로 견준다(못 쓴 까닭은 skipped).
-- 이름 칸이 없는 위치(AN-009 추적성 표 등)는 이름 비교(기본-01)에서만 뺀다(no_name).
+- 이름 칸이 없는 위치(예: 요구사항 이름 칸이 없는 추적성 표)는 이름 비교(기본-01)에서만 뺀다(no_name).
 - 한 위치에서 같은 ID 가 또 나오면 처음 것만 쓴다.
 
 names_check    ID별 명칭 일치(기본-01·상세-01) — 위치마다 읽은 이름을 견준다
@@ -58,7 +58,7 @@ def item_level(m):
 
 def toc_place(m):
     """목차를 위치로 넣을지 → (넣나, 넣지 않을 때 참고 글).
-    목차 깊이는 목차 줄의 가장 깊은 단계로 본다(옛 도구는 목차 필드의 설정 깊이를 읽었다)."""
+    목차 깊이는 목차 줄의 가장 깊은 단계로 본다(한글 목차 필드의 설정 깊이는 읽지 않는다)."""
     what = CFG["kind"]["item_name"][m["kind"]]
     if not m.get("toc") or not m["toc"]["entries"]:
         return False, "목차 없음 — 목차는 비교에서 뺌"
@@ -86,7 +86,7 @@ def collect(m):
     places, skipped, notes = [], [], []
     title_of = {s["loc"]: s["title"] for s in m["sections"]}
 
-    # 1 목록 — 칸에 ID 가 하나만 든 줄만(옛 로직: 칸 글 전체가 ID 일 때)
+    # 1 목록 — 칸에 ID 가 하나만 든 줄만
     t = m["tables"].get("item_list")
     if t is None:
         skipped.append(f"표 없음: {table_label(m, 'item_list')} — 목록 위치를 뺌")
@@ -150,7 +150,7 @@ def collect(m):
 def own_id_locs(m):
     """그 문서가 부여한 ID(기본 RQ, 상세 DS) → 처음 나온 자리. 위치 다섯 곳(목록·장절 제목·본문 표·추적성 표/부록 A·목차)과
     역할 표의 행들(시퀀스·인터페이스·테이블 목록 등, 범위는 펼침)에서 모은다.
-    옛 로직은 문서 전체 글에서 모았다 — 문서 지도에는 전체 글이 없어 이것으로 대신한다(그 문서의 ID 는 거의 다 여기 있다)."""
+    문서 지도에는 문서 전체 글이 없어 이 자리들에서 모은다(그 문서의 ID 는 거의 다 여기 있다)."""
     pfx = own(m)
     places, _, _ = collect(m)
     seen = OrderedDict()

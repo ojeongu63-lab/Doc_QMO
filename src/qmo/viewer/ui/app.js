@@ -23,7 +23,7 @@ async function runReview(paths){
     return d;
   }catch(e){note('검토하지 못했어요: '+(e.message||e),true);return null}
 }
-// ---------------------------------------------------------------- 서버에 문서 넣기(12-01) — 누른 단추(놓은 칸)가 곧 폴더
+// ---------------------------------------------------------------- 서버에 문서 넣기 — 누른 단추(놓은 칸)가 곧 폴더
 // 넣은 파일은 서버의 문서 폴더에 남고(같은 이름이면 물어보고 바꿔 씀), 지금 열린 문서와 함께 다시 검토한다
 function uploadOne(file,folder,replace){
   return fetch('api/upload?folder='+encodeURIComponent(folder)+'&name='+encodeURIComponent(file.name)+(replace?'&replace=1':''),{method:'POST',body:file});

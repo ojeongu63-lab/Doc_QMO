@@ -146,7 +146,7 @@ def test_post_refuses_outside_files_bad_json_and_big_body(base):  # noqa: F811
 
 @pytest.mark.skipif(not excel.FORM.exists(), reason="양식 없음")
 def test_read_endpoint(base, monkeypatch, tmp_path):
-    """종합(12-03) — 넣은 엑셀을 읽어 구역·행을 돌려주고 아무것도 남기지 않는다. 못 읽으면 400 + 파일 이름"""
+    """종합 — 넣은 엑셀을 읽어 구역·행을 돌려주고 아무것도 남기지 않는다. 못 읽으면 400 + 파일 이름"""
     from urllib.parse import quote
     from test_opinion_merge import NAME, pair_book
     monkeypatch.setenv("QMO_REVIEW_ORG", " 갑 ")

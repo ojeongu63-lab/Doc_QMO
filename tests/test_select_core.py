@@ -56,7 +56,7 @@ FORM_TEXTS = ["", "  가  나 ", "가\n\n나\t다\r\n라", "가\xa0나\u3000다"
 @pytest.mark.skipif(not shutil.which("node"), reason="node 없음")
 def test_spaced_form_matches_js(tmp_path):
     """checks/base.py spaced_form 과 select_core.js S.form 이 같은 글을 낸다 — 다르면 자체수정 미리 채움이 기준과 같은 글도 '다름'으로 본다
-    (12-14 설명서 대조에서 찾음: 두 벌인데 견주는 시험이 없었다)"""
+    (설명서와 코드를 대조하다 찾음: 두 벌인데 견주는 시험이 없었다)"""
     from qmo.checks.base import spaced_form
     js = tmp_path / "form.js"
     js.write_text(

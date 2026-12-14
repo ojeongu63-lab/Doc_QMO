@@ -1,4 +1,4 @@
-"""검토의견서 엑셀 읽기 — 종합(12-03): 내려받은 의견서 엑셀 여러 개를 서버 화면에서 한 권으로 모을 때, 한 파일을 구역·행으로 읽는다.
+"""검토의견서 엑셀 읽기 — 종합: 내려받은 의견서 엑셀 여러 개를 서버 화면에서 한 권으로 모을 때, 한 파일을 구역·행으로 읽는다.
 
     read(data, name, form) → {file, reviewee, sections: [{title, docno, kind, pair, rows: [{no, text, answer, state, confirm}]}]}
     reviewee_of(c1, form) → 머리 C1 에 적힌 피검토기관명

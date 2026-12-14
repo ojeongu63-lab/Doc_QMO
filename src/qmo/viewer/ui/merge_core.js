@@ -1,4 +1,4 @@
-// 의견서 종합 계산(12-03) — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 merge.js. 시험: tests/js/merge_core.test.js (node v10 으로 돌아서 옛 문법만)
+// 의견서 종합 계산 — 화면(DOM) 없이 값만 다룬다. 화면 쪽은 merge.js. 시험: tests/js/merge_core.test.js (node v10 으로 돌아서 옛 문법만)
 // files = 넣은 엑셀마다 서버(opinion/merge.py 의 read)가 준 {name, reviewee, sections: [{title, docno, kind, pair, rows}]}, 못 읽은 파일은 {name, error}
 // checked[fi][si] = 그 구역을 담나. 차례는 짝끼리 — 짝 무리(기본설계서 → 그 짝 상세설계서) → 짝 없는 상세설계서 → 그 밖 → 번호 모름(넣은 차례)
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};

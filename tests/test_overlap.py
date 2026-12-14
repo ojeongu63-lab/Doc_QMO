@@ -105,7 +105,7 @@ def test_candidates_not_in_same():
 
 
 def test_weak_only_checks_are_never_strong():
-    """설정 weak_only 의 체크(공통-18)는 공통-06 이 자리를 모두 가리켜도 into 가 없다 — 같은 자리 정보는 그대로(사용자 결정 11-24)"""
+    """설정 weak_only 의 체크(공통-18)는 공통-06 이 자리를 모두 가리켜도 into 가 없다 — 같은 자리 정보는 그대로"""
     own, blue, other = fd(["p1"]), fd(["p1"]), fd(["p1"])
     attach([[res("공통-06", own), res("공통-18", blue), res("상세-04", other)]], ["D.hwpx"])
     assert blue["overlap"]["into"] is None

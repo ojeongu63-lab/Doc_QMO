@@ -85,7 +85,7 @@ UPPER = "상위 문서(운영개념기술서, 현황분석서 등) 항목"
 
 
 def test_b03_reads_upper_doc_column_as_source(tmp_path):
-    """추적성 표의 출처 칸 이름이 '출처'가 아니라 '상위문서 … 항목'이어도 출처로 읽어 견준다(11-24)"""
+    """추적성 표의 출처 칸 이름이 '출처'가 아니라 '상위문서 … 항목'이어도 출처로 읽어 견준다"""
     r = an_doc(tmp_path, trace_head=[UPPER, "기본설계서 식별자", "식별자 명"],
                trace_sources={"RQ-FR-RS-BK-002": "운영개념기술서 9장"})["기본-03"]
     assert r["verdict"] == "부적합" and r["skipped"] == []

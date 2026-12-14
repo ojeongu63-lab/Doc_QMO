@@ -1,4 +1,4 @@
-"""상세설계서 내 체크(checks/detail.py) — 상세-01~06 은 실제 문서로 확인해 왔고(11-18 결정), 여기에는 고친 버그를 다시 막는 시험만 둔다"""
+"""상세설계서 내 체크(checks/detail.py) — 상세-01~06 은 실제 문서로 확인해 왔고, 여기에는 고친 버그를 다시 막는 시험만 둔다"""
 import copy
 
 import pytest
@@ -24,7 +24,7 @@ def test_d01_table_item_without_readable_name_does_not_stop(ds, has_table):
 
 def test_d04_pair_title_unread_is_reported(an, ds):
     """짝 기본설계서 파일 이름에서 문서명을 못 읽으면 '다른 문서명' 확인을 뺀 것을 못 한 부분에 적는다 — 판정은 그대로
-    (12-14 설명서 대조에서 찾음: 전에는 문서번호만 있고 문서명이 없으면 말없이 건너뛰었다)"""
+    (설명서와 코드를 대조하다 찾음: 전에는 문서번호만 있고 문서명이 없으면 말없이 건너뛰었다)"""
     m = copy.deepcopy(ds[1])
     f = an[1]["file"]
     assert f["docno"] and f["title"], "견본 기본설계서 파일 이름에 문서번호·문서명이 있어야 한다"

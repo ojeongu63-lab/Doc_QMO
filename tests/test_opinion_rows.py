@@ -108,7 +108,7 @@ def test_ignores_x_and_sentences_cover_all_checks(rv, S):
 
 
 def test_minor_line_per_fix_and_doc(rv, S):
-    """자체수정은 고칠 자리마다 한 줄, 그 자리가 있는 문서의 구역에(11-23)"""
+    """자체수정은 고칠 자리마다 한 줄, 그 자리가 있는 문서의 구역에"""
     an_file, ds_file = rv[0][0]["file"], rv[0][1]["file"]
     fx = dict(it(rv, 1, "추적-02", 0, "자체수정"), fixes=[
         {"loc": "s0/p31", "doc": ds_file, "before": "데이터 모델링(TBD)", "after": "데이터 모델링"},
@@ -148,7 +148,7 @@ def test_no_folds_no_sentence(rv, S):
 
 
 def test_together_names_other_doc(rv, S):
-    """포함된 지적이 다른 문서 구역 것이면 문서 종류를 붙인다. 손으로 묶은(자리가 다른) 포함에도 맞는 문장 — '같은 자리에서'로 시작하지 않는다(사용자 결정 11-24)"""
+    """포함된 지적이 다른 문서 구역 것이면 문서 종류를 붙인다. 손으로 묶은(자리가 다른) 포함에도 맞는 문장 — '같은 자리에서'로 시작하지 않는다"""
     items = [it(rv, 0, "공통-17", 0, "검토사항O")]
     folds = [{"doc": 1, "check": "추적-03", "check_name": CHECKS["추적-03"]["name"], "into_doc": 0, "into_check": "공통-17"}]
     row = next(r for s in build(rv[0], items, rv[1], INTRO, S, folds) for r in s["rows"] if r["check"] == "공통-17")
@@ -161,7 +161,7 @@ def test_fold_without_row_is_ignored(rv, S):
     assert all(r["kind"] == "none" for s in secs for r in s["rows"])
 
 
-# ---------------------------------------------------------------- 문제 종류로 행 나누기 · 요약 행 (11-25)
+# ---------------------------------------------------------------- 문제 종류로 행 나누기 · 요약 행
 def fake(title, message, check="상세-03", doc=1):
     """지어낸 검토사항O item — 자리가 없어 틀 줄은 '- 제목 — 문구'"""
     return {"key": f"{check}|{title}|{message}", "doc": doc, "check": check, "check_name": "목록 대 본문", "choice": "검토사항O",
@@ -338,7 +338,7 @@ def test_full_max_comes_from_config(rv, S, monkeypatch):
 
 
 def test_full_title_restores_a_title_the_check_cut_short():
-    """체크가 긴 장절 제목을 잘라 지적 제목으로 쓴 경우(실제 실행 11-25: '… [ID: DS' 에서 잘림) — 그 자리의 장절 이름으로 되살려 식별자를 읽는다"""
+    """체크가 긴 장절 제목을 잘라 지적 제목으로 쓴 경우(실제 실행에서 '… [ID: DS' 처럼 잘림) — 그 자리의 장절 이름으로 되살려 식별자를 읽는다"""
     label = "3.2.7.11 receiveRealtimeData [ID: DS-SCD-RS-BK-039]"
     assert full_title("3.2.7.11 receiveRealtimeData [ID: DS", label) == label
     assert full_title("3.2.7.11 receiveRealtime…", label) == label
@@ -347,7 +347,7 @@ def test_full_title_restores_a_title_the_check_cut_short():
     assert full_title("", label) == "" and full_title("제목", "") == "제목" and full_title(label, label) == label
 
 
-# ---------------------------------------------------------------- 자체수정 줄 묶기 (11-25 사용자 결정: 묶어서 적되 대상이 분명히 드러나게)
+# ---------------------------------------------------------------- 자체수정 줄 묶기 (묶어서 적되 대상이 분명히 드러나게)
 def fix(n, before=None, after=None, title=None, check="공통-08"):
     """지어낸 자체수정 item — 고칠 자리 하나. 자리(loc)가 없어 줄 머리는 제목"""
     b = f"이름 {n}[ID: DS-SED-RS-BK-00{n}]" if before is None else before
@@ -412,7 +412,7 @@ def test_summary_example_is_target_and_values_made_by_code(rv, S):
     assert [l["text"] for l in row["lines"]] == ["- DS-SCD-RS-BK-001 — 목록 '가1' vs 본문 '나1'"]
 
 
-# ---------------------------------------------------------------- '외 n개'로 가려진 식별자를 의견서에는 모두 적는다 (11-25 사용자 결정)
+# ---------------------------------------------------------------- '외 n개'로 가려진 식별자를 의견서에는 모두 적는다
 def cut_item(n_places, message=None, bad=True):
     """체크가 문구를 '외 3개'로 줄인 지적 — 가리킨 자리(places)에는 항목이 모두 있다"""
     msg = "미반영 5개 / 9개 (사유 기재 요청): RQ-FR-RS-BK-001, RQ-FR-RS-BK-002 외 3개" if message is None else message
@@ -442,7 +442,7 @@ def test_opinion_line_carries_the_full_list(rv, S):
     assert row["lines"][0]["text"].endswith("외 3개(RQ-FR-RS-BK-003 ~ 005)") and row["lines"][0]["template"] == row["lines"][0]["text"]
 
 
-# ---------------------------------------------------------------- 제목이 대상인 종류 — 줄에 대상 이름, 많으면 예시 몇 줄 + 나머지 대상 (12-04 사용자 결정)
+# ---------------------------------------------------------------- 제목이 대상인 종류 — 줄에 대상 이름, 많으면 예시 몇 줄 + 나머지 대상
 MISMATCH = "관련 요구사항 불일치 — 목록에만 RQ-FR-RS-BK-00{a}; 본문 출처에만 RQ-FR-RS-BK-00{b}"
 
 

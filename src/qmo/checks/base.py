@@ -28,7 +28,7 @@ from .overlap import attach
 
 K = iu.k
 CHECKS = OrderedDict()          # 체크 ID → {id, group, view, name, target, fn}
-ZERO_WHY = "견줄 대상이 0개라 검사하지 못함 — 문제가 없다는 뜻이 아님"   # 비교한 수가 0 인 체크의 못 한 부분(12-04 사용자 결정)
+ZERO_WHY = "견줄 대상이 0개라 검사하지 못함 — 문제가 없다는 뜻이 아님"   # 비교한 수가 0 인 체크의 못 한 부분
 
 
 def check(cid, group, view, name, target):
@@ -131,7 +131,7 @@ def evidence(cols, rows, how, docs=None):
 def result(cid, findings=(), summary="", skipped=(), notes=(), performed=True, evidence=None, compared=None):
     """판정: 지적이 하나라도 있으면 부적합, 후보뿐이면 확인 필요, 검사한 부분이 없으면 미수행, 그 밖은 적합.
     compared = 실제로 견준 대상 수(알리는 체크만). 0 이면 표·칸이 있어도 검사한 것이 없으므로 미수행 — 못 한 부분에 ZERO_WHY
-    (12-04 사용자 결정: 0개를 '적합'으로 두면 '문제 없음'과 '볼 것이 없었음'을 가를 수 없다)"""
+    (0개를 '적합'으로 두면 '문제 없음'과 '볼 것이 없었음'을 가를 수 없다)"""
     spec = CHECKS[cid]
     findings = list(findings)
     skipped = list(skipped)

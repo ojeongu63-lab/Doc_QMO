@@ -111,7 +111,7 @@ def test_c18_blue_text_and_c06_blue_only_table(tmp_path):
                              ("t", [[L("필드"), L("값")], ["입력", B("TBD")], ["출력", B("2026. 05. 15. 출처 보완")]]),
                              ("raw", _p("작성 예시: 여기에", blue=True)),
                              ("h", 2, "테이블"),
-                             ("t", [[L("테이블"), L("설명")], [B("TB_VESSELS"), B("선박 기본정보")], [B("TB_PORTS"), "TBD"]]),
+                             ("t", [[L("테이블"), L("설명")], [B("TB_MEMBERS"), B("회원 기본정보")], [B("TB_STORES"), "TBD"]]),
                              ("h", 2, "안 채운 표"),
                              ("t", [[L("항목"), L("값")], [{"text": "출처", "label": True, "blue": True}, B("TBD")], ["", B("(TBD)")]])])
     r = rs["공통-18"]
@@ -122,13 +122,13 @@ def test_c18_blue_text_and_c06_blue_only_table(tmp_path):
                                                        ("1.3 안 채운 표", "파란 글씨 3곳(TBD 2, 그 밖 1)")]
     assert [(p["where"], p["text"]) for p in f[0]["places"]] == [("입력 · TBD", "TBD"), ("출력 · 그 밖", "2026. 05. 15. 출처 보완"),
                                                                  ("본문 · 양식 안내 글", "작성 예시: 여기에")]
-    assert [(p["where"], p["text"]) for p in f[1]["places"]] == [("표 전체 · 양식 예시 표", "TB_VESSELS 선박 기본정보 TB_PORTS")]  # 표 하나로 셈
+    assert [(p["where"], p["text"]) for p in f[1]["places"]] == [("표 전체 · 양식 예시 표", "TB_MEMBERS 회원 기본정보 TB_STORES")]  # 표 하나로 셈
     # 파란 글씨가 TBD 뿐인 표는 예시가 아니라 안 채운 칸 — 칸마다 TBD. 파란 라벨 칸은 '라벨 칸'
     assert [(p["where"], p["text"]) for p in f[2]["places"]] == [("라벨 칸 · 그 밖", "출처"), ("출처 · TBD", "TBD"), ("표 · TBD", "(TBD)")]  # 행 첫 칸이 비면 '표'
     # 공통-06: 본문 칸이 파란 글씨(와 TBD)뿐인 표는 '양식 그대로'. 첫 표는 검은 글('입력'·'출력')이 있어 아님
     assert [(x["title"], x["message"]) for x in rs["공통-06"]["findings"]] == [
         ("1.1 데이터", "미작성 2곳(TBD 1, 양식 그대로 1) — 입력, 양식 안내 글"),
-        ("1.2 테이블", "미작성 2곳(TBD 1, 양식 그대로 1) — TB_PORTS, 양식 예시 표"),
+        ("1.2 테이블", "미작성 2곳(TBD 1, 양식 그대로 1) — TB_STORES, 양식 예시 표"),
         ("1.3 안 채운 표", "TBD 2곳 — 출처, 표")]
 
 
