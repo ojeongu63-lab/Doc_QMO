@@ -51,6 +51,9 @@ HWPX 한 쌍 ─▶ ① 문서 지도 ─▶ ② 검토 체크 33개 ─▶ ③ 
 | <img src="docs/images/01-select.png" width="420"><br>**문서 고르기** — 기본·상세설계서를 고르면 짝을 찾아 검토 | <img src="docs/images/02-docmap.png" width="420"><br>**문서 지도** — 프로그램이 읽은 뜻이 보라색 이름표로 붙음 |
 | <img src="docs/images/04-triage.png" width="420"><br>**선별** — 지적마다 1~4 키로 고르고, 같은 자리의 다른 지적은 묶음 후보로 | <img src="docs/images/05-draft.png" width="420"><br>**의견서 초안** — LLM 없이 코드가 만든 틀 줄 |
 | <img src="docs/images/06-agent.png" width="420"><br>**에이전트로 쓴 뒤** — 줄마다 찾아본 곳(장절·표)이 기록됨 | <img src="docs/images/07-merge.png" width="420"><br>**의견서 종합** — 여러 엑셀을 짝끼리 차례로 한 권으로 |
+| <img src="docs/images/08-excel.png" width="420"><br>**검토의견서 엑셀** — 고른 지적을 견본 양식에 채운 묶음 하나의 의견서 | <img src="docs/images/09-merged-excel.png" width="420"><br>**종합 엑셀** — 두 묶음을 모아 구역 번호(3., 4.)와 순번(3-1, 4-1 …)만 새로 매김 |
+
+<sub>엑셀 두 장은 내려받은 파일을 LibreOffice 로 인쇄 미리보기처럼 바꿔 찍어, 엑셀 화면과 글꼴·줄 높이가 조금 다를 수 있다.</sub>
 
 ## 설계에서 지킨 것
 
