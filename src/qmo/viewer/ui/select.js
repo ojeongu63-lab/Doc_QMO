@@ -110,7 +110,7 @@ function selPaint(){
     if(SEL.conflicts.length)ps.push(`<a href="#" data-selconf>엇갈림 ${SEL.conflicts.length}개</a>`);
     if(L.length)ps.push(`<a href="#" data-selloose title="포함으로 묶었는데 대표 체크에 검토사항O·자체수정으로 고른 지적이 없어요 — 누르면 첫 것으로">대표 없는 포함 ${L.length}개</a>`);
     if(o.gone.length)ps.push(`<a href="#" data-selgone>사라진 지적 ${o.gone.length}개</a>`);
-    if(o.waiting)ps.push(`<span title="버튼으로 돌리는 공통-14 처럼 아직 안 돈 체크 — 돌리면 다시 붙어요">아직 안 돈 체크의 결정 ${o.waiting}개</span>`);
+    if(o.waiting)ps.push(`<span title="지금 결과가 없는(미수행이거나 돌지 않은) 체크의 결정 — 지우지 않고 남겨 둬요. 공통-14 는 버튼으로 돌리면, 추적 체크는 짝 기본설계서를 함께 열면 다시 붙어요. 표가 없거나 견줄 대상이 0개라 미수행인 체크는 붙지 않아요">결과가 없는 체크의 결정 ${o.waiting}개</span>`);
     mo.innerHTML=ps.join(' · ')}
 }
 // 이 묶음 문서들의 결정 가운데 지금 결과에 없는 것 → {gone:[{…결정, key, docName}], waiting}

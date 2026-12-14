@@ -45,7 +45,7 @@ function paneOf(g,pl){
 }
 function drawChecks(){
   const el=$('#chk'),all=GROUPS.flatMap(g=>g.checks||[]),t=tabOf(TAB);
-  if(!PANES.some(x=>x.d.checks)){el.innerHTML=`<p class="empty">${SERVER?"검토 결과는 위쪽 '문서 고르기'로 연 문서에 나와요. 끌어다 놓은 문서는 문서 지도만 보여요.":"검토 결과는 서버 뷰어에서 '문서 고르기'로 연 문서에 나와요."}</p>`;return}
+  if(!PANES.some(x=>x.d.checks)){el.innerHTML=`<p class="empty">${SERVER?"검토 결과는 위쪽 '문서 고르기'로 연 문서나, '기본설계서 넣기'·'상세설계서 넣기'로 넣은 문서(끌어다 놓아도 돼요)에 나와요.":"검토 결과는 서버 뷰어에서 '문서 고르기'로 연 문서에 나와요."}</p>`;return}
   if(!t){el.innerHTML='<p class="empty">기본설계서·상세설계서가 아니라 검토하지 않았어요.</p>';return}
   if(!all.length){el.innerHTML=`<h2 class="sec">${esc(t.full)} (${t.ids})</h2><p class="empty">아직 만들지 않은 검토예요. 만들면 여기에 나와요.</p>`;return}
   const cnt={};all.forEach(r=>{cnt[r.verdict]=(cnt[r.verdict]||0)+1});

@@ -87,7 +87,7 @@ function opnDraw(){
   if(OPN.loading)h+='<p class="w">초안을 만드는 중…</p>';
   if(OPN.err)h+=`<p class="opnerr">${esc(OPN.err)}</p>`;
   h+=`<div class="w" id="opnskip">넣지 않음: 안 고른 지적 ${sk.none} · 검토사항X ${sk.X}${sk.into?` · 포함 ${sk.into}`:''}`
-    +`${sk.gone?` · 사라진 지적 ${sk.gone}`:''}${sk.waiting?` · 아직 안 돈 체크의 결정 ${sk.waiting}(공통-14 를 돌리면 들어가요)`:''}</div>`;
+    +`${sk.gone?` · 사라진 지적 ${sk.gone}`:''}${sk.waiting?` · 결과가 없는 체크의 결정 ${sk.waiting}(공통-14 를 돌리거나 짝 기본설계서를 함께 열면 들어가요 · 견줄 대상이 0개라 미수행이면 안 들어가요)`:''}</div>`;
   if(sk.loose>0)h+=`<div class="w opnwarn" id="opnloose">대표 없는 포함 ${sk.loose}개 — 이 지적들은 어느 행에도 없습니다</div>`;
   if(OPN.old)h+=`<div class="w opnwarn" id="opnold">서버가 옛 판이라 '포함'이 의견서에 반영되지 않았습니다 — 서버를 다시 켠 뒤 새로고침하세요</div>`;
   h+=`<div class="w opnwarn" id="opnsavewarn"${OPNOK?' hidden':''}>자동 저장이 안 됩니다 — 고친 글은 이 칸을 닫기 전에 엑셀로 받아 두세요</div>`;

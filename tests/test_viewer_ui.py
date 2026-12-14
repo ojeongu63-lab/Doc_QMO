@@ -252,10 +252,12 @@ def test_gone_list(tmp_path, docs):
       const a=at(0);
       await load({qmo_selection:1,docs:{[a.dk]:{name:'n',decisions:{'상세-04|없어진 제목|m':dec('검토사항O',{title:'없어진 제목'}),
                                                                    '공통-14|1 개요|가→나':dec('자체수정',{check:'공통-14'})}}}});
-      const more=document.querySelector('#selmore').textContent;
+      const more=document.querySelector('#selmore').textContent,tip=document.querySelector('#selmore span').title;
       document.querySelector('[data-selgone]').click();
-      return {more,modal:document.querySelector('#selmm').textContent}""")
-    assert "사라진 지적 1개" in r["more"] and "아직 안 돈 체크의 결정 1개" in r["more"]
+      return {more,tip,modal:document.querySelector('#selmm').textContent}""")
+    assert "사라진 지적 1개" in r["more"] and "결과가 없는 체크의 결정 1개" in r["more"]
+    # 결과가 없는 까닭은 셋 — 다시 붙는 길(공통-14 돌리기 · 짝 열기)과 붙지 않는 것(0개 · 표 없음으로 미수행)을 함께 알린다(12-14)
+    assert "공통-14" in r["tip"] and "짝 기본설계서" in r["tip"] and "견줄 대상이 0개" in r["tip"]
     assert "없어진 제목" in r["modal"]
 
 
@@ -625,6 +627,16 @@ def test_opinion_opens_with_template_rows(tmp_path, docs):
     assert "안 고른 지적" in r["skip"]
 
 
+def test_opinion_skip_counts_decisions_without_results(tmp_path, docs):
+    """결과가 없는 체크(공통-14 미수행)의 결정은 의견서에 넣지 않고 '넣지 않음' 줄에 센다 — 다시 들어가는 길도 알린다(12-14)"""
+    a, _ = opn_answer(docs, [(1, "상세-04", 0, "검토사항O")])
+    skip = ui_run(tmp_path, docs, STUB + ans(a) + AT + LOAD + D + DETAIL + "document.querySelector('#chk .fd').click();key('1');"
+                  + "const x=at(0);await load({qmo_selection:1,docs:{[x.dk]:{name:'n',decisions:{'공통-14|1 개요|가→나':"
+                  + "dec('자체수정',{check:'공통-14'})}}}});" + OPN_OPEN + "return document.querySelector('#opnskip').textContent",
+                  server=True)
+    assert "결과가 없는 체크의 결정 1" in skip and "공통-14" in skip and "짝 기본설계서" in skip
+
+
 def test_summary_row_shows_example_and_targets(tmp_path, docs):
     """요약 행(서버가 targets 를 실은 행) — 글은 머리 + (예) 줄 + 대상 줄 + 요청, 머리에 문제 종류·지적 수·요약, 줄 표시는 '예시'"""
     a, _ = opn_answer(docs, [(1, "상세-04", 0, "검토사항O"), (1, "상세-05", 0, "검토사항O")])
@@ -822,11 +834,14 @@ def test_server_drop_puts_into_zone(tmp_path, docs):
 def test_server_first_screen(tmp_path):
     """서버 첫 화면은 넣기를 안내하고 문서 고르기 창을 저절로 열지 않는다. 끌어다 놓기는 두 칸(서버가 아닐 때는 지금 안내 그대로)"""
     look = ("const z=Array.from(document.querySelectorAll('#drop [data-folder]'));"
-            "return {picker:document.querySelector('#picker').hidden,main:document.querySelector('#main').textContent,"
+            "const r={picker:document.querySelector('#picker').hidden,main:document.querySelector('#main').textContent,"
             "local:!document.querySelector('#drop .local').hidden,zones:z.filter(x=>!x.hidden).map(x=>x.dataset.folder),"
-            "drop:document.querySelector('#drop').textContent}")
+            "drop:document.querySelector('#drop').textContent};"
+            "PANES=[{d:{name:'x'},i:0}];drawChecks();r.chk=document.querySelector('#chk').textContent;return r")   # 검토 결과 없는 문서
     s = ui_run(tmp_path, [], look, server=True)
     assert s["picker"] is True and "기본설계서 넣기" in s["main"]
+    # 서버 화면에서는 끌어다 놓은 문서도 서버에 넣고 검토한다 — '문서 지도만 보여요'는 서버 화면에 맞지 않는다(12-14)
+    assert "문서 지도만" not in s["chk"] and "상세설계서 넣기" in s["chk"]
     assert s["local"] is False and s["zones"] == ["기본설계서", "상세설계서"]
     v = ui_run(tmp_path, [], look)
     assert v["local"] is True and v["zones"] == [] and "어디로도 보내지 않습니다" in v["drop"]
