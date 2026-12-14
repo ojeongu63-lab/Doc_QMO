@@ -18,6 +18,6 @@ jobs:
             fetch -q --depth 1 "${{ gitea.server_url }}/${{ gitea.repository }}.git" "${{ gitea.sha }}"
           git checkout -q FETCH_HEAD
       - name: 설치
-        run: uv sync --frozen
+        run: uv sync --locked        # uv.lock 이 pyproject.toml 과 어긋나면 여기서 멈춘다
       - name: 시험
         run: uv run pytest -q

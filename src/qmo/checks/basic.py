@@ -116,4 +116,4 @@ def b04(m):
     use = ", ".join(f"{v or '(빈칸)'} {len(x)}" for v, x in sorted(used.items()))
     return result("기본-04", fs, summary=f"정의 {', '.join(defined)} / 사용 {use}",
                   compared=sum(len(x) for x in used.values()),
-                  evidence=evidence([A, B], ev, "요구사항 항목 표마다 우선순위 칸의 값을 읽어, 우선순위 정의표 첫 칸에 있는 값인지 봄(공백 무시)"))
+                  evidence=evidence([A, B], ev, "요구사항 항목 표마다 우선순위 칸의 값을 읽어, 우선순위 정의표의 '우선순위' 칸에 있는 값인지 봄(공백 무시)"))

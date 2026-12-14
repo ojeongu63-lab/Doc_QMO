@@ -171,7 +171,7 @@ function selFindMsg(e,f){
   if(!f||!f.loc)return '고칠 자리를 모르는 수정이에요';
   const d=f.doc?DOCS.find(x=>x.map&&x.map.file.name===f.doc):DOCS[GROUPS[e.gi].i];
   const r=d&&find(f.loc,d.blocks),txt=r?(r.c?r.c.text:r.b.text):'';
-  return {found:'원문에서 찾음',missing:'원문에 없음 — 수정본에서 고칠 수 없어요',twice:'원문에 두 번 넘게 나옴 — 수정본에서는 직접 고쳐야 해요','':''}[QMO.sel.findBefore(txt,f.before)];
+  return {found:'원문에서 찾음',missing:'원문에 없음 — 수정본에서 고칠 수 없어요',twice:'원문에 두 번 이상 나옴 — 수정본에서는 직접 고쳐야 해요','':''}[QMO.sel.findBefore(txt,f.before)];
 }
 const selWhen=s=>{if(!s)return '';const d=new Date(s),p=x=>String(x).padStart(2,'0');return `${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`};
 // 자체수정의 고칠 자리 목록 — 이름·표기 지적은 맞출 글(align)의 자리(원래 글), 그 밖은 지적의 자리

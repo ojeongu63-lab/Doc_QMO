@@ -14,7 +14,7 @@
     findings   지적들 [{title, message, view, places: [{where, loc, text, bad, (doc)}], (candidate), (fix), (align), (spots), (overlap)}]
                spots = places 를 잘라 실었을 때 가리킨 자리 전체 [[doc, loc], …], overlap = 같은 자리를 가리킨 다른 체크(overlap.py)
                candidate = 지적이 아니라 후보(공통-13·14), fix = 공통-14 의 {before, after} — 선별 '자체수정'에 미리 채움
-               align = 이름·표기 지적(기본-01·03, 상세-01, 추적-05)의 맞출 글 {ref, options, places: [{loc, doc, text}]} — align_of
+               align = 이름·표기 지적(기본-01·03, 상세-01(테이블 SBD 지적은 빼고), 추적-05)의 맞출 글 {ref, options, places: [{loc, doc, text}]} — align_of
                loc 이 None 이면 문서에 없는 자리('목차에 없음' 같은) — 칠할 곳 없이 목록에만 보인다
                doc = 그 자리가 있는 문서의 파일 이름(쌍 체크 추적-01~05 만) — 뷰어가 기본·상세 칸을 고른다
     evidence   근거 표 {how, cols, rows: [{key, values: {칸: 글}, locs: {칸: 자리}, verdict, bad: [칸…]}]}
@@ -52,9 +52,14 @@ def place(where, loc, text="", bad=False, doc=None):
     return p
 
 
+# JavaScript 정규식 \s 와 같은 글자들 — 파이썬 str.split() 은 \x1c~\x1f·\x85 도 공백으로 보고 \ufeff 는 안 봐서 따로 적는다
+JS_SPACE = re.compile("[\t\n\x0b\x0c\r \xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000\ufeff]+")
+
+
 def spaced_form(text):
-    """공백(줄바꿈·여러 칸)을 한 칸으로 정리한 꼴 — 맞출 글의 갈래를 견줄 때. 선별 계산(select_core.js S.form)과 같은 규칙"""
-    return " ".join(str(text or "").split())
+    """공백(줄바꿈·여러 칸)을 한 칸으로 정리한 꼴 — 맞출 글의 갈래를 견줄 때. 선별 계산(select_core.js S.form)과 같은 규칙
+    (tests/test_select_core.py 가 두 쪽을 견준다)"""
+    return JS_SPACE.sub(" ", str(text or "")).strip(" ")
 
 
 def align_of(entries):

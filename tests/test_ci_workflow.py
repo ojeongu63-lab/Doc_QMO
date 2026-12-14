@@ -14,3 +14,10 @@ def test_ci_runs_on_this_computer_strictly():
     t = WF.read_text(encoding="utf-8")
     assert "runs-on: self-hosted" in t and 'QMO_CI_STRICT: "1"' in t
     assert "uses:" not in t                              # actions/checkout 등은 node 20 이 필요 — 이 컴퓨터는 node 10
+
+
+def test_ci_stops_when_lockfile_is_stale():
+    """uv.lock 이 pyproject.toml 과 어긋나면 설치에서 멈춘다 — --frozen 은 잠금 파일을 보지 않고 그대로 깔아
+    uv.lock 을 빠뜨린 커밋도 통과시킨다(12-14 설명서 대조에서 찾음)"""
+    t = WF.read_text(encoding="utf-8")
+    assert "uv sync --locked" in t and "--frozen" not in t

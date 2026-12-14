@@ -2,7 +2,7 @@
 // 저장소 꼴: {docs: {문서키: {name, decisions: {열쇠: 결정}}}}
 // 결정: {choice, note, loc, (doc), check, title, message, at, (fixes), (into)} — choice 는 ALL(CHOICES + 포함) 가운데 하나. 안 고름 = 기록 없음
 //       포함 = 다른 체크의 지적과 같은 문제라 그 체크(대표)에 묶는다. into = {doc: 문서 키(docKey), check: 체크 ID} — 대표가 있는 곳
-//       loc = 지적의 첫 다른 쪽 자리, doc = 그 자리가 다른 문서에 있으면(쌍 체크) 그 파일 이름
+//       loc = 지적의 첫 다른 쪽 자리, doc = 쌍 체크(추적-*)의 자리면 그 자리가 있는 문서의 파일 이름(상세설계서 자리여도)
 //       자체수정은 fixes = [{loc, doc, before, after}] — 고칠 자리마다 수정 전·후(11-23). 예전 꼴(before·after·loc 한 벌)은 fixesOf 가 한 줄로 읽는다
 var QMO = (typeof QMO !== 'undefined') ? QMO : {};
 
@@ -28,7 +28,7 @@ var QMO = (typeof QMO !== 'undefined') ? QMO : {};
   };
 
   // 문서 하나의 고를 것 — 체크 차례·지적 차례. 미수행·오류 체크는 없음. 같은 열쇠가 또 나오면 ' #2'
-  // loc = 고칠 자리(다른 쪽으로 칠한 첫 자리, 없으면 자리가 있는 첫 자리). doc = 그 자리가 다른 문서에 있으면 그 파일 이름(쌍 체크)
+  // loc = 고칠 자리(다른 쪽으로 칠한 첫 자리, 없으면 자리가 있는 첫 자리). doc = 쌍 체크(추적-*)의 자리면 그 자리가 있는 문서의 파일 이름
   S.items = function (doc) {
     var out = [], seen = {};
     ((doc && doc.checks) || []).forEach(function (r, ci) {

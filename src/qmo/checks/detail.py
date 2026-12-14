@@ -447,7 +447,8 @@ def d04(m):
                  " · ".join(sorted(set(bad_of[i]), key=V_ORDER.index)) if i in bad_of else "맞음", [A, B] if i in bad_of else [])
           for i, src in srcs]
     tally = Counter(f for i, _ in srcs for f in dict.fromkeys(got_form[i]))
-    skipped = [] if an_no else ["짝 기본설계서 없음 — 다른 문서명 확인을 뺌"]
+    skipped = (["짝 기본설계서 없음 — 다른 문서명 확인을 뺌"] if not an_no else
+               ["짝 기본설계서 파일 이름에서 문서명을 읽지 못함 — 다른 문서명 확인을 뺌"] if not an_title else [])
     return result("상세-04", fs, summary=f"출처 칸 {len(srcs)}개 — " + (", ".join(f"{x} {n}" for x, n in tally.most_common()) or "없음"),
                   skipped=skipped, compared=len(srcs),
                   evidence=evidence((A, B), ev, "설계 항목 표의 출처 칸마다 꼴을 판별 — 요구사항 ID 만 / '문서번호_문서명 요구사항ID' "

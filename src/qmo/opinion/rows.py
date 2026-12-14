@@ -383,7 +383,7 @@ def build(docs, items, views, intro, sentences, folds=(), summary=False):
                                         head=_fill(s.get("head") or default.get("head"), len(g), name),
                                         together=_together(docs, folds, i, cid, sentences) if k == 0 else "",
                                         request=_fill(s.get("request") or default.get("request"), len(g), name),
-                                        state="열림", lines=lines[:1] if listed else lines,   # 요약 행은 예시(첫 지적) 한 줄 — 에이전트도 그 줄만
+                                        state="열림", lines=lines[:1] if listed else lines,   # 요약 행은 예시(첫 지적) 한 줄 — 코드가 만든 줄이라 에이전트에 보내지 않는다(opinion_core.js)
                                         findings=[{"doc": it["doc"], "key": it["key"]} for it in g],
                                         group=kind if len(packs) > 1 else "", count=len(g),
                                         targets=f"(대상) {listed}" if listed else rest))
